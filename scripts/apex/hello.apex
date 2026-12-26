@@ -14,6 +14,6 @@ request.maxOutputTokens = 2000;
 
 LLMResponse response = LLMService.execute(request);
 
-System.debug(response.outputText);
+System.debug('Output character count = ' + response.outputText.length());
 System.debug(response.totalTokens);
 System.debug(response.durationMs);

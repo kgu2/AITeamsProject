@@ -1,4 +1,4 @@
-**Current sprint: 1 — Foundation and LLM integration.** All tasks are initially unchecked. This is the master roadmap for the Salesforce-native AgentOps project.
+**Current sprint: 1 — Foundation and LLM integration.** Step 4 verified. Step 5 (AI Playground) has not started.
 
 # Architecture and scope
 
@@ -28,14 +28,20 @@ Use Custom Metadata for tool registry/provider defaults, Salesforce Files for la
 
 - [ ] Set up separately billed OpenAI API project, budget alerts, External Credential and Named Credential.
 
-- [ ] Implement LLMProvider, OpenAIProvider, LLMRequest, LLMResponse and LLMService.
+- [x] Implement LLMProvider, OpenAIProvider, LLMRequest, LLMResponse and LLMService.
 
 - [ ] Build aiPlayground LWC and Apex controller; display response, usage and errors.
 
-- [ ] Write HttpCalloutMock tests for success, malformed response, authentication failure and rate limits.
+- [x] Write HttpCalloutMock tests for success, malformed response, authentication failure and rate limits.
 
 - [ ] Deploy and demonstrate live prompt response; commit source without secrets.\
   **Exit:** Prompt submitted in Salesforce returns a real model response. No custom objects required yet; persistent logging starts in Sprint 2.
+
+## Step 4 verification — 2026-12-25
+
+All seven local Apex sources matched `agentops-dev` after deployment `0Afaj00000wIn8wCAC`. The baseline passed 4/4 tests. Post-deployment run `707aj00001d31kX` passed 6/6 mock tests with 117/117 executable lines covered (LLMService 18/18, OpenAIProvider 99/99). The provider distinguishes token exhaustion, filtering, missing text, malformed responses, HTTP errors and callout failures without including raw payloads in diagnostics.
+
+For Step 5, call `LLMService.execute(LLMRequest)` with provider, model and prompt. No model or token cap defaults are set in Apex. The examples use different settings (`hello.apex` uses 2,000 tokens and `llmSmokeTest.apex` uses 512). The developer reported live success after increasing the token cap. This verification used mocks only.
 
 # Sprint 2 — Agent framework
 

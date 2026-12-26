@@ -40,7 +40,14 @@ public with sharing class OpenAIProvider implements LLMProvider {
     }
     Integer code = httpRes.getStatusCode();
     if (code < 200 || code >= 300) {
-      throw new LLMException('OpenAI request failed (HTTP ' + code + ').');
+      String message = 'OpenAI request failed (HTTP ' + code + ').';
+      if (code == 401)
+        message += ' Authentication failed. Check the Named Credential.';
+      else if (code == 429)
+        message += ' Check rate limits and available quota.';
+      else if (code >= 500 && code < 600)
+        message += ' OpenAI server error. Try again later.';
+      throw new LLMException(message);
     }
     return parse(httpRes.getBody());
   }
@@ -54,19 +61,20 @@ public with sharing class OpenAIProvider implements LLMProvider {
       if (data == null || String.isBlank(data.status))
         throw malformed();
       if (data.status == 'incomplete') {
-        throw new LLMException(
-          'OpenAI response incomplete. Check output limits or content filtering.'
-        );
+        String reason = data.incomplete_details?.reason;
+        if (reason == 'max_output_tokens')
+          throw new LLMException('OpenAI response incomplete. Increase maxOutputTokens.');
+        if (reason == 'content_filter')
+          throw new LLMException('OpenAI response incomplete due to content filtering.');
+        throw new LLMException('OpenAI response incomplete.');
       }
       if (data.status != 'completed' || data.error != null) {
         throw new LLMException('OpenAI did not complete the request.');
       }
-      if (
-        String.isBlank(data.id) ||
-        String.isBlank(data.model) ||
-        data.output == null
-      )
+      if (String.isBlank(data.id) || String.isBlank(data.model))
         throw malformed();
+      if (data.output == null)
+        throw new LLMException('OpenAI response is missing output.');
       List<String> parts = new List<String>();
       for (OutputItem item : data.output) {
         if (String.isBlank(item.type))
@@ -75,6 +83,8 @@ public with sharing class OpenAIProvider implements LLMProvider {
           continue;
         if (item.status == 'incomplete')
           throw new LLMException('OpenAI message incomplete.');
+        if (item.content == null)
+          throw new LLMException('OpenAI message is missing output text.');
         for (ContentPart part : item.content) {
           if (part.type == 'refusal')
             throw new LLMException('OpenAI declined the request.');
@@ -88,7 +98,7 @@ public with sharing class OpenAIProvider implements LLMProvider {
       LLMResponse result = new LLMResponse();
       result.outputText = String.join(parts, '');
       if (String.isBlank(result.outputText))
-        throw malformed();
+        throw new LLMException('OpenAI response is missing output text.');
       result.provider = 'OpenAI';
       result.responseId = data.id;
       result.status = data.status;
@@ -107,18 +117,20 @@ public with sharing class OpenAIProvider implements LLMProvider {
   }
 
   private static LLMException malformed() {
-    return new LLMException(
-      'Malformed OpenAI response or missing output text.'
-    );
+    return new LLMException('Malformed OpenAI response.');
   }
 
   private class ApiResponse {
     String id;
     String model;
     String status;
+    IncompleteDetails incomplete_details;
     ApiError error;
     List<OutputItem> output;
     TokenUsage usage;
+  }
+  private class IncompleteDetails {
+    String reason;
   }
   private class ApiError {
     String code;

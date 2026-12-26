@@ -76,16 +76,24 @@ private class LLMServiceTest {
       LLMService.execute(req);
       Assert.fail('Expected LLMException');
     } catch (LLMException ex) {
-      Assert.isTrue(ex.getMessage().contains(expected), ex.getMessage());
       Assert.isFalse(ex.getMessage().contains('private detail'));
+      Assert.isFalse(ex.getMessage().contains('Authorization'));
+      Assert.isFalse(ex.getMessage().contains(req?.prompt ?? 'private detail'));
+      Assert.isTrue(ex.getMessage().contains(expected), 'Expected ' + expected);
     }
   }
 
   @IsTest
   static void httpAndTransportErrors() {
-    for (Integer code : new List<Integer>{ 400, 401, 429, 500 }) {
-      Test.setMock(HttpCalloutMock.class, new Mock(code, 'private detail'));
-      expectFailure(sample(), 'HTTP ' + code);
+    Map<Integer, String> errors = new Map<Integer, String>{
+      400 => 'HTTP 400',
+      401 => 'HTTP 401). Authentication failed',
+      429 => 'HTTP 429). Check rate limits',
+      500 => 'HTTP 500). OpenAI server error'
+    };
+    for (Integer code : errors.keySet()) {
+      Test.setMock(HttpCalloutMock.class, new Mock(code, 'Authorization: Bearer private detail'));
+      expectFailure(sample(), errors.get(code));
     }
     Test.setMock(HttpCalloutMock.class, new Mock(0, ''));
     expectFailure(sample(), 'callout failed');
@@ -99,7 +107,8 @@ private class LLMServiceTest {
         '{}',
         'null',
         '{"status":"completed","output":[]}',
-        SUCCESS.replace('output_text', 'other')
+        SUCCESS.replace('"type":"reasoning"', '"bad":"private detail"'),
+        SUCCESS.replace('"text":"Hello"', '"text":null')
       }
     ) {
       Test.setMock(HttpCalloutMock.class, new Mock(200, body));
@@ -117,6 +126,36 @@ private class LLMServiceTest {
     expectFailure(sample(), 'declined');
     Test.setMock(HttpCalloutMock.class, new Mock(200, '{"status":"failed"}'));
     expectFailure(sample(), 'did not complete');
+  }
+
+  @IsTest
+  static void incompleteReasons() {
+    Map<String, String> reasons = new Map<String, String>{
+      'max_output_tokens' => 'Increase maxOutputTokens',
+      'content_filter' => 'content filtering',
+      'private detail' => 'incomplete'
+    };
+    for (String reason : reasons.keySet()) {
+      String body = '{"status":"incomplete","incomplete_details":{"reason":"' + reason + '"}}';
+      Test.setMock(HttpCalloutMock.class, new Mock(200, body));
+      expectFailure(sample(), reasons.get(reason));
+    }
+    String partial = SUCCESS.replace('"status":"completed","content"', '"status":"incomplete","content"');
+    Test.setMock(HttpCalloutMock.class, new Mock(200, partial));
+    expectFailure(sample(), 'message incomplete');
+  }
+
+  @IsTest
+  static void missingOutput() {
+    for (String body : new List<String>{
+      SUCCESS.replace('"output":', '"ignored":'),
+      SUCCESS.replace('"content":', '"ignored":'),
+      SUCCESS.replace('output_text', 'other'),
+      '{"id":"resp_1","model":"chosen","status":"completed","output":[]}'
+    }) {
+      Test.setMock(HttpCalloutMock.class, new Mock(200, body));
+      expectFailure(sample(), 'missing output');
+    }
   }
 
   @IsTest
