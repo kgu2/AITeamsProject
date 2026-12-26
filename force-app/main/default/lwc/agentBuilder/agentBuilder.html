@@ -1,0 +1,194 @@
+<template>
+  <div class="workspace slds-p-around_medium">
+    <section class="slds-card panel" aria-label="Agents">
+      <header>
+        <lightning-icon
+          icon-name="standard:groups"
+          size="small"
+        ></lightning-icon>
+        <h2>AI Agents</h2>
+        <lightning-button
+          label="New Agent"
+          onclick={start}
+          disabled={noCreate}
+        ></lightning-button>
+      </header>
+      <div class="slds-p-around_medium">
+        <lightning-input
+          type="search"
+          label="Search agents"
+          placeholder="Search by name"
+          maxlength="80"
+          onchange={find}
+        ></lightning-input>
+      </div>
+      <div class="results">
+        <template lwc:if={loading}
+          ><lightning-spinner
+            size="small"
+            alternative-text="Loading agents"
+          ></lightning-spinner
+        ></template>
+        <p lwc:elseif={listError} role="alert">{listError}</p>
+        <template lwc:elseif={rows.length}>
+          <button
+            for:each={rows}
+            for:item="row"
+            key={row.Id}
+            type="button"
+            data-id={row.Id}
+            aria-pressed={row.selected}
+            onclick={select}
+            disabled={saving}
+          >
+            <span><strong>{row.Name}</strong><small>{row.role}</small></span>
+            <span class="slds-badge" data-status={row.status}
+              >{row.status}</span
+            >
+          </button>
+        </template>
+        <p lwc:else>No agents found. Try another search or create an agent.</p>
+      </div>
+      <footer lwc:if={history.length}>
+        <lightning-button
+          label="Previous"
+          onclick={previous}
+        ></lightning-button>
+      </footer>
+      <footer lwc:if={more}>
+        <lightning-button label="Next" onclick={next}></lightning-button>
+      </footer>
+    </section>
+    <section class="slds-card panel" aria-label="Agent configuration">
+      <header>
+        <lightning-icon
+          icon-name="standard:settings"
+          size="small"
+        ></lightning-icon>
+        <h2>{title}</h2>
+        <lightning-badge lwc:if={dirty} label="Unsaved"></lightning-badge>
+        <template lwc:if={selected}
+          ><lightning-button
+            lwc:if={ready}
+            label="Clone Agent"
+            onclick={clone}
+            disabled={noCreate}
+          ></lightning-button
+        ></template>
+      </header>
+      <p lwc:if={metadataError} role="alert">{metadataError}</p>
+      <template lwc:elseif={ready}>
+        <section
+          class="group"
+          for:each={groups}
+          for:item="group"
+          key={group.title}
+        >
+          <h3>{group.title}</h3>
+          <div class="hint" lwc:if={group.hint}>{group.hint}</div>
+          <div class="fields">
+            <template for:each={group.items} for:item="item">
+              <lightning-textarea
+                lwc:if={item.area}
+                key={item.name}
+                data-field={item.name}
+                name={item.name}
+                label={item.label}
+                value={item.value}
+                disabled={item.disabled}
+                required={item.required}
+                maxlength={item.length}
+                onchange={change}
+              ></lightning-textarea>
+              <lightning-combobox
+                lwc:elseif={item.pick}
+                key={item.name}
+                data-field={item.name}
+                name={item.name}
+                label={item.label}
+                value={item.value}
+                disabled={item.disabled}
+                required={item.required}
+                options={item.options}
+                onchange={change}
+              ></lightning-combobox>
+              <lightning-input
+                lwc:elseif={item.checkbox}
+                key={item.name}
+                data-field={item.name}
+                name={item.name}
+                label={item.label}
+                checked={item.value}
+                type="checkbox"
+                disabled={item.disabled}
+                onchange={change}
+              ></lightning-input>
+              <lightning-input
+                lwc:elseif={item.numeric}
+                key={item.name}
+                data-field={item.name}
+                name={item.name}
+                label={item.label}
+                value={item.value}
+                type="number"
+                min="1"
+                max="99999999"
+                step="1"
+                disabled={item.disabled}
+                onchange={change}
+              ></lightning-input>
+              <lightning-input
+                lwc:else
+                key={item.name}
+                data-field={item.name}
+                name={item.name}
+                label={item.label}
+                value={item.value}
+                disabled={item.disabled}
+                required={item.required}
+                maxlength={item.length}
+                pattern={item.pattern}
+                message-when-pattern-mismatch="Use lowercase letters, numbers and underscores."
+                onchange={change}
+              ></lightning-input>
+            </template>
+          </div>
+          <div lwc:if={group.prompts} class="variables">
+            Detected variables
+            <template lwc:if={variables.length}
+              ><lightning-badge
+                for:each={variables}
+                for:item="variable"
+                key={variable}
+                label={variable}
+              ></lightning-badge
+            ></template>
+            <span lwc:else>None</span>
+          </div>
+        </section>
+      </template>
+      <p lwc:elseif={error}>Unable to load configuration.</p>
+      <div lwc:else class="results">
+        <lightning-spinner
+          alternative-text="Loading configuration"
+          size="small"
+        ></lightning-spinner>
+      </div>
+      <footer class="actions">
+        <span lwc:if={error} role="alert">{error}</span>
+        <lightning-button
+          label="Reset"
+          onclick={reset}
+          disabled={saving}
+        ></lightning-button>
+        <lightning-button
+          lwc:if={ready}
+          label="Save"
+          variant="brand"
+          onclick={save}
+          disabled={locked}
+        ></lightning-button>
+      </footer>
+    </section>
+  </div>
+</template>

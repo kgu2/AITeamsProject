@@ -1,0 +1,119 @@
+:host {
+  display: block;
+  --line: var(--slds-g-color-border-base-1, #e5e5e5);
+}
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(16rem, 1fr) minmax(0, 2.6fr);
+  gap: 1rem;
+  align-items: start;
+  max-width: 96rem;
+  margin: auto;
+}
+.panel.slds-card {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+header,
+footer,
+.variables,
+button {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+header,
+footer,
+.group,
+p,
+button {
+  padding: 1rem;
+}
+header,
+.group,
+button {
+  border-bottom: 1px solid var(--line);
+}
+h2,
+h3 {
+  font-weight: 600;
+}
+h2 {
+  flex: 1;
+  font-size: 1rem;
+}
+.hint,
+small,
+.variables {
+  color: #444;
+  display: block;
+  margin-top: 0.3rem;
+}
+.variables {
+  display: flex;
+  margin-top: 0.75rem;
+}
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 0.5rem;
+}
+lightning-textarea {
+  grid-column: 1/-1;
+  --slds-c-textarea-sizing-min-height: 5rem;
+}
+lightning-textarea[data-field$="Prompt__c"],
+lightning-textarea[data-field="User_Prompt_Template__c"] {
+  --slds-c-textarea-sizing-min-height: 9rem;
+}
+.results {
+  position: relative;
+  min-height: 5rem;
+  max-height: 65vh;
+  overflow: auto;
+}
+button {
+  width: 100%;
+  background: white;
+  border: 0;
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+  text-align: left;
+}
+button:hover,
+button[aria-pressed="true"] {
+  background: #eef4ff;
+}
+button[aria-pressed="true"] {
+  box-shadow: inset 4px 0 #0176d3;
+}
+[data-status="Active"] {
+  background: #cdefc4;
+  color: #194e31;
+}
+footer {
+  justify-content: flex-end;
+  background: #f3f3f3;
+}
+.actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+}
+[role="alert"] {
+  color: #ba0517;
+  flex: 1;
+}
+@media (max-width: 54rem) {
+  .workspace,
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .results {
+    max-height: 17rem;
+  }
+}

@@ -8,6 +8,10 @@
         <apexClass>AIPlaygroundController</apexClass>
         <enabled>true</enabled>
     </classAccesses>
+    <classAccesses>
+        <apexClass>AgentBuilderController</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
     <description>Access to the AgentOps application, Playground and agent configurations.</description>
     <externalCredentialPrincipalAccesses>
         <enabled>true</enabled>
@@ -85,6 +89,10 @@
     </tabSettings>
     <tabSettings>
         <tab>AI_Playground</tab>
+        <visibility>Visible</visibility>
+    </tabSettings>
+    <tabSettings>
+        <tab>Agent_Builder</tab>
         <visibility>Visible</visibility>
     </tabSettings>
 </PermissionSet>

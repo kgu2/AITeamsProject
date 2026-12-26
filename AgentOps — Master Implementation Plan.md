@@ -1,4 +1,4 @@
-**Current sprint: 2 — Agent framework.** Sprint 1 is complete per project owner. Steps 1 and 2 of Sprint 2 are deployed to agentops-dev.
+**Current sprint: 2 — Agent framework.** Sprint 1 is complete per project owner. Steps 1 through 3 of Sprint 2 are deployed to agentops-dev.
 
 # Architecture and scope
 
@@ -83,9 +83,15 @@ The service uses the Playground defaults (`gpt-6-luna`, 2,000 output tokens) for
 
 Deployment `0Afaj00000wJ4hdCAC` passed 20/20 tests. Independent run `707aj00001d3Uj6` passed 20/20 with 99% run coverage. Deployment coverage was 51/53 lines for AgentExecutionService and 18/18 for PromptTemplateService. One live synthetic key-based request with a template and default settings returned the expected marker. Deleted the temporary agent and verified zero matches.
 
-- [ ] Create AI_Run__c and AI_Step_Run__c.
+- [x] Step 3 — Build Agent Builder for configuration, prompts and provider/model settings.
 
-- [ ] Build agent configuration UI and provider/model settings.
+`AgentBuilderController.listAgents(search, afterName, afterId)` uses user-mode name search ordered by name and ID. Pages display 50 summaries. The editor uses LDS and UI API metadata, optional fields and LastModifiedDate conflict checks. Existing keys are locked in the builder. Clones start inactive with an empty key. Text is the only executable output format. Keep schemas and tools empty for execution.
+
+Deployment `0Afaj00000wJ5dhCAC` succeeded with 6 components and 22/22 Apex tests, including minimum-access user and private sharing checks. Controller coverage was 18/18 lines. Verified Agent Builder navigation, tab binding, AgentOps_Access grants and zero agent records. Jest passed 11 builder and 7 Playground tests with 89.72% builder JS line coverage. ESLint passed. The installed Jest runner still reports API 60 versus 67. Browser layout and interactive non-admin checks remain manual.
+
+- [ ] Step 4 — Live execution from Agent Builder.
+
+- [ ] Create AI_Run__c and AI_Step_Run__c.
 
 - [ ] Implement AIAgentQueueable, AITool interface and allowlisted registry.
 

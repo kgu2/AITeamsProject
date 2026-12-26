@@ -11,5 +11,6 @@
     <tabs>standard-home</tabs>
     <tabs>AI_Playground</tabs>
     <tabs>AI_Agent__c</tabs>
+    <tabs>Agent_Builder</tabs>
     <uiType>Lightning</uiType>
 </CustomApplication>
