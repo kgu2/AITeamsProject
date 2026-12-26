@@ -9,5 +9,6 @@
     <label>AgentOps</label>
     <navType>Standard</navType>
     <tabs>standard-home</tabs>
+    <tabs>AI_Playground</tabs>
     <uiType>Lightning</uiType>
 </CustomApplication>

@@ -4,7 +4,19 @@
         <application>AgentOps</application>
         <visible>true</visible>
     </applicationVisibilities>
+    <classAccesses>
+        <apexClass>AIPlaygroundController</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
     <description>Administrative access to the AgentOps platform.</description>
+    <externalCredentialPrincipalAccesses>
+        <enabled>true</enabled>
+        <externalCredentialPrincipal>OpenAI_Auth-OpenAI_Principal</externalCredentialPrincipal>
+    </externalCredentialPrincipalAccesses>
     <hasActivationRequired>false</hasActivationRequired>
     <label>AgentOps Admin</label>
+    <tabSettings>
+        <tab>AI_Playground</tab>
+        <visibility>Visible</visibility>
+    </tabSettings>
 </PermissionSet>

@@ -1,4 +1,4 @@
-**Current sprint: 1 — Foundation and LLM integration.** Step 4 verified. Step 5 (AI Playground) has not started.
+**Current sprint: 1 — Foundation and LLM integration.** Step 5C is deployed. The live Playground demonstration remains open.
 
 # Architecture and scope
 
@@ -30,7 +30,7 @@ Use Custom Metadata for tool registry/provider defaults, Salesforce Files for la
 
 - [x] Implement LLMProvider, OpenAIProvider, LLMRequest, LLMResponse and LLMService.
 
-- [ ] Build aiPlayground LWC and Apex controller; display response, usage and errors.
+- [x] Build aiPlayground LWC and Apex controller; display response, usage and errors.
 
 - [x] Write HttpCalloutMock tests for success, malformed response, authentication failure and rate limits.
 
@@ -42,6 +42,24 @@ Use Custom Metadata for tool registry/provider defaults, Salesforce Files for la
 All seven local Apex sources matched `agentops-dev` after deployment `0Afaj00000wIn8wCAC`. The baseline passed 4/4 tests. Post-deployment run `707aj00001d31kX` passed 6/6 mock tests with 117/117 executable lines covered (LLMService 18/18, OpenAIProvider 99/99). The provider distinguishes token exhaustion, filtering, missing text, malformed responses, HTTP errors and callout failures without including raw payloads in diagnostics.
 
 For Step 5, call `LLMService.execute(LLMRequest)` with provider, model and prompt. No model or token cap defaults are set in Apex. The examples use different settings (`hello.apex` uses 2,000 tokens and `llmSmokeTest.apex` uses 512). The developer reported live success after increasing the token cap. This verification used mocks only.
+
+## Step 5B — AI Playground controller
+
+Deployment `0Afaj00000wJ15RCAS` to `agentops-dev` succeeded. Run `707aj00001d3M7b` passed all 5 controller and 6 framework mock tests with 172/172 executable lines covered. No live requests were made.
+
+Call `AIPlaygroundController.executePrompt` imperatively with `userPrompt` (required, up to 32,000 characters), `systemPrompt` (up to 8,000), `model` (default `gpt-6-luna`), `maxOutputTokens` (16–8,192, default 2,000), `temperature` and `topP`. Send null for unused options. Sampling controls are limited to the alternative `gpt-4.1-mini`, [scheduled for retirement on January 14, 2027](https://developers.openai.com/api/docs/deprecations).
+
+`AIPlaygroundResponse` exposes outputText, model, inputTokens, outputTokens, totalTokens, durationMs and status. Treat missing token counts as unavailable. Display handled errors from `error.body.message`.
+
+Deployment `0Afaj00000wIvo2CAC` granted `AIPlaygroundController` access through `AgentOps_Admin`. Verified the deployed class grant, existing OpenAI principal access, application visibility and development user assignment in `agentops-dev`.
+
+## Step 5C — AI Playground LWC
+
+Deployment `0Afaj00000wJ1i9CAC` to `agentops-dev` succeeded with 4/4 components and 11/11 mocked Apex tests. Retrieved metadata confirmed Home followed by AI Playground, the `aiPlayground` tab binding, and `AgentOps_Admin` tab visibility, controller access and OpenAI principal access.
+
+The responsive component uses the Step 5B contract and defaults. It shows temperature only for the sampling model, renders output as plain text and keeps prompts in component memory only. Reset clears the current prompts, output and settings.
+
+All 7 Jest tests and ESLint passed. The repository Jest runner (3.1.2) reports an API 60 mismatch. An isolated rerun with Salesforce Jest 7.9.0 passed at API 67. No dependencies were changed in the manifest. Browser layout, actual clipboard permissions and a live prompt from the tab remain unverified.
 
 # Sprint 2 — Agent framework
 

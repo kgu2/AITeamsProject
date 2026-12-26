@@ -1,0 +1,150 @@
+<template>
+  <div class="workspace slds-p-around_medium">
+    <section class="slds-card panel" aria-label="Prompt Configuration">
+      <header class="heading">
+        <lightning-icon
+          icon-name="standard:settings"
+          size="small"
+        ></lightning-icon>
+        <h2 class="slds-text-heading_small">Prompt Configuration</h2>
+      </header>
+      <div class="fields">
+        <div class="settings">
+          <lightning-input
+            label="Provider"
+            value="OpenAI"
+            read-only
+          ></lightning-input>
+          <lightning-combobox
+            name="model"
+            label="Model"
+            value={form.model}
+            options={models}
+            onchange={change}
+            disabled={running}
+          ></lightning-combobox>
+        </div>
+        <div class="settings">
+          <lightning-input
+            name="maxOutputTokens"
+            type="number"
+            label="Maximum output tokens"
+            value={form.maxOutputTokens}
+            required
+            min="16"
+            max="8192"
+            step="1"
+            onchange={change}
+            disabled={running}
+          ></lightning-input>
+          <lightning-input
+            lwc:if={canSample}
+            name="temperature"
+            type="number"
+            label="Temperature"
+            placeholder="Model default"
+            value={form.temperature}
+            min="0"
+            max="2"
+            step="0.01"
+            onchange={change}
+            disabled={running}
+          ></lightning-input>
+        </div>
+        <lightning-textarea
+          name="systemPrompt"
+          label="System prompt (optional)"
+          placeholder="Describe the role, tone, or constraints."
+          value={form.systemPrompt}
+          maxlength="8000"
+          onchange={change}
+          disabled={running}
+        ></lightning-textarea>
+        <lightning-textarea
+          class="prompt"
+          data-prompt="user"
+          name="userPrompt"
+          label="User prompt"
+          placeholder="What would you like the model to do?"
+          value={form.userPrompt}
+          maxlength="32000"
+          required
+          onchange={change}
+          disabled={running}
+        ></lightning-textarea>
+      </div>
+      <footer class="actions">
+        <lightning-button
+          label="Reset"
+          onclick={reset}
+          disabled={running}
+        ></lightning-button>
+        <lightning-button
+          label="Run Prompt"
+          icon-name="utility:play"
+          variant="brand"
+          onclick={run}
+          disabled={running}
+        ></lightning-button>
+      </footer>
+    </section>
+
+    <section class="slds-card panel" aria-label="AI Response">
+      <header class="heading">
+        <lightning-icon
+          icon-name="standard:answer_best"
+          size="small"
+        ></lightning-icon>
+        <h2 class="slds-text-heading_small">AI Response</h2>
+        <lightning-button
+          label="Copy Response"
+          icon-name="utility:copy"
+          onclick={copy}
+          disabled={copyDisabled}
+        ></lightning-button>
+      </header>
+      <div class="summary" role="status">
+        <lightning-badge label={status}></lightning-badge>
+        <span>Model used: {modelUsed}</span>
+      </div>
+      <p class="slds-p-horizontal_medium" role="status">{copyNotice}</p>
+      <div class="output slds-is-relative" aria-busy={running}>
+        <lightning-spinner
+          lwc:if={running}
+          size="medium"
+          alternative-text="Running prompt"
+        ></lightning-spinner>
+        <div
+          lwc:elseif={error}
+          class="slds-notify slds-notify_alert slds-alert_error"
+          role="alert"
+        >
+          {error}
+        </div>
+        <div
+          lwc:elseif={result}
+          class="text"
+          tabindex="0"
+          role="region"
+          aria-label="Generated response"
+        >
+          {result.outputText}
+        </div>
+        <div lwc:else class="empty">
+          <lightning-icon
+            icon-name="utility:comments"
+            size="medium"
+          ></lightning-icon>
+          <p class="slds-text-heading_small">No response yet</p>
+          <p>Enter a prompt and select Run Prompt to see the response here.</p>
+        </div>
+      </div>
+      <dl class="metrics">
+        <div for:each={metrics} for:item="metric" key={metric.label}>
+          <dt class="slds-text-body_small">{metric.label}</dt>
+          <dd>{metric.value}</dd>
+        </div>
+      </dl>
+    </section>
+  </div>
+</template>

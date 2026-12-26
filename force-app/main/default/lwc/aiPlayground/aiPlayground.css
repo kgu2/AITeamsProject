@@ -1,0 +1,101 @@
+:host {
+  display: block;
+  --line: var(--slds-g-color-border-base-1, #e5e5e5);
+}
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 1rem;
+  max-width: 96rem;
+  margin: auto;
+}
+.panel.slds-card {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.heading,
+.summary,
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  padding: 0.875rem 1rem;
+}
+.heading {
+  min-height: 4rem;
+  border-bottom: 1px solid var(--line);
+}
+h2 {
+  flex: 1;
+  font-weight: 600;
+}
+.fields,
+.metrics,
+.settings {
+  display: grid;
+  gap: 0.875rem;
+}
+.fields {
+  padding: 1rem;
+}
+.settings {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+lightning-textarea {
+  --slds-c-textarea-sizing-min-height: 5rem;
+}
+.prompt {
+  --slds-c-textarea-sizing-min-height: 9rem;
+}
+.actions,
+.metrics {
+  margin-top: auto;
+  background: var(--slds-g-color-surface-container-2, #f3f3f3);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 0.25rem 0.25rem;
+}
+.actions {
+  justify-content: flex-end;
+}
+.summary,
+dt,
+.empty {
+  color: var(--slds-g-color-on-surface-2, #444);
+}
+.output {
+  flex: 1;
+  min-height: 15rem;
+  margin: 1rem;
+}
+.text {
+  white-space: pre-wrap;
+  line-height: 1.6;
+  max-height: 55vh;
+  overflow: auto;
+}
+.empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.625rem;
+  text-align: center;
+  max-width: 19rem;
+  margin: 4rem auto;
+}
+.metrics {
+  padding: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
+}
+dd {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 54rem) {
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0.5rem;
+  }
+}
