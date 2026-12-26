@@ -5,6 +5,15 @@
 // You can also execute the entire file by running the command:
 //     SFDX: Execute Anonymous Apex with Editor Contents
 
-string tempvar = 'Enter_your_name_here';
-System.debug('Hello World!');
-System.debug('My name is ' + tempvar);
+LLMRequest request = new LLMRequest();
+request.provider = 'OpenAI';
+request.model = 'gpt-4.1-mini';
+request.instructions = 'You are a Salesforce architect.';
+request.prompt = 'Explain the difference between Queueable and Batch Apex.';
+request.maxOutputTokens = 2000;
+
+LLMResponse response = LLMService.execute(request);
+
+System.debug(response.outputText);
+System.debug(response.totalTokens);
+System.debug(response.durationMs);
