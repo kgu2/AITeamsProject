@@ -1,4 +1,4 @@
-**Current sprint: 2 — Agent framework.** Sprint 1 is complete per project owner. Steps 1 through 4 of Sprint 2 are deployed to agentops-dev.
+**Current sprint: 2 — Agent framework.** Sprint 1 is complete per project owner. Steps 1 through 5 are implemented in agentops-dev. The original Sprint 2 exit criteria remain open.
 
 # Architecture and scope
 
@@ -96,6 +96,16 @@ Select a saved active agent with no pending edits and choose Test Agent. The emb
 Deployment `0Afaj00000wJ6EnCAK` succeeded with six components and 26/26 Apex tests. Coverage was 30/31 lines for AgentTestingController and 55/57 for AgentExecutionService. Verified the AgentOps_Access class grant, existing tabs, object permissions and credential principal. Jest passed 25/25 tests with 100% tester and 90.44% builder JavaScript line coverage. ESLint passed. The existing Jest API 60 versus 67 diagnostic remains.
 
 Live controller smoke passed with zero preview callouts and one execution callout. The response combined a saved instruction prefix and the supplied marker exactly. The existing test agent was inactive and left unchanged. Deleted the temporary synthetic agent and confirmed zero matching records. Browser layout, clipboard permissions and interactive testing as a non-admin remain manual checks.
+
+- [x] Step 5 — Seed and verify five active text agents. See [core agent setup, templates and manual input mapping](docs/core-agents.md).
+
+The insert-only script created five records in `agentops-dev` with zero failures. Rerunning skipped all five with unchanged timestamps. A rolled-back test preserved a customized inactive Developer record. All five configurations matched the requested prompts and budgets. AgentBuilderController returned all five and AgentTestingController resolved each template with zero preview callouts. Browser rendering was not checked.
+
+Run `707aj00001d4IVr` passed 26/26 Apex tests with 99% run coverage. All 25 Jest tests passed with the existing API version diagnostic. One live Business Analyst library renewal request completed on `gpt-6-luna` with 573 output tokens, 721 total tokens and 6,036 ms duration. The earlier incomplete response did not recur on this input. Other agents were previewed only.
+
+### Remaining original Sprint 2 work
+
+The five text agents do not satisfy the structured output, tool execution and persistence requirements below.
 
 - [ ] Create AI_Run__c and AI_Step_Run__c.
 
