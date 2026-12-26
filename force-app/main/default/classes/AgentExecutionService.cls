@@ -1,0 +1,104 @@
+public with sharing class AgentExecutionService {
+  // Match the Playground defaults. LLMService requires a resolved model.
+  private static final String DEFAULT_MODEL = 'gpt-6-luna';
+  private static final Integer DEFAULT_MAX_TOKENS = 2000;
+
+  public static LLMResponse execute(
+    Id agentId,
+    String userPrompt,
+    Map<String, String> variables
+  ) {
+    if (agentId == null || agentId.getSObjectType() != AI_Agent__c.SObjectType)
+      throw new LLMException('Provide a valid AI Agent ID.');
+    return run(agentId, null, userPrompt, variables);
+  }
+
+  public static LLMResponse executeByKey(
+    String agentKey,
+    String userPrompt,
+    Map<String, String> variables
+  ) {
+    if (String.isBlank(agentKey))
+      throw new LLMException('Provide an agent key.');
+    return run(null, agentKey.trim(), userPrompt, variables);
+  }
+
+  private static LLMResponse run(
+    Id agentId,
+    String agentKey,
+    String userPrompt,
+    Map<String, String> variables
+  ) {
+    List<AI_Agent__c> agents;
+    try {
+      // Both lookup fields are non-null on persisted records.
+      agents = [
+        SELECT
+          Id,
+          Is_Active__c,
+          System_Prompt__c,
+          User_Prompt_Template__c,
+          Provider__c,
+          Model__c,
+          Max_Output_Tokens__c,
+          Output_Format__c,
+          Output_Schema__c,
+          Tool_Configuration__c
+        FROM AI_Agent__c
+        WHERE Id = :agentId OR Agent_Key__c = :agentKey
+        WITH USER_MODE
+        LIMIT 1
+      ];
+    } catch (QueryException ex) {
+      throw new LLMException('AI Agent configuration access denied.');
+    }
+    if (agents.isEmpty())
+      throw new LLMException('AI Agent not found or inaccessible.');
+
+    LLMRequest request = buildRequest(agents[0], userPrompt, variables);
+    try {
+      return LLMService.execute(request);
+    } catch (LLMException ex) {
+      throw ex;
+    } catch (Exception ex) {
+      throw new LLMException('Unable to complete the AI Agent request.');
+    }
+  }
+
+  @TestVisible
+  private static LLMRequest buildRequest(
+    AI_Agent__c agent,
+    String userPrompt,
+    Map<String, String> variables
+  ) {
+    if (!agent.Is_Active__c)
+      throw new LLMException('AI Agent is inactive.');
+    if (String.isBlank(agent.System_Prompt__c))
+      throw new LLMException('AI Agent requires a system prompt.');
+    if (agent.Provider__c != 'OpenAI')
+      throw new LLMException('AI Agent requires a supported provider.');
+    if (
+      (!String.isBlank(agent.Output_Format__c) &&
+      agent.Output_Format__c != 'Text') ||
+      String.isNotBlank(agent.Output_Schema__c)
+    )
+      throw new LLMException('Only text output without a schema is supported.');
+    if (String.isNotBlank(agent.Tool_Configuration__c))
+      throw new LLMException('Agent tools are not supported.');
+
+    LLMRequest request = new LLMRequest();
+    request.prompt = String.isBlank(agent.User_Prompt_Template__c)
+      ? userPrompt
+      : PromptTemplateService.resolve(agent.User_Prompt_Template__c, variables);
+    if (String.isBlank(request.prompt))
+      throw new LLMException('The resolved user prompt is blank.');
+    request.instructions = agent.System_Prompt__c;
+    request.provider = agent.Provider__c;
+    request.model = String.isBlank(agent.Model__c)
+      ? DEFAULT_MODEL
+      : agent.Model__c.trim();
+    request.maxOutputTokens = agent.Max_Output_Tokens__c?.intValue() ??
+      DEFAULT_MAX_TOKENS;
+    return request;
+  }
+}

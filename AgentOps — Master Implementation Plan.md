@@ -1,4 +1,4 @@
-**Current sprint: 2 — Agent framework.** Sprint 1 is complete per project owner. Step 1 of Sprint 2 is deployed to agentops-dev.
+**Current sprint: 2 — Agent framework.** Sprint 1 is complete per project owner. Steps 1 and 2 of Sprint 2 are deployed to agentops-dev.
 
 # Architecture and scope
 
@@ -73,11 +73,21 @@ Leave model and token overrides blank for future default resolution. LLMService 
 
 Playground Jest passed 7/7 with the existing API 60 versus 67 runner diagnostic. Browser checks with a non-admin and a live Playground prompt were not repeated in Step 1.
 
+- [x] Step 2 — Execute one saved agent synchronously through LLMService.
+
+`AgentExecutionService.execute(Id, String, Map<String,String>)` and `executeByKey(String, String, Map<String,String>)` return LLMResponse. These implement the planned AIAgentExecutor role. Both read private agent records with sharing and WITH USER_MODE. Call before any transaction DML. No retries or persistence.
+
+`PromptTemplateService.resolve(String, Map<String,String>)` implements the planned AIPromptBuilder substitution. Use case-sensitive `{{name}}` identifiers beginning with an ASCII letter or underscore, followed by letters, digits or underscores. Values are literal and inserted once. Missing or null values fail. Blank templates pass through unchanged. Execution uses the direct prompt only when the template is blank. Supply explicit variables otherwise. System instructions are literal.
+
+The service uses the Playground defaults (`gpt-6-luna`, 2,000 output tokens) for blank overrides because LLMService has no defaults. Keep these aligned if the Playground changes. Only OpenAI text output is supported. JSON, populated schemas and tool configuration fail before callout.
+
+Deployment `0Afaj00000wJ4hdCAC` passed 20/20 tests. Independent run `707aj00001d3Uj6` passed 20/20 with 99% run coverage. Deployment coverage was 51/53 lines for AgentExecutionService and 18/18 for PromptTemplateService. One live synthetic key-based request with a template and default settings returned the expected marker. Deleted the temporary agent and verified zero matches.
+
 - [ ] Create AI_Run__c and AI_Step_Run__c.
 
 - [ ] Build agent configuration UI and provider/model settings.
 
-- [ ] Implement AIAgentExecutor, AIAgentQueueable, AIPromptBuilder, AITool interface and allowlisted registry.
+- [ ] Implement AIAgentQueueable, AITool interface and allowlisted registry.
 
 - [ ] Add read-only describe and restricted query tools; enforce CRUD/FLS and sharing.
 
