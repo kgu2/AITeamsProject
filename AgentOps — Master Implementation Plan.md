@@ -1,4 +1,4 @@
-**Current sprint: 2 — Agent framework.** Sprint 1 is complete per project owner. Steps 1 through 3 of Sprint 2 are deployed to agentops-dev.
+**Current sprint: 2 — Agent framework.** Sprint 1 is complete per project owner. Steps 1 through 4 of Sprint 2 are deployed to agentops-dev.
 
 # Architecture and scope
 
@@ -89,7 +89,13 @@ Deployment `0Afaj00000wJ4hdCAC` passed 20/20 tests. Independent run `707aj00001d
 
 Deployment `0Afaj00000wJ5dhCAC` succeeded with 6 components and 22/22 Apex tests, including minimum-access user and private sharing checks. Controller coverage was 18/18 lines. Verified Agent Builder navigation, tab binding, AgentOps_Access grants and zero agent records. Jest passed 11 builder and 7 Playground tests with 89.72% builder JS line coverage. ESLint passed. The installed Jest runner still reports API 60 versus 67. Browser layout and interactive non-admin checks remain manual.
 
-- [ ] Step 4 — Live execution from Agent Builder.
+- [x] Step 4 — Preview and execute saved agents in Agent Builder.
+
+Select a saved active agent with no pending edits and choose Test Agent. The embedded `agentTester` uses the builder’s variable detector. Named answers and direct input stay in component memory. A static template requires no input. Preview and execution each reload the saved configuration through `AgentExecutionService.prepare` in user mode. Preview returns system and resolved user prompts without a callout. Execution uses `AgentExecutionService.execute` and returns `AIPlaygroundResponse`. Incomplete responses surface as handled provider errors. No runs or results are saved.
+
+Deployment `0Afaj00000wJ6EnCAK` succeeded with six components and 26/26 Apex tests. Coverage was 30/31 lines for AgentTestingController and 55/57 for AgentExecutionService. Verified the AgentOps_Access class grant, existing tabs, object permissions and credential principal. Jest passed 25/25 tests with 100% tester and 90.44% builder JavaScript line coverage. ESLint passed. The existing Jest API 60 versus 67 diagnostic remains.
+
+Live controller smoke passed with zero preview callouts and one execution callout. The response combined a saved instruction prefix and the supplied marker exactly. The existing test agent was inactive and left unchanged. Deleted the temporary synthetic agent and confirmed zero matching records. Browser layout, clipboard permissions and interactive testing as a non-admin remain manual checks.
 
 - [ ] Create AI_Run__c and AI_Step_Run__c.
 

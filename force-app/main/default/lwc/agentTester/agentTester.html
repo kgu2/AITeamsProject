@@ -1,0 +1,82 @@
+<template>
+  <section aria-label="Test Agent">
+    <h2 class="slds-text-heading_small">Test Agent</h2>
+    <dl>
+      <div for:each={summary} for:item="item" key={item.label}>
+        <dt>{item.label}</dt>
+        <dd>{item.value}</dd>
+      </div>
+    </dl>
+    <p>
+      Only Text output is supported. Execution sends the saved instructions and
+      test input to the provider. Use nonsensitive data.
+    </p>
+    <template lwc:if={inputs.length}>
+      <lightning-textarea
+        for:each={inputs}
+        for:item="field"
+        key={field.key}
+        name={field.name}
+        label={field.label}
+        value={field.value}
+        onchange={change}
+        required
+        disabled={busy}
+      ></lightning-textarea>
+    </template>
+    <p lwc:else>The saved template needs no additional input.</p>
+    <div class="actions">
+      <lightning-button
+        label="Reset Inputs"
+        onclick={reset}
+        disabled={busy}
+      ></lightning-button>
+      <lightning-button
+        label="Preview Prompt"
+        data-action="preview"
+        onclick={request}
+        disabled={disabled}
+      ></lightning-button>
+      <lightning-button
+        label="Execute Agent"
+        variant="brand"
+        data-action="execute"
+        onclick={request}
+        disabled={disabled}
+      ></lightning-button>
+    </div>
+    <div lwc:if={pending} class="progress" role="status">
+      <lightning-spinner
+        alternative-text={pending}
+        size="small"
+      ></lightning-spinner
+      >{pending}…
+    </div>
+    <p lwc:if={error} role="alert" class="slds-text-color_error">{error}</p>
+    <div aria-live="polite">
+      <template lwc:if={preview}>
+        <h3>Saved system prompt</h3>
+        <div class="text">{preview.systemPrompt}</div>
+        <h3>Resolved user prompt</h3>
+        <div class="text">{preview.userPrompt}</div>
+      </template>
+      <template lwc:if={result}>
+        <h3>Response</h3>
+        <div class="text">{result.outputText}</div>
+        <dl>
+          <div for:each={metrics} for:item="metric" key={metric.label}>
+            <dt>{metric.label}</dt>
+            <dd>{metric.value}</dd>
+          </div>
+        </dl>
+        <div class="actions">
+          <lightning-button
+            label="Copy Response"
+            onclick={copy}
+          ></lightning-button
+          >{notice}
+        </div>
+      </template>
+    </div>
+  </section>
+</template>

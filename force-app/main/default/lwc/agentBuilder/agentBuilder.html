@@ -39,7 +39,7 @@
             data-id={row.Id}
             aria-pressed={row.selected}
             onclick={select}
-            disabled={saving}
+            disabled={busy}
           >
             <span><strong>{row.Name}</strong><small>{row.role}</small></span>
             <span class="slds-badge" data-status={row.status}
@@ -67,6 +67,11 @@
         ></lightning-icon>
         <h2>{title}</h2>
         <lightning-badge lwc:if={dirty} label="Unsaved"></lightning-badge>
+        <lightning-button
+          label={testLabel}
+          onclick={toggleTest}
+          disabled={testDisabled}
+        ></lightning-button>
         <template lwc:if={selected}
           ><lightning-button
             lwc:if={ready}
@@ -77,7 +82,16 @@
         ></template>
       </header>
       <p lwc:if={metadataError} role="alert">{metadataError}</p>
+      <c-agent-tester
+        lwc:elseif={testing}
+        context={testContext}
+        onactivity={activity}
+      ></c-agent-tester>
       <template lwc:elseif={ready}>
+        <p lwc:if={dirty}>Save or reset your changes before testing.</p>
+        <p lwc:elseif={testDisabled}>
+          Select or save an active agent to test it.
+        </p>
         <section
           class="group"
           for:each={groups}
@@ -174,7 +188,7 @@
           size="small"
         ></lightning-spinner>
       </div>
-      <footer class="actions">
+      <footer lwc:if={editing} class="actions">
         <span lwc:if={error} role="alert">{error}</span>
         <lightning-button
           label="Reset"

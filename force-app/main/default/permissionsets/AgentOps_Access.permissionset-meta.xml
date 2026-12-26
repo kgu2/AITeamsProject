@@ -12,6 +12,10 @@
         <apexClass>AgentBuilderController</apexClass>
         <enabled>true</enabled>
     </classAccesses>
+    <classAccesses>
+        <apexClass>AgentTestingController</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
     <description>Access to the AgentOps application, Playground and agent configurations.</description>
     <externalCredentialPrincipalAccesses>
         <enabled>true</enabled>

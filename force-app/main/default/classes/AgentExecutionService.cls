@@ -8,9 +8,17 @@ public with sharing class AgentExecutionService {
     String userPrompt,
     Map<String, String> variables
   ) {
+    return send(prepare(agentId, userPrompt, variables));
+  }
+
+  public static LLMRequest prepare(
+    Id agentId,
+    String userPrompt,
+    Map<String, String> variables
+  ) {
     if (agentId == null || agentId.getSObjectType() != AI_Agent__c.SObjectType)
       throw new LLMException('Provide a valid AI Agent ID.');
-    return run(agentId, null, userPrompt, variables);
+    return buildRequest(findAgent(agentId, null), userPrompt, variables);
   }
 
   public static LLMResponse executeByKey(
@@ -20,15 +28,12 @@ public with sharing class AgentExecutionService {
   ) {
     if (String.isBlank(agentKey))
       throw new LLMException('Provide an agent key.');
-    return run(null, agentKey.trim(), userPrompt, variables);
+    return send(
+      buildRequest(findAgent(null, agentKey.trim()), userPrompt, variables)
+    );
   }
 
-  private static LLMResponse run(
-    Id agentId,
-    String agentKey,
-    String userPrompt,
-    Map<String, String> variables
-  ) {
+  private static AI_Agent__c findAgent(Id agentId, String agentKey) {
     List<AI_Agent__c> agents;
     try {
       // Both lookup fields are non-null on persisted records.
@@ -55,7 +60,10 @@ public with sharing class AgentExecutionService {
     if (agents.isEmpty())
       throw new LLMException('AI Agent not found or inaccessible.');
 
-    LLMRequest request = buildRequest(agents[0], userPrompt, variables);
+    return agents[0];
+  }
+
+  private static LLMResponse send(LLMRequest request) {
     try {
       return LLMService.execute(request);
     } catch (LLMException ex) {

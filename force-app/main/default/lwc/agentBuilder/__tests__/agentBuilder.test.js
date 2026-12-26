@@ -247,3 +247,35 @@ it("requires activation settings and can start a fresh agent", async () => {
   expect(field("Agent_Key__c").disabled).toBe(false);
   expect(field("Name").value).toBe("");
 });
+jest.mock(
+  "@salesforce/apex/AgentTestingController.previewPrompt",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+jest.mock(
+  "@salesforce/apex/AgentTestingController.executeAgent",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+it("only tests a saved clean agent and passes unique saved slots", async () => {
+  expect(button("Test Agent").disabled).toBe(true);
+  await select();
+  change("Name", "Unsaved");
+  await flush();
+  expect(button("Test Agent").disabled).toBe(true);
+  change("Name", "Alpha");
+  await flush();
+  button("Test Agent").click();
+  await flush();
+  const tester = root.querySelector("c-agent-tester");
+  expect(tester.context.variables).toEqual(["item"]);
+  tester.dispatchEvent(new CustomEvent("activity", { detail: true }));
+  await flush();
+  expect(button("Edit Configuration").disabled).toBe(true);
+  expect(button("New Agent").disabled).toBe(true);
+  tester.dispatchEvent(new CustomEvent("activity", { detail: false }));
+  await flush();
+  button("Edit Configuration").click();
+  await flush();
+  expect(field("Name").value).toBe("Alpha");
+});

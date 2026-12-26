@@ -71,6 +71,41 @@ export default class AgentBuilder extends LightningElement {
   original = {};
   version;
   saving = false;
+  testing = false;
+  running = false;
+  get busy() {
+    return this.running || this.saving;
+  }
+  get editing() {
+    return !this.testing;
+  }
+  get testLabel() {
+    return this.testing ? "Edit Configuration" : "Test Agent";
+  }
+  get testDisabled() {
+    return (
+      this.busy ||
+      (!this.testing &&
+        (!this.ready ||
+          !this.selected ||
+          this.dirty ||
+          !this.original.Is_Active__c))
+    );
+  }
+  get testContext() {
+    return {
+      id: this.selected,
+      version: this.version,
+      agent: this.original,
+      variables: this.variables
+    };
+  }
+  toggleTest() {
+    if (!this.testDisabled) this.testing = !this.testing;
+  }
+  activity(event) {
+    this.running = event.detail;
+  }
   error = "";
   @wire(getObjectInfo, { objectApiName: AGENT }) info;
   @wire(getPicklistValuesByRecordType, {
@@ -164,7 +199,7 @@ export default class AgentBuilder extends LightningElement {
     return e && message(e);
   }
   get noCreate() {
-    return this.saving || !this.info.data?.createable;
+    return this.busy || !this.info.data?.createable;
   }
   get locked() {
     return (
@@ -252,6 +287,8 @@ export default class AgentBuilder extends LightningElement {
     );
   }
   clear(id) {
+    this.testing = false;
+    this.running = false;
     this.selected = id;
     this.latest = undefined;
     this.version = undefined;
