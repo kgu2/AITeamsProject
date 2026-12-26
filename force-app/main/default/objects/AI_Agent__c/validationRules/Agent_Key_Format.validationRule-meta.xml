@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Agent_Key_Format</fullName>
+    <active>true</active>
+    <errorConditionFormula>NOT(REGEX(Agent_Key__c, "[a-z0-9_]+"))</errorConditionFormula>
+    <errorDisplayField>Agent_Key__c</errorDisplayField>
+    <errorMessage>Use only lowercase letters, numbers and underscores.</errorMessage>
+</ValidationRule>

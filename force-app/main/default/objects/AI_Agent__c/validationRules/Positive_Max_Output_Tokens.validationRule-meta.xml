@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Positive_Max_Output_Tokens</fullName>
+    <active>true</active>
+    <errorConditionFormula>AND(NOT(ISBLANK(Max_Output_Tokens__c)), Max_Output_Tokens__c &lt;= 0)</errorConditionFormula>
+    <errorDisplayField>Max_Output_Tokens__c</errorDisplayField>
+    <errorMessage>Maximum output tokens must be positive.</errorMessage>
+</ValidationRule>

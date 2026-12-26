@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Active_Requires_System_Prompt</fullName>
+    <active>true</active>
+    <errorConditionFormula>AND(Is_Active__c, ISBLANK(System_Prompt__c))</errorConditionFormula>
+    <errorDisplayField>System_Prompt__c</errorDisplayField>
+    <errorMessage>Enter a system prompt before activating this agent.</errorMessage>
+</ValidationRule>

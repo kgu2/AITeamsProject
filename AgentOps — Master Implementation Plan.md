@@ -1,4 +1,4 @@
-**Current sprint: 1 — Foundation and LLM integration.** Step 5C is deployed. The live Playground demonstration remains open.
+**Current sprint: 2 — Agent framework.** Sprint 1 is complete per project owner. Step 1 of Sprint 2 is deployed to agentops-dev.
 
 # Architecture and scope
 
@@ -20,13 +20,13 @@ Use Custom Metadata for tool registry/provider defaults, Salesforce Files for la
 
 # Sprint 1 — Foundation and LLM integration
 
-- [ ] Create personal Developer Edition org and install/check Salesforce CLI, Git and VS Code.
+- [x] Create personal Developer Edition org and install/check Salesforce CLI, Git and VS Code.
 
-- [ ] Initialize Salesforce DX project and private agentops repository.
+- [x] Initialize Salesforce DX project and private agentops repository.
 
-- [ ] Authenticate org and deploy AgentOps Lightning app and permission sets.
+- [x] Authenticate org and deploy AgentOps Lightning app and single permission set.
 
-- [ ] Set up separately billed OpenAI API project, budget alerts, External Credential and Named Credential.
+- [x] Set up separately billed OpenAI API project, budget alerts, External Credential and Named Credential.
 
 - [x] Implement LLMProvider, OpenAIProvider, LLMRequest, LLMResponse and LLMService.
 
@@ -34,7 +34,7 @@ Use Custom Metadata for tool registry/provider defaults, Salesforce Files for la
 
 - [x] Write HttpCalloutMock tests for success, malformed response, authentication failure and rate limits.
 
-- [ ] Deploy and demonstrate live prompt response; commit source without secrets.\
+- [x] Deploy and demonstrate live prompt response; commit source without secrets.\
   **Exit:** Prompt submitted in Salesforce returns a real model response. No custom objects required yet; persistent logging starts in Sprint 2.
 
 ## Step 4 verification — 2026-12-25
@@ -63,7 +63,17 @@ All 7 Jest tests and ESLint passed. The repository Jest runner (3.1.2) reports a
 
 # Sprint 2 — Agent framework
 
-- [ ] Create AI_Agent__c, AI_Run__c and AI_Step_Run__c.
+- [x] Step 1 — Deploy AI_Agent__c, layout, validation, list views, app navigation and permissions.
+
+Deployment `0Afaj00000wJ3LlCAK` on 2026-12-25 succeeded in `agentops-dev` (24 components, 11/11 mocked Apex tests). The Lightning UI API returned Home, AI Playground and AI Agents. Verified six layout sections, three list views, private sharing, reporting and history. User-mode draft creation, read and activation passed. Rollback checks rejected missing activation settings, invalid keys and nonpositive limits. Zero agent records remained.
+
+Renamed the sole permission set in place from `AgentOps_Admin` to `AgentOps_Access`. Assignment and permission set IDs were preserved. In any other org with the old name, rename it before deployment to avoid a duplicate. The set grants create, read and edit subject to sharing. The required key is automatically accessible.
+
+Leave model and token overrides blank for future default resolution. LLMService requires a resolved model. Temperature is omitted because the default Playground model rejects sampling controls. Output schema and tool configuration are placeholders only.
+
+Playground Jest passed 7/7 with the existing API 60 versus 67 runner diagnostic. Browser checks with a non-admin and a live Playground prompt were not repeated in Step 1.
+
+- [ ] Create AI_Run__c and AI_Step_Run__c.
 
 - [ ] Build agent configuration UI and provider/model settings.
 
