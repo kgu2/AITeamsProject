@@ -1,0 +1,154 @@
+**Current sprint: 1 — Foundation and LLM integration.** All tasks are initially unchecked. This is the master roadmap for the Salesforce-native AgentOps project.
+
+# Architecture and scope
+
+Salesforce LWC/SLDS hosts the UI. Apex implements LLM providers, agent execution and a custom record-driven orchestration engine. Queueable Apex handles asynchronous work. Named Credentials authenticate OpenAI and GitHub. GitHub Actions supplies external CLI, testing and execution. No Python, LangGraph or separate database is required for the MVP. Use a personal Developer Edition org, synthetic data and a dedicated private repository. No automatic merge or production deployment.
+
+# Simplified data model
+
+| Object | Introduced | Purpose |
+| - | - | - |
+| AI_Agent__c | Sprint 2 | Instructions, provider, model, allowed tool keys JSON, limits |
+| AI_Run__c | Sprint 2 | Overall status, context, current node, budget |
+| AI_Step_Run__c | Sprint 2 | Agent/step attempts, output, errors, job references |
+| AI_Workflow__c | Sprint 3 | Versioned immutable published workflow JSON |
+| AI_Requirement__c | Sprint 3 | Business requirement and acceptance criteria |
+| AI_Approval__c | Sprint 4 | Assigned reviewer, decision, feedback, artifact version |
+| AI_Project__c | Sprint 5 | Repository, target environment and policies |
+
+Use Custom Metadata for tool registry/provider defaults, Salesforce Files for large artifacts, JSON for transitions and tool assignments, GitHub for code and test logs, Platform Events for notifications only. Do not add the nine deferred objects unless a demonstrated need arises.
+
+# Sprint 1 — Foundation and LLM integration
+
+- [ ] Create personal Developer Edition org and install/check Salesforce CLI, Git and VS Code.
+
+- [ ] Initialize Salesforce DX project and private agentops repository.
+
+- [ ] Authenticate org and deploy AgentOps Lightning app and permission sets.
+
+- [ ] Set up separately billed OpenAI API project, budget alerts, External Credential and Named Credential.
+
+- [ ] Implement LLMProvider, OpenAIProvider, LLMRequest, LLMResponse and LLMService.
+
+- [ ] Build aiPlayground LWC and Apex controller; display response, usage and errors.
+
+- [ ] Write HttpCalloutMock tests for success, malformed response, authentication failure and rate limits.
+
+- [ ] Deploy and demonstrate live prompt response; commit source without secrets.\
+  **Exit:** Prompt submitted in Salesforce returns a real model response. No custom objects required yet; persistent logging starts in Sprint 2.
+
+# Sprint 2 — Agent framework
+
+- [ ] Create AI_Agent__c, AI_Run__c and AI_Step_Run__c.
+
+- [ ] Build agent configuration UI and provider/model settings.
+
+- [ ] Implement AIAgentExecutor, AIAgentQueueable, AIPromptBuilder, AITool interface and allowlisted registry.
+
+- [ ] Add read-only describe and restricted query tools; enforce CRUD/FLS and sharing.
+
+- [ ] Persist model/tool iterations and token usage; enforce iteration and cost limits.
+
+- [ ] Configure BA and Architect agents with structured outputs.
+
+- [ ] Test invalid tool arguments, unauthorized tools and iteration exhaustion.\
+  **Exit:** Configurable agent executes a tool and produces a persisted result.
+
+# Sprint 3 — Custom orchestration
+
+- [ ] Create AI_Workflow__c and AI_Requirement__c.
+
+- [ ] Define JSON graph schema: start, agent, approval, decision, action, external job and end nodes; named outcomes and bounded loops.
+
+- [ ] Implement AIOrchestrationEngine, AITransitionService, AIWorkflowValidator and AIRunService.
+
+- [ ] Persist immutable published workflow and agent configuration snapshots for each run.
+
+- [ ] Implement sequential Queueable dispatch, transaction boundaries, idempotency, locking, retry limits and cancellation.
+
+- [ ] Build requirement submission and run monitoring UI.
+
+- [ ] Test BA → Architect execution, failure routing and recovery.\
+  **Exit:** A requirement triggers two agents and records their execution history.
+
+# Sprint 4 — Human approvals
+
+- [ ] Create AI_Approval__c and approval service.
+
+- [ ] Build approval workspace with artifact preview, approve, request changes and reject actions.
+
+- [ ] Pause workflow without holding a transaction open; resume from persisted state.
+
+- [ ] Verify assigned reviewer, bind decisions to artifact version, prevent duplicate decisions and audit feedback.
+
+- [ ] Route requested changes to Architect and enforce bounded revision cycles.\
+  **Exit:** Requirement → BA → Architect → human approval → resume works across sessions. MVP 1 complete.
+
+# Sprint 5 — GitHub integration
+
+- [ ] Create AI_Project__c and restricted GitHub credential; use dedicated repository.
+
+- [ ] Implement GitHubService for tree/file retrieval, feature branches, atomic multi-file commits and diffs.
+
+- [ ] Configure Developer Agent with approved design and repository context.
+
+- [ ] Validate file paths, restrict write permissions and protect main branch.
+
+- [ ] Store branch and commit SHA on execution records; handle duplicate requests and conflicts.\
+  **Exit:** Agent generates a small Salesforce feature on an isolated branch.
+
+# Sprint 6 — Automated testing and retries
+
+- [ ] Configure trusted GitHub Actions workflow with Salesforce CLI authentication to isolated test org.
+
+- [ ] Add metadata validation, Apex tests and Salesforce Code Analyzer; add Playwright where useful.
+
+- [ ] Implement workflow dispatch, correlation ID, authenticated result callback and timeout reconciliation.
+
+- [ ] Store job references on Step Run and test artifacts in GitHub/Files.
+
+- [ ] Route deterministic test failures to Developer with bounded retries; prevent untrusted generated code from accessing privileged secrets.\
+  **Exit:** Real test results drive workflow routing and a failed implementation can be revised and retested.
+
+# Sprint 7 — Review and automated PRs
+
+- [ ] Configure Reviewer and Release agents; capture findings and PR summary.
+
+- [ ] Add implementation approval bound to exact tested commit SHA.
+
+- [ ] Implement idempotent GitHub PR creation and status tracking.
+
+- [ ] Enforce required checks and branch protection; human merge only.
+
+- [ ] Demonstrate requirement-to-PR flow with audit trail.\
+  **Exit:** A tested, reviewed and human-approved feature produces a GitHub PR. MVP 2 complete.
+
+# Sprint 8 — Visual workflow builder
+
+- [ ] Build basic record-based editor first, then LWC SVG canvas with node palette, connectors and properties panel.
+
+- [ ] Support agent, approval, decision, action and external job nodes.
+
+- [ ] Save/load JSON, clone workflows, validate missing/unreachable nodes and unbounded cycles.
+
+- [ ] Publish immutable versions; keep running workflows on their original version.
+
+- [ ] Build agent builder and execution overlay.\
+  **Exit:** Administrator configures and executes a new workflow without changing Apex.
+
+# Sprint 9 — Hardening and advanced features
+
+- [ ] Add recovery/reconciliation, observability, usage budgets and retention policies.
+
+- [ ] Test prompt injection resistance, least privilege, callback replay protection and concurrency.
+
+- [ ] Add evaluation datasets and measure output quality, cost and latency.
+
+- [ ] Add optional RAG, additional providers, MCP adapter and Platform Event UI updates.
+
+- [ ] Document architecture, demo and deployment instructions.\
+  **Exit:** Reliable portfolio demonstration with documented limitations.
+
+# Working agreements
+
+Work one sprint at a time; mark tasks complete only after verification. Keep credentials out of source control and logs. Prefer small commits and tests. Security and recovery basics belong in the sprint introducing the capability, not only Sprint 9. Sprint lengths are not committed; adjust based on availability. The plan is a design baseline, not a deployed system.
