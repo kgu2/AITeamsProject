@@ -1,0 +1,165 @@
+public with sharing class AIWorkflowValidator {
+  public class Issue {
+    @AuraEnabled
+    public String nodeId { get; set; }
+    @AuraEnabled
+    public String message { get; set; }
+    public Issue(String id, String text) {
+      nodeId = id;
+      message = text;
+    }
+  }
+  public class Result {
+    @AuraEnabled
+    public Boolean isValid { get; set; }
+    @AuraEnabled
+    public List<Issue> errors { get; set; }
+    @AuraEnabled
+    public List<Issue> warnings { get; set; }
+    public Result() {
+      isValid = true;
+      errors = new List<Issue>();
+      warnings = new List<Issue>();
+    }
+    public void fail(String id, String text) {
+      isValid = false;
+      errors.add(new Issue(id, text));
+    }
+  }
+  private static Set<String> walk(
+    List<String> queue,
+    Map<String, List<String>> edges
+  ) {
+    Set<String> seen = new Set<String>(queue);
+    for (Integer i = 0; i < queue.size(); i++) {
+      for (String target : edges.get(queue[i]))
+        if (seen.add(target))
+          queue.add(target);
+    }
+    return seen;
+  }
+  public static Result validate(AI_Workflow__c w) {
+    Result r = new Result();
+    if (
+      w.Max_Steps__c == null ||
+      w.Max_Steps__c < 1 ||
+      w.Max_Steps__c > 999999 ||
+      w.Max_Steps__c.scale() > 0
+    )
+      r.fail(null, 'Max steps must be an integer from 1 to 999999.');
+    if (
+      w.Max_Retries__c == null ||
+      w.Max_Retries__c < 0 ||
+      w.Max_Retries__c > 999 ||
+      w.Max_Retries__c.scale() > 0
+    )
+      r.fail(null, 'Max retries must be an integer from 0 to 999.');
+    AIWorkflowDefinition d;
+    try {
+      d = AIWorkflowParser.parse(w.Definition_JSON__c);
+    } catch (AIWorkflowParser.ParseException e) {
+      r.fail(e.nodeId, e.getMessage());
+      return r;
+    }
+    Map<String, List<String>> edges = new Map<String, List<String>>();
+    Map<String, List<String>> parents = new Map<String, List<String>>();
+    Map<String, Integer> degree = new Map<String, Integer>();
+    List<String> ends = new List<String>();
+    Set<String> agents = new Set<String>();
+    Integer starts = 0;
+    for (AIWorkflowDefinition.Node n : d.nodes) {
+      edges.put(n.id, new List<String>());
+      parents.put(n.id, new List<String>());
+      degree.put(n.id, 0);
+      if (String.isBlank(n.label))
+        r.warnings.add(new Issue(n.id, 'Consider adding a display label.'));
+      Set<String> required = new Set<String>();
+      if (n.type == 'start') {
+        starts++;
+        required.add('success');
+      } else if (n.type == 'agent') {
+        required.addAll(new List<String>{ 'success', 'failure' });
+        if (String.isBlank(n.agentKey))
+          r.fail(n.id, 'Agent key required.');
+        else
+          agents.add(n.agentKey);
+      } else if (n.type == 'end') {
+        ends.add(n.id);
+        if (!new Set<String>{ 'Completed', 'Failed' }.contains(n.outcome))
+          r.fail(n.id, 'End outcome must be Completed or Failed.');
+      } else
+        r.fail(n.id, 'This node type cannot be published yet.');
+      if (n.type != 'end' && n.outcome != null)
+        r.fail(n.id, 'Only end nodes may have outcomes.');
+      if (n.type != 'agent' && n.agentKey != null)
+        r.fail(n.id, 'Only agent nodes may specify agentKey.');
+      if (n.transitions.keySet() != required)
+        r.fail(
+          n.id,
+          n.type == 'end'
+            ? 'End nodes cannot have transitions.'
+            : 'Expected exactly these transitions: ' +
+              String.join(new List<String>(required), ', ')
+        );
+    }
+    if (starts != 1)
+      r.fail(null, 'Exactly one start node is required.');
+    if (String.isBlank(d.startNode) || d.getNode(d.startNode)?.type != 'start')
+      r.fail(null, 'startNode must identify the start node.');
+    if (ends.isEmpty())
+      r.fail(null, 'At least one end node is required.');
+    Set<String> active = new Set<String>();
+    if (!agents.isEmpty()) {
+      for (AI_Agent__c a : [
+        SELECT Agent_Key__c
+        FROM AI_Agent__c
+        WHERE Agent_Key__c IN :agents AND Is_Active__c = TRUE
+        WITH USER_MODE
+      ])
+        active.add(a.Agent_Key__c);
+    }
+    for (AIWorkflowDefinition.Node n : d.nodes) {
+      if (n.type == 'agent' && !active.contains(n.agentKey))
+        r.fail(n.id, 'Agent missing, inactive or inaccessible.');
+      for (String target : n.transitions.values()) {
+        if (!edges.containsKey(target)) {
+          r.fail(n.id, 'Invalid transition target: ' + target);
+          continue;
+        }
+        edges.get(n.id).add(target);
+        parents.get(target).add(n.id);
+        degree.put(target, degree.get(target) + 1);
+      }
+    }
+    Set<String> reached = edges.containsKey(d.startNode)
+      ? walk(new List<String>{ d.startNode }, edges)
+      : new Set<String>();
+    Set<String> finished = walk(ends, parents);
+    // Topological traversal checks disconnected cycles and the longest possible path.
+    List<String> queue = new List<String>();
+    Map<String, Integer> depth = new Map<String, Integer>();
+    for (String id : edges.keySet()) {
+      if (!reached.contains(id))
+        r.fail(id, 'Unreachable node.');
+      else if (!finished.contains(id))
+        r.fail(id, 'No path to an end node.');
+      if (degree.get(id) == 0)
+        queue.add(id);
+      depth.put(id, 1);
+    }
+    for (Integer i = 0; i < queue.size(); i++) {
+      String id = queue[i];
+      if (depth.get(id) > w.Max_Steps__c)
+        r.fail(id, 'Path exceeds max steps.');
+      for (String target : edges.get(id)) {
+        depth.put(target, Math.max(depth.get(target), depth.get(id) + 1));
+        degree.put(target, degree.get(target) - 1);
+        if (degree.get(target) == 0)
+          queue.add(target);
+      }
+    }
+    if (queue.size() != edges.size())
+      r.fail(null, 'Cycles are not supported.');
+    return r;
+  }
+}
