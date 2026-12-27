@@ -28,6 +28,7 @@ export default class AiRequirementWorkspace extends NavigationMixin(
       "Draft",
       "Submitted",
       "In Progress",
+      "Rejected",
       "Completed",
       "Failed",
       "Cancelled"

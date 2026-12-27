@@ -10,7 +10,8 @@ trigger AIRunTrigger on AI_Run__c(before insert, before update, before delete) {
         row.addError('Use the run service.');
     }
     if (!Trigger.isDelete)
-      row.Active_Requirement__c = row.Status__c == 'In Progress'
+      row.Active_Requirement__c = (row.Status__c == 'In Progress' ||
+        row.Status__c == 'Waiting for Approval')
         ? String.valueOf(row.Requirement__c)
         : null;
   }

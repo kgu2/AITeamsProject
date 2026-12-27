@@ -1,4 +1,4 @@
-# Approval attempts · Steps 4.1 and 4.2
+# Approval attempts and workflow gates · Steps 4.1–4.3
 
 Creative (00D4x000004zpcrEAA) returned no EntityDefinition for AI_Approval__c before deployment. The Sprint 3 repository also reserved it for future work. This step introduces only that object. Run__c follows AI_Step_Run__c.Run__c naming.
 
@@ -8,7 +8,7 @@ Each gate attempt starts Pending. Approved, Rejected, Changes Requested and Canc
 
 Private internal and external sharing applies. AgentOps_Access grants read only, including review fields and implicitly accessible required fields. The technical key has no grant. Existing manager rights are unchanged. Permissions are additive. Check profiles and other grants for write or delete rights. Validation locks updates, but privileged deletion is outside that protection.
 
-AIApprovalService is Apex only. The service creates a manual read share for a different reviewer. The creator owns the approval. No parent or File permissions change. Provision AgentOps_Access and read access to both run and step before assignment. An active reviewer without those rights may see the review but cannot decide. Plan for manual share loss on ownership transfer and review access if reassignment is introduced. Assignment is checked again under lock. Broad visibility never qualifies a substitute decision maker.
+AIApprovalService is Apex only. The service creates a manual read share for a different reviewer. The creator owns the approval. No parent or File permissions change. Standalone decisions require parent access. Managed decisions require approval read access, AgentOps_Access or equivalent field access, and assignment. The private writer verifies the linked execution without exposing parent snapshots. Provision separate read access to relevant artifacts as needed. Plan for manual share loss on ownership transfer and review access if reassignment is introduced. Assignment is checked again under lock. Broad visibility never qualifies a substitute decision maker.
 
 ## Service contract
 
@@ -22,20 +22,70 @@ Creation locks the run first. A matching run, step and ordinal must also match t
 
 Apex tests exercise sequential duplicates and conflicting requests. They cannot reliably stage independent transactions contending on a row. In an isolated integration fixture, race two identical creates, then race approval against rejection or cancellation. Verify one ID, one final state and an unchanged first decision after replay. Lock timeouts and duplicate-insert races remain unmeasured.
 
-## Later orchestration
+## Workflow gates
 
-The current acyclic JSON graph supports start, agent, decision and end. Extend parser, validator and registry together before publishing gates or bounded revision paths. Runs have In Progress, Completed, Failed and Cancelled. Steps have Queued, Completed, Failed and Cancelled. No status changes ship here.
+See the [complete workflow](approval-workflow.json). Schema version 1 adds an approval node with a unique id, nonblank label up to 255 characters, config.instructions (up to 8,192 characters) and exactly one transition named approved. Use config.assignment = `runInitiator` for the immutable run CreatedById, or `specificUser` with config.userId set to an active Salesforce User ID. No other config keys are accepted. The validator batches reviewer lookups. Creation checks activity again. Reassigning a deactivated reviewer is outside this step. Cancel if the reviewer becomes unavailable.
 
-Keep the run In Progress to retain AIRunTrigger's active requirement lock. Plan a Waiting for Approval step status with an explicit run-level wait marker. Queued implies dispatchable work. Update AIRunService, AIWorkflowDispatcher, AIRecoveryService sweep and direct reconciliation, finalizer paths and retry scheduling before enabling waits. Suspend execution deadlines and stale-job handling during review, without consuming retry budget. Resume once under lock with a refreshed deadline. Keep cancellation reachable through AICancellationService and atomically cancel pending attempts before ending the run. Review AIRunMonitoringService, requirement and run workspaces and timeline rendering for polling, cancellation and retry controls.
+The worker atomically saves the step, approval and run marker. A waiting run retains its unique requirement reservation. The requirement stays In Progress. Run and step display Waiting for Approval with no active worker, deadline or retry. The marker is approval followed by a colon and the approval ID. The service passes node names and up to 20 recent visible Salesforce File references. Inline outputs remain on the run. No new file access is granted.
+
+The decision transaction locks run, approval and step, checks the marker, node, sequence, attempt and snapshotted assignment, then records the outcome. On a successful review the step completes and the context moves one edge. The run receives a fresh two-hour execution window. Initiator approvals dispatch immediately when queue capacity permits. Other reviewers commit work due now for the existing hourly recovery sweep, avoiding agent execution as the reviewer. Ensure the scheduled owner can read and update the run, step and requirement and access linked Files. Sweep capacity is ten candidates per pass. Monitor backlog relative to the deadline.
+
+Rejection completes the step with outcome Rejected and ends the run and requirement as Rejected. The step output links to the authoritative approval for actor, time and comments. Cancellation ends the pending gate and run together. The first lock holder determines whether a pending approval can be decided. A later cancellation can stop an already resumed run but preserves its decision. Waiting and terminal runs never enter the recovery sweep. Test real lock contention separately in isolated transactions.
+
+Step 4.4 can call the existing read and decision methods via a restricted controller, hide revision controls and refresh after stale decisions. For Step 4.5 retain the managed Changes Requested guard until explicit revision edges, bounded budgets, fresh execution identities and preserved prior outputs are supported. The graph remains acyclic.
 
 ## Verification
 
 1. In Creative Setup inspect AI Approval fields, seven active rules, private sharing and the four layout sections. Check effective AgentOps_Access permissions using a non-admin profile.
 2. Run AIApprovalTest in Apex Test Execution. Fixtures roll back. Check request integrity, duplicate keys, cancellation, revisions and immutable human decisions.
-3. Run the local Apex suite and confirm the recovery schedule remains in place. Existing workflows should still reject approval nodes. No live approval record or provider call is needed.
+3. Run the local Apex suite and confirm the recovery schedule remains in place. Run AIApprovalIntegrationTest for gated workflows and AIAsyncWorkflowTest for legacy execution. No live approval record or provider call is needed.
 4. From the repository root run these Anonymous Apex checks against Creative. The inbox check reads only. The lifecycle check requires the published SOFTWARE_DEVELOPMENT sample, executes its start node once and rolls back the synthetic records. Auto-number gaps are possible.
 
 ```powershell
 sf apex run -o agentops-dev -f scripts/apex/verifyApprovalInbox.apex
 sf apex run -o agentops-dev -f scripts/apex/verifyApprovalLifecycle.apex
 ```
+
+## Manual gated demo in Creative
+
+These scripts check the Creative org ID. Use an AgentOps_Access user who can run Anonymous Apex, manage workflows and see both active agents (business_analyst and solution_architect). Configure the existing provider and Named Credential first. Publishing creates a separate family. Live starts and approvals can incur provider charges. Demo records remain in history.
+
+1. Inspect [the full JSON](approval-workflow.json). The publication script embeds that definition. It creates a draft in APPROVAL_DEMO43 with developer key APPROVAL_DEMO43_V1, validates it and publishes through AIWorkflowService. Run it once. If the family exists, inspect it before reuse. Skip publication for a matching published version. Keep the visual builder away from this definition until it supports gates.
+
+   ```powershell
+   sf apex run -o agentops-dev -f scripts/apex/publishApprovalDemo.apex
+   ```
+
+2. Start one synthetic requirement as the intended reviewer. Save the returned run ID.
+
+   ```powershell
+   sf apex run -o agentops-dev -f scripts/apex/startApprovalDemo.apex
+   ```
+
+3. In Run Monitoring open that run. Wait for start and ba to finish. Review the BA output and verify review is Waiting for Approval, architect has no attempt and token totals stay unchanged. Refresh or reopen the run. The same pending request should remain. The following script checks the current user's inbox.
+
+   ```powershell
+   sf apex run -o agentops-dev -f scripts/apex/verifyApprovalInbox.apex
+   ```
+
+4. Choose **one** command per run. Each script selects exactly one waiting review owned by the current initiator in this demo version. The comments are synthetic. Repeat steps 2–4 with a new requirement for each remaining path.
+
+   ```powershell
+   sf apex run -o agentops-dev -f scripts/apex/approveDemo.apex
+   ```
+
+   Expect one completed review, one architect attempt and the completed end node on provider success. Verify there is still only one BA step.
+
+   ```powershell
+   sf apex run -o agentops-dev -f scripts/apex/rejectDemo.apex
+   ```
+
+   Expect Rejected on the run and requirement. Inspect the approval comments. The BA result remains available and architect never starts.
+
+   ```powershell
+   sf apex run -o agentops-dev -f scripts/apex/cancelDemo.apex
+   ```
+
+   Expect Cancelled on the approval, waiting step, run and requirement. Confirm no new work after the next reconciliation. The decision scripts refuse to select closed attempts.
+
+5. For a second reviewer use a separate workflow family, set assignment to specificUser and add userId inside config. Publish through the same draft, validate and publish process. Grant appropriate review and artifact visibility. Sign in as that reviewer and use AIApprovalService.approve with the specific pending approval ID. The sample decision scripts intentionally target the initiator-only demo. Check that scheduled recovery picks up the committed continuation.

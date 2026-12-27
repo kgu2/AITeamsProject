@@ -1,11 +1,13 @@
 public with sharing class AIRunService {
   private static Boolean changing = false;
   public static Boolean changingRequirement() {
-    return changing;
+    return changing || AIApprovalService.isRouting();
   }
   private static Boolean writing = false;
   public static Boolean isWriting() {
-    return writing || AIWorkflowDispatcher.isWriting();
+    return writing ||
+      AIWorkflowDispatcher.isWriting() ||
+      AIApprovalService.isRouting();
   }
   private static void writeRun(AI_Run__c row) {
     writing = true;
@@ -237,6 +239,10 @@ public with sharing class AIRunService {
   }
   public static void requestCancellation(Id runId) {
     AI_Run__c row = lockRun(runId);
+    if (row.Status__c == 'Waiting for Approval') {
+      AICancellationService.cancel(runId);
+      return;
+    }
     if (row.Status__c != 'In Progress')
       return;
     requireWrite(row);
@@ -371,6 +377,50 @@ public with sharing class AIRunService {
       throw new AIExecutionContext.ExecutionException('Stale step.');
     Savepoint sp = Database.setSavepoint();
     try {
+      if (r?.waiting == true) {
+        if (n.type != 'approval')
+          throw new AIExecutionContext.ExecutionException('Unsupported wait.');
+        AI_Step_Run__c step = new AI_Step_Run__c(
+          Id = claim?.Id,
+          Run__c = runId,
+          Node_Key__c = n.id,
+          Node_Type__c = n.type,
+          Sequence__c = c.sequence + 1,
+          Attempt_Number__c = claim?.Attempt_Number__c ?? 1,
+          Execution_Key__c = claim?.Execution_Key__c ??
+            AIWorkflowDispatcher.key(runId, n.id, c.sequence + 1, 1),
+          Status__c = 'Waiting for Approval',
+          Started_At__c = started,
+          Last_Activity__c = System.now(),
+          Input_Tokens__c = 0,
+          Output_Tokens__c = 0,
+          Total_Tokens__c = 0,
+          Async_Job_Id__c = null,
+          Execution_Token__c = null,
+          Is_Retryable__c = false
+        );
+        writing = true;
+        try {
+          if (claim == null)
+            insert as user step;
+          else
+            update as user step;
+        } finally {
+          writing = false;
+        }
+        Id approvalId = AIApprovalNodeHandler.open(c, n, step);
+        writeRun(
+          new AI_Run__c(
+            Id = runId,
+            Status__c = 'Waiting for Approval',
+            Active_Execution_Key__c = 'approval:' + approvalId,
+            Next_Execution_At__c = null,
+            Last_Activity__c = System.now(),
+            Execution_Deadline__c = null
+          )
+        );
+        return 'Waiting for Approval';
+      }
       AI_Run__c patch = new AI_Run__c(
         Id = runId,
         Status__c = 'In Progress',
@@ -434,6 +484,8 @@ public with sharing class AIRunService {
     } catch (Exception e) {
       Database.rollback(sp);
       throw e;
+    } finally {
+      Database.releaseSavepoint(sp);
     }
   }
   private static void persistStep(

@@ -333,6 +333,13 @@ public with sharing class AIWorkflowDispatcher {
     Boolean cancel
   ) {
     AI_Run__c row = locked(runId);
+    if (row.Status__c == 'Waiting for Approval') {
+      if (cancel)
+        AIApprovalService.cancelApproval(
+          (Id) row.Active_Execution_Key__c.substringAfter(':')
+        );
+      return;
+    }
     if (row.Status__c != 'In Progress')
       return;
     String active = row.Active_Execution_Key__c;

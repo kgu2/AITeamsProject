@@ -155,9 +155,7 @@ public class AIWorkflowTest {
       if (issue.message.startsWith('Agent missing'))
         count++;
     Assert.areEqual(2, count);
-    for (
-      String kind : new List<String>{ 'approval', 'external_job', 'action' }
-    ) {
+    for (String kind : new List<String>{ 'external_job', 'action' }) {
       d.getNode('ba').type = kind;
       w.Definition_JSON__c = JSON.serialize(d);
       invalid(w, 'cannot be published');

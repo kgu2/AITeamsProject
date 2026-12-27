@@ -59,7 +59,7 @@ Use equals or notEquals with an exact string or numeric value. greaterThan and l
 
 - String paths include requirement.priority, requirement.description, requirement.acceptanceCriteria, requirement.additionalContext and outputs.NODE_ID.outcome. Output IDs in paths accept letters, digits, underscores and hyphens. Only engine-generated outcomes are accessible.
 - Numeric paths include sequence, usage.totalTokens, usage.inputTokens and usage.outputTokens.
-- Both named transitions are mandatory. Approval, action and external_job remain unsupported.
+- Both named transitions are mandatory. See [approval gates](approvals.md) for the approved edge. Action and external_job remain unsupported.
 
 ## Development verification
 

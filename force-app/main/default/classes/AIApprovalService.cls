@@ -37,7 +37,176 @@ public with sharing class AIApprovalService {
 
   // Read-only reviewers cannot take edit locks in user mode. Only lock IDs
   // already checked in user mode, then re-read all decision inputs as the caller.
+  private static Boolean routing = false;
+  public static Boolean isRouting() {
+    return routing;
+  }
   private without sharing class DecisionWriter {
+    // Only called after the run and approval are locked and assignment rechecked.
+    public Boolean managed(AI_Approval__c row) {
+      AI_Step_Run__c step = [
+        SELECT Node_Type__c
+        FROM AI_Step_Run__c
+        WHERE Id = :row.Step_Run__c AND Run__c = :row.Run__c
+        WITH SYSTEM_MODE
+      ];
+      return step.Node_Type__c == 'approval';
+    }
+    public void route(AI_Approval__c row, String outcome) {
+      AI_Run__c run = [
+        SELECT
+          Id,
+          CreatedById,
+          Requirement__c,
+          Status__c,
+          Current_Node_Key__c,
+          Active_Execution_Key__c,
+          Completed_Steps__c,
+          Cancellation_Requested__c,
+          Workflow_Snapshot__c,
+          Context_JSON__c,
+          Total_Tokens__c,
+          Max_Tokens__c
+        FROM AI_Run__c
+        WHERE Id = :row.Run__c
+        WITH SYSTEM_MODE
+      ];
+      AI_Step_Run__c step = [
+        SELECT
+          Id,
+          Node_Key__c,
+          Status__c,
+          Sequence__c,
+          Attempt_Number__c,
+          Execution_Key__c
+        FROM AI_Step_Run__c
+        WHERE Id = :row.Step_Run__c AND Run__c = :run.Id
+        WITH SYSTEM_MODE
+        FOR UPDATE
+      ];
+      Boolean approved = outcome == 'Approved';
+      Boolean cancel = outcome == 'Cancelled';
+      if (
+        run.Status__c != 'Waiting for Approval' ||
+        step.Status__c != 'Waiting for Approval' ||
+        !('approval:' + row.Id).equals(run.Active_Execution_Key__c) ||
+        !step.Node_Key__c.equals(run.Current_Node_Key__c) ||
+        step.Sequence__c != run.Completed_Steps__c + 1 ||
+        !AIWorkflowDispatcher.key(
+            run.Id,
+            step.Node_Key__c,
+            step.Sequence__c.intValue(),
+            step.Attempt_Number__c.intValue()
+          )
+          .equals(step.Execution_Key__c) ||
+        (!cancel && run.Cancellation_Requested__c)
+      )
+        throw new ApprovalException(
+          'Approval no longer matches the waiting execution.'
+        );
+      Datetime now = System.now();
+      AI_Run__c patch = new AI_Run__c(
+        Id = run.Id,
+        Last_Activity__c = now,
+        Current_Node_Key__c = null,
+        Status__c = approved ? 'In Progress' : outcome,
+        Active_Execution_Key__c = null,
+        Completed_At__c = approved ? null : now,
+        Cancellation_Requested__c = cancel,
+        Execution_Deadline__c = approved ? now.addHours(2) : null,
+        Next_Execution_At__c = approved ? now : null
+      );
+      if (!cancel) {
+        String source = run.Context_JSON__c;
+        if (source.startsWith('{"contentVersionId":')) {
+          Id version = (Id) ((Map<String, Object>) JSON.deserializeUntyped(
+              source
+            ))
+            .get('contentVersionId');
+          source = [
+              SELECT VersionData
+              FROM ContentVersion
+              WHERE Id = :version
+              WITH SYSTEM_MODE
+            ]
+            .VersionData.toString();
+        }
+        AIExecutionContext c = AIExecutionContext.decode(source);
+        c.workflow = AIWorkflowParser.parse(run.Workflow_Snapshot__c);
+        AIWorkflowDefinition.Node node = AITransitionService.current(c);
+        if (
+          node.type != 'approval' ||
+          c.runId != run.Id ||
+          c.requirement.Id != run.Requirement__c ||
+          !node.id.equals(step.Node_Key__c) ||
+          c.sequence != run.Completed_Steps__c ||
+          c.totalTokens != run.Total_Tokens__c ||
+          c.maxTokens != run.Max_Tokens__c ||
+          (AIApprovalNodeHandler.configuredUser(node) ?? run.CreatedById) !=
+          row.Assigned_To__c
+        )
+          throw new ApprovalException(
+            'Approval does not match the execution snapshot.'
+          );
+        AINodeResult result = new AINodeResult(outcome.toLowerCase());
+        String target = approved
+          ? AITransitionService.resolve(c, node, result)
+          : null;
+        c.addOutput(node.id, result.output);
+        c.currentNode = target;
+        c.sequence++;
+        patch.Completed_Steps__c = c.sequence;
+        patch.Current_Node_Key__c = target;
+        String encoded = c.encode();
+        if (encoded.length() > 120000) {
+          if (encoded.length() > 500000)
+            throw new ApprovalException(
+              'Execution context exceeds the size limit.'
+            );
+          ContentVersion file = new ContentVersion(
+            OwnerId = run.CreatedById,
+            Title = 'Workflow artifact',
+            PathOnClient = 'workflow.txt',
+            FirstPublishLocationId = run.Id,
+            VersionData = Blob.valueOf(encoded)
+          );
+          insert as system file;
+          encoded = JSON.serialize(
+            new Map<String, Id>{ 'contentVersionId' => file.Id }
+          );
+        }
+        patch.Context_JSON__c = encoded;
+      }
+      routing = true;
+      try {
+        update as system new AI_Step_Run__c(
+          Id = step.Id,
+          Status__c = cancel ? 'Cancelled' : 'Completed',
+          Completed_At__c = now,
+          Last_Activity__c = now,
+          Outcome__c = outcome,
+          Output__c = JSON.serialize(
+            new Map<String, Object>{
+              'result' => new Map<String, Object>{
+                'approvalId' => row.Id,
+                'outcome' => outcome
+              }
+            }
+          )
+        );
+        update as system patch;
+        if (!approved)
+          update as system new AI_Requirement__c(
+            Id = run.Requirement__c,
+            Status__c = outcome
+          );
+      } finally {
+        routing = false;
+      }
+      // Never run agent work with a different reviewer's credentials.
+      if (approved && run.CreatedById == UserInfo.getUserId())
+        AIWorkflowDispatcher.start(run.Id);
+    }
     public void lockParents(Id runId, Id approvalId) {
       List<AI_Run__c> runs = [
         SELECT Id
@@ -122,7 +291,7 @@ public with sharing class AIApprovalService {
       throw new ApprovalException('Invalid or inaccessible step for this run.');
   }
 
-  private static Boolean sensitive(String value) {
+  public static Boolean sensitive(String value) {
     return AIExecutionContext.containsSecret(value) ||
       (value != null &&
       Pattern.compile(
@@ -257,6 +426,18 @@ public with sharing class AIApprovalService {
       Id existing = replay(attemptKey, row);
       if (existing != null)
         return existing;
+      AI_Step_Run__c linked = [
+        SELECT Node_Type__c, Status__c, Attempt_Number__c
+        FROM AI_Step_Run__c
+        WHERE Id = :req.stepRunId
+        WITH USER_MODE
+      ];
+      if (
+        linked.Node_Type__c == 'approval' &&
+        (linked.Status__c != 'Waiting for Approval' ||
+        linked.Attempt_Number__c != req.attempt)
+      )
+        throw new ApprovalException('Invalid workflow gate attempt.');
       checkpoint = Database.setSavepoint();
       Database.SaveResult saved = Database.insert(
         row,
@@ -385,15 +566,17 @@ public with sharing class AIApprovalService {
       if (!cancel && initialRow.Assigned_To__c != UserInfo.getUserId())
         throw new ApprovalException('Only the assigned approver may decide.');
       DecisionWriter writer = new DecisionWriter();
-      AI_Run__c run = readRun(initialRow.Run__c, false);
       if (cancel)
-        AIRunService.requireWrite(run);
-      writer.lockParents(run.Id, approvalId);
-      run = readRun(initialRow.Run__c, false);
-      if (cancel)
-        AIRunService.requireWrite(run);
+        AIRunService.requireWrite(readRun(initialRow.Run__c, false));
+      writer.lockParents(initialRow.Run__c, approvalId);
       AI_Approval__c row = read(approvalId);
-      if (row.Run__c != run.Id)
+      Boolean gate = writer.managed(row);
+      AI_Run__c run;
+      if (cancel || !gate)
+        run = readRun(initialRow.Run__c, false);
+      if (cancel)
+        AIRunService.requireWrite(run);
+      if (row.Run__c != initialRow.Run__c)
         throw new ApprovalException(MISSING);
       if (!cancel && row.Assigned_To__c != UserInfo.getUserId())
         throw new ApprovalException('Only the assigned approver may decide.');
@@ -417,7 +600,12 @@ public with sharing class AIApprovalService {
         Status__c = outcome
       );
       if (!cancel) {
-        eligible(run, row.Step_Run__c);
+        if (gate && outcome == 'Changes Requested')
+          throw new ApprovalException(
+            'Changes Requested is unavailable for workflow approvals.'
+          );
+        if (!gate)
+          eligible(run, row.Step_Run__c);
         if (outcome != 'Approved' && feedback == null)
           throw new ApprovalException(
             'Comments are required for this decision.'
@@ -433,7 +621,17 @@ public with sharing class AIApprovalService {
         patch.Decision_At__c = System.now();
         prepare(new List<AI_Approval__c>{ row });
       }
-      writer.finish(row.Id, outcome, feedback, patch.Decision_At__c);
+      Savepoint beforeDecision = Database.setSavepoint();
+      try {
+        writer.finish(row.Id, outcome, feedback, patch.Decision_At__c);
+        if (gate)
+          writer.route(row, outcome);
+      } catch (Exception e) {
+        Database.rollback(beforeDecision);
+        throw e;
+      } finally {
+        Database.releaseSavepoint(beforeDecision);
+      }
       row.Status__c = outcome;
       row.Comments__c = patch.Comments__c;
       row.Decision_By__c = patch.Decision_By__c;

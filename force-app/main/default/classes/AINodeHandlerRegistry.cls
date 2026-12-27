@@ -4,6 +4,9 @@ public class AINodeHandlerRegistry {
       when 'start' {
         return new AIStartNodeHandler();
       }
+      when 'approval' {
+        return new AIApprovalNodeHandler();
+      }
       when 'agent' {
         return new AIAgentNodeHandler();
       }

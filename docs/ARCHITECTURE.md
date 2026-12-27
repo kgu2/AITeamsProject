@@ -2,7 +2,7 @@
 
 ## Execution boundaries verified in Step 3.8
 
-The [Sprint 3 review](SPRINT_3_REVIEW.md) records Creative evidence and remaining acceptance work. The root master plan describes future capabilities. Only start, agent, decision and end can publish today. The graph must be acyclic. AIWorkflowService locks visible family members and the workflow trigger consumes a one-use lifecycle authorization. Unique developer and active-family keys constrain concurrent writes across private records.
+The [Sprint 3 review](SPRINT_3_REVIEW.md) records Creative evidence and remaining acceptance work. The root master plan describes future capabilities. Start, agent, decision, [approval](approvals.md) and end nodes can publish. The graph must be acyclic. AIWorkflowService locks visible family members and the workflow trigger consumes a one-use lifecycle authorization. Unique developer and active-family keys constrain concurrent writes across private records.
 
 AIWorkflowValidator and AIRunService use AgentExecutionService configuration checks. Agents use text with no tools or output schema. A configured workflow agent output limit must be at least 16. Max Retries is 0–998 because the original attempt occupies slot one. Workflow defaults are resolved when snapshotting. The execution context stores references to oversized artifacts using immutable version IDs.
 

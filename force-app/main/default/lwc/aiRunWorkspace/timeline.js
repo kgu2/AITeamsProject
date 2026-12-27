@@ -33,7 +33,9 @@ export function usage(row) {
 }
 export function timeline(data, plan) {
   const { run, attempts, phase } = data;
-  const active = run.Status__c === "In Progress";
+  const active = ["In Progress", "Waiting for Approval"].includes(
+    run.Status__c
+  );
   const nodes = new Map(plan.nodes.map((n) => [n.id, n]));
   const groups = new Map(),
     visited = new Set();

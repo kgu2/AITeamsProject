@@ -21,7 +21,14 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
   flows = [all];
   statuses = [
     all,
-    ...options(["In Progress", "Completed", "Failed", "Cancelled"])
+    ...options([
+      "In Progress",
+      "Waiting for Approval",
+      "Completed",
+      "Rejected",
+      "Failed",
+      "Cancelled"
+    ])
   ];
   sorts = options(["Created", "Started"]);
   filters = { term: "", status: "", workflowId: "", sort: "Created" };
@@ -48,7 +55,9 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
   pending = false;
   samples;
   get active() {
-    return this.run?.Status__c === "In Progress";
+    return ["In Progress", "Waiting for Approval"].includes(
+      this.run?.Status__c
+    );
   }
   get first() {
     return this.cursors.length === 1 || this.busy;
@@ -108,7 +117,11 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
     )
       return;
     const delay =
-      (this.phase === "Waiting" ? 10000 : 5000) *
+      (this.phase === "Waiting for Approval"
+        ? 60000
+        : this.phase === "Waiting"
+          ? 10000
+          : 5000) *
       2 ** Math.min(4, this.failures);
     this.refreshState =
       "Auto-refresh every " + Math.min(60, delay / 1000) + " s";
@@ -163,7 +176,10 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
       phase: result.phases[r.Id],
       start: stamp(r.Started_At__c),
       end: stamp(r.Completed_At__c),
-      duration: elapsed(r, r.Status__c === "In Progress"),
+      duration: elapsed(
+        r,
+        ["In Progress", "Waiting for Approval"].includes(r.Status__c)
+      ),
       tokens: r.Total_Tokens__c ?? "unknown",
       retries: result.retries[r.Id] ?? 0
     }));
@@ -178,6 +194,8 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
           "Queued",
           "Running",
           "Waiting",
+          "Waiting for Approval",
+          "Rejected",
           "Completed",
           "Failed",
           "Cancelled"
@@ -235,7 +253,10 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
       end: stamp(r.Completed_At__c),
       deadline: stamp(r.Execution_Deadline__c),
       next: stamp(r.Next_Execution_At__c),
-      duration: elapsed(r, r.Status__c === "In Progress"),
+      duration: elapsed(
+        r,
+        ["In Progress", "Waiting for Approval"].includes(r.Status__c)
+      ),
       usage: usage(r),
       budget: r.Max_Tokens__c ?? "unknown",
       balance:

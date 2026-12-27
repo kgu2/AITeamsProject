@@ -20,6 +20,8 @@ public with sharing class AIRunMonitoringService {
       'Completed' => 0,
       'Failed' => 0,
       'Cancelled' => 0,
+      'Waiting for Approval' => 0,
+      'Rejected' => 0,
       'In Progress' => 0
     };
     Decimal tokens;
@@ -64,7 +66,10 @@ public with sharing class AIRunMonitoringService {
         counts.get('In Progress') - counts.get('Waiting') - counts.get('Queued')
       )
     );
-    Integer terminal = total - counts.get('In Progress');
+    Integer terminal =
+      total -
+      counts.get('In Progress') -
+      counts.get('Waiting for Approval');
     Decimal elapsed = 0;
     Integer samples = 0;
     for (AI_Run__c r : [
@@ -240,7 +245,10 @@ public with sharing class AIRunMonitoringService {
   }
   public static void cancel(Id runId) {
     AI_Run__c r = visible(runId);
-    if (r.Status__c == 'In Progress' && !r.Cancellation_Requested__c)
+    if (
+      (r.Status__c == 'In Progress' || r.Status__c == 'Waiting for Approval') &&
+      !r.Cancellation_Requested__c
+    )
       AICancellationService.cancel(runId);
   }
   public static Map<String, Object> detail(Id runId, Boolean includePlan) {
@@ -286,7 +294,10 @@ public with sharing class AIRunMonitoringService {
       ]
     };
     r.Active_Execution_Key__c = null;
-    if (r.Status__c == 'In Progress' && !r.Cancellation_Requested__c) {
+    if (
+      (r.Status__c == 'In Progress' || r.Status__c == 'Waiting for Approval') &&
+      !r.Cancellation_Requested__c
+    ) {
       try {
         AIRunService.requireWrite(r);
         result.put('canCancel', true);

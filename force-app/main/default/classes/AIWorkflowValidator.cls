@@ -66,6 +66,7 @@ public with sharing class AIWorkflowValidator {
     Map<String, Integer> degree = new Map<String, Integer>();
     List<String> ends = new List<String>();
     Set<String> agents = new Set<String>();
+    Map<String, Id> reviewers = new Map<String, Id>();
     Integer starts = 0;
     for (AIWorkflowDefinition.Node n : d.nodes) {
       edges.put(n.id, new List<String>());
@@ -88,6 +89,18 @@ public with sharing class AIWorkflowValidator {
           AIDecisionNodeHandler.check(n, d);
         } catch (AIExecutionContext.ExecutionException e) {
           r.fail(n.id, e.getMessage());
+        }
+      } else if (n.type == 'approval') {
+        required.add('approved');
+        try {
+          Id reviewer = AIApprovalNodeHandler.configuredUser(n);
+          if (reviewer != null)
+            reviewers.put(n.id, reviewer);
+        } catch (Exception e) {
+          r.fail(
+            n.id,
+            'Approval needs a label, safe instructions and either runInitiator or specificUser with a User ID.'
+          );
         }
       } else if (n.type == 'agent') {
         required.addAll(new List<String>{ 'success', 'failure' });
@@ -113,6 +126,20 @@ public with sharing class AIWorkflowValidator {
             : 'Expected exactly these transitions: ' +
               String.join(new List<String>(required), ', ')
         );
+    }
+    if (!reviewers.isEmpty()) {
+      Set<Id> ids = new Set<Id>(reviewers.values());
+      Map<Id, User> users = new Map<Id, User>(
+        [
+          SELECT Id
+          FROM User
+          WHERE Id IN :ids AND IsActive = TRUE
+          WITH USER_MODE
+        ]
+      );
+      for (String nodeId : reviewers.keySet())
+        if (!users.containsKey(reviewers.get(nodeId)))
+          r.fail(nodeId, 'Approver must be an active, visible user.');
     }
     if (starts != 1)
       r.fail(null, 'Exactly one start node is required.');

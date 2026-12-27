@@ -1,5 +1,11 @@
 # AgentOps implementation status
 
+## Sprint 4, Step 4.3 — December 27, 2026
+
+[Approval gates and manual verification](approvals.md) are deployed to Creative (00D4x000004zpcrEAA). Deployment `0Afaj00000wQjBNCA0` passed 62 selected tests. Deployment `0Afaj00000wQjw9CAC` synced lint-only run monitoring changes. Apex run `707aj00001dR2YN` reported 96 passing results with 90% test-run coverage, including 100% for AIApprovalNodeHandler and 87% for AIApprovalService. All 49 Jest tests passed. The five demo scripts compiled in disabled branches and the demo JSON validated in memory. No live provider run was launched.
+
+The approved temporary scheduler pause ended with exactly one WAITING job, `08eaj00001JzMlJAAV`, using the original owner, America/New_York zone and hourly expression. Independent transaction races and live scheduled pickup remain unmeasured. The approval workspace and revision loop remain deferred.
+
 ## Sprint 3, Step 3.8 — December 27, 2026, acceptance open
 
 Creative deployments `0Afaj00000wNqZBCA0` and `0Afaj00000wNpLOCA0` succeeded. The final deployment passed all 71 Apex test methods. Direct Jest passed 49 tests. RUN-000011 completed the Account Management Workspace workflow in 72 seconds using 5,177 recorded tokens. Historical monitoring returned both deliverables after a redaction fix. Exactly one hourly recovery schedule was restored.
