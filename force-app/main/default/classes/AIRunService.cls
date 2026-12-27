@@ -119,14 +119,7 @@ public with sharing class AIRunService {
       WHERE Agent_Key__c IN :keys AND Is_Active__c = TRUE
       WITH USER_MODE
     ]) {
-      if (
-        String.isNotBlank(a.Tool_Configuration__c) ||
-        String.isNotBlank(a.Output_Schema__c) ||
-        (!String.isBlank(a.Output_Format__c) && a.Output_Format__c != 'Text')
-      )
-        throw new AIExecutionContext.ExecutionException(
-          'Unsupported agent configuration.'
-        );
+      AgentExecutionService.validateConfiguration(a);
       AgentExecutionService.resolveDefaults(a);
       if (AIExecutionContext.containsSecret(JSON.serialize(a)))
         throw new AIExecutionContext.ExecutionException(

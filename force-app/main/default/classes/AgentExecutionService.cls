@@ -5,7 +5,8 @@ public with sharing class AgentExecutionService {
 
   // Freeze defaults before storing an agent so later deployments cannot change a run.
   public static void resolveDefaults(AI_Agent__c agent) {
-    if (String.isBlank(agent.Model__c)) agent.Model__c = DEFAULT_MODEL;
+    if (String.isBlank(agent.Model__c))
+      agent.Model__c = DEFAULT_MODEL;
     if (agent.Max_Output_Tokens__c == null)
       agent.Max_Output_Tokens__c = DEFAULT_MAX_TOKENS;
   }
@@ -85,6 +86,11 @@ public with sharing class AgentExecutionService {
     String userPrompt,
     Map<String, String> variables
   ) {
+    validateConfiguration(agent);
+    return resolveRequest(agent, userPrompt, variables);
+  }
+
+  public static void validateConfiguration(AI_Agent__c agent) {
     if (!agent.Is_Active__c)
       throw new LLMException('AI Agent is inactive.');
     if (String.isBlank(agent.System_Prompt__c))
@@ -99,7 +105,13 @@ public with sharing class AgentExecutionService {
       throw new LLMException('Only text output without a schema is supported.');
     if (String.isNotBlank(agent.Tool_Configuration__c))
       throw new LLMException('Agent tools are not supported.');
+  }
 
+  private static LLMRequest resolveRequest(
+    AI_Agent__c agent,
+    String userPrompt,
+    Map<String, String> variables
+  ) {
     LLMRequest request = new LLMRequest();
     request.prompt = String.isBlank(agent.User_Prompt_Template__c)
       ? userPrompt

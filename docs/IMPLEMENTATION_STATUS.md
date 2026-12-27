@@ -1,5 +1,11 @@
 # AgentOps implementation status
 
+## Sprint 3, Step 3.8 — December 27, 2026, acceptance open
+
+Creative deployments `0Afaj00000wNqZBCA0` and `0Afaj00000wNpLOCA0` succeeded. The final deployment passed all 71 Apex test methods. Direct Jest passed 49 tests. RUN-000011 completed the Account Management Workspace workflow in 72 seconds using 5,177 recorded tokens. Historical monitoring returned both deliverables after a redaction fix. Exactly one hourly recovery schedule was restored.
+
+See the [review](SPRINT_3_REVIEW.md) for the browser acceptance checklist, pre-existing second permission set, coverage scope and formatting findings. Sprint 3 remains open. Sprint 4 has not started.
+
 ## Sprint 3, Step 3.7 — deployed December 27, 2026
 
 The Run Monitoring tab is available in Creative Developer Edition. Requirements opens the selected run through Lightning navigation state. The deployment added aiRunWorkspace, AIRunController, AIRunMonitoringService and AIRunMonitoringTest, extended AIAsyncWorkflowTest and updated the existing AgentOps app and AgentOps_Access. No scheduled classes or production settings changed.
@@ -17,7 +23,7 @@ The Run Monitoring tab is available in Creative Developer Edition. Requirements 
 - Automatic approval review blocked a manual attempt to advance the cancellation fixture because it could trigger provider work. No manual dispatch occurred. A post-fix live timeline gaining new nodes was not observed. Jest verified that a refresh adds newly returned attempts. For the next approved live test, keep the selected run open from submission through completion and verify timeline growth without manual refresh.
 - Large file metadata access was tested in Apex. Interactive Salesforce Files download and clipboard permissions were not verified in Lightning. The workflow selector is limited to 500 versions and average duration uses at most 500 completed runs. See [metric definitions](DECISIONS.md) and [architecture](ARCHITECTURE.md).
 
-Step 3.8 remains open for integrated execution, failure routing and recovery verification.
+Step 3.8 verification is recorded above.
 
 ## Sprint 3, Step 3.6 — verified December 27, 2026
 

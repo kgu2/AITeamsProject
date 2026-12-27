@@ -393,10 +393,10 @@ export default class AiWorkflowWorkspace extends LightningElement {
       Max_Steps__c > 999999 ||
       !Number.isInteger(Max_Retries__c) ||
       Max_Retries__c < 0 ||
-      Max_Retries__c > 999
+      Max_Retries__c > 998
     ) {
       this.error =
-        "Check the workflow name, family key, steps (1–999999) and retries (0–999).";
+        "Check the workflow name, family key, steps (1–999999) and retries (0–998).";
       this.view = "settings";
       return;
     }

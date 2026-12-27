@@ -117,6 +117,22 @@ private class AIRunMonitoringTest {
       'Sensitive content withheld',
       AIRunMonitoringService.safe('Authorization: Basic example')
     );
+    String heading = '**FR7 - CRUD authorization:** Enforce object permissions.';
+    Assert.areEqual(heading, AIRunMonitoringService.safe(heading));
+    for (
+      String header : new List<String>{
+        '**Authorization:** Basic example',
+        'Authorization: custom-value',
+        '{"Authorization":"example"}',
+        'Cookie: example',
+        'session_id=example'
+      }
+    ) {
+      Assert.areEqual(
+        'Sensitive content withheld',
+        AIRunMonitoringService.safe(header)
+      );
+    }
     Id version = AIExecutionContext.saveVersion(active(), 'artifact');
     Map<String, Object> dto = new Map<String, Object>();
     AIRunMonitoringService.artifact(dto, 'output', version);

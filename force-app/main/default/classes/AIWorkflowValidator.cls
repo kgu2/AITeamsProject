@@ -50,10 +50,10 @@ public with sharing class AIWorkflowValidator {
     if (
       w.Max_Retries__c == null ||
       w.Max_Retries__c < 0 ||
-      w.Max_Retries__c > 999 ||
+      w.Max_Retries__c > 998 ||
       w.Max_Retries__c.scale() > 0
     )
-      r.fail(null, 'Max retries must be an integer from 0 to 999.');
+      r.fail(null, 'Max retries must be an integer from 0 to 998.');
     AIWorkflowDefinition d;
     try {
       d = AIWorkflowParser.parse(w.Definition_JSON__c);
@@ -123,12 +123,28 @@ public with sharing class AIWorkflowValidator {
     Set<String> active = new Set<String>();
     if (!agents.isEmpty()) {
       for (AI_Agent__c a : [
-        SELECT Agent_Key__c
+        SELECT
+          Agent_Key__c,
+          Is_Active__c,
+          System_Prompt__c,
+          Provider__c,
+          Output_Format__c,
+          Output_Schema__c,
+          Tool_Configuration__c,
+          Max_Output_Tokens__c
         FROM AI_Agent__c
         WHERE Agent_Key__c IN :agents AND Is_Active__c = TRUE
         WITH USER_MODE
-      ])
+      ]) {
         active.add(a.Agent_Key__c);
+        try {
+          AgentExecutionService.validateConfiguration(a);
+          if (a.Max_Output_Tokens__c != null && a.Max_Output_Tokens__c < 16)
+            r.fail(null, 'Set at least 16 output tokens for ' + a.Agent_Key__c);
+        } catch (LLMException e) {
+          r.fail(null, a.Agent_Key__c + ': ' + e.getMessage());
+        }
+      }
     }
     for (AIWorkflowDefinition.Node n : d.nodes) {
       if (n.type == 'agent' && !active.contains(n.agentKey))

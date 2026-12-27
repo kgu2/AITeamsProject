@@ -170,6 +170,17 @@ it("keeps published versions read only with preview and version actions", async 
   expect(root.querySelectorAll(".routes li")).toHaveLength(2);
   expect(button("Create new version").disabled).toBe(false);
 });
+it("reserves the first of 999 attempt numbers for the original execution", async () => {
+  await mount();
+  const retries = find("[name=Max_Retries__c]");
+  expect(retries.max).toBe("998");
+  await edit(retries, "999");
+  button("Save draft").click();
+  await flush();
+  expect(saveDraft).not.toHaveBeenCalled();
+  expect(find("[role=alert]").textContent).toContain("998");
+});
+
 it("blocks switching and publishing unsaved changes and retains failed saves", async () => {
   await mount();
   jest.spyOn(Confirm, "open").mockResolvedValue(false);

@@ -2,20 +2,20 @@
 
 Schema version 1 describes a directed acyclic graph. The [sample definition](../force-app/main/default/staticresources/AIWorkflowSample.resource) is both a deployable static resource and a test fixture.
 
-| Property | Contract |
-| --- | --- |
-| schemaVersion | Integer 1 |
-| startNode | Case-sensitive ID of the only start node |
-| nodes | Array of node objects |
-| nodes[].id | Unique string, 1–100 characters without surrounding whitespace |
-| nodes[].type | start, agent, end, decision, approval, action or external_job |
-| nodes[].label | Optional string. A missing display label produces a warning. |
-| nodes[].config | Optional JSON object reserved for handler settings |
-| nodes[].agentKey | Required on agents only. Use the exact key of an active, visible AI Agent. |
+| Property            | Contract                                                                                                                                                                         |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| schemaVersion       | Integer 1                                                                                                                                                                        |
+| startNode           | Case-sensitive ID of the only start node                                                                                                                                         |
+| nodes               | Array of node objects                                                                                                                                                            |
+| nodes[].id          | Unique string, 1–100 characters without surrounding whitespace                                                                                                                   |
+| nodes[].type        | start, agent, end, decision, approval, action or external_job                                                                                                                    |
+| nodes[].label       | Optional string. A missing display label produces a warning.                                                                                                                     |
+| nodes[].config      | Optional JSON object reserved for handler settings                                                                                                                               |
+| nodes[].agentKey    | Required on agents only. Use the exact key of an active, visible AI Agent.                                                                                                       |
 | nodes[].transitions | Object mapping names to target IDs. Start requires success. Agents require success and failure. Decisions require match and otherwise. End nodes omit it or use an empty object. |
-| nodes[].outcome | Required on end nodes only. Use Completed or Failed. |
+| nodes[].outcome     | Required on end nodes only. Use Completed or Failed.                                                                                                                             |
 
-Start, agent, decision and end are publishable. See [orchestration](orchestration.md) for decision paths and budgets. Every node must be reachable from start and able to reach an end. The longest path including both endpoints must fit Max Steps (1–999999). Max Retries accepts 0–999. Validation checks the definition and agent availability without executing nodes.
+Start, agent, decision and end are publishable. See [orchestration](orchestration.md) for decision paths and budgets. Every node must be reachable from start and able to reach an end. The longest path including both endpoints must fit Max Steps (1–999999). Max Retries accepts 0–998. Validation checks active agent access, provider, system prompt, text-only configuration, absence of tools and schemas, and a minimum of 16 tokens for explicit output caps without executing nodes.
 
 ## Access and versions
 

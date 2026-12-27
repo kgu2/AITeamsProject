@@ -117,6 +117,22 @@ public class AIWorkflowTest {
     invalid(w, 'Duplicate');
   }
   @IsTest
+  static void rejectUnexecutableDraft() {
+    AI_Workflow__c w = draft();
+    w.Max_Retries__c = 999;
+    invalid(w, 'Max retries');
+    w.Max_Retries__c = 998;
+    Assert.isTrue(AIWorkflowValidator.validate(w).isValid);
+    AI_Agent__c a = [
+      SELECT Id
+      FROM AI_Agent__c
+      WHERE Agent_Key__c = 'business_analyst'
+    ];
+    a.Tool_Configuration__c = '{}';
+    update a;
+    invalid(w, 'tools are not supported');
+  }
+  @IsTest
   static void agentsAndLimits() {
     AI_Workflow__c w = draft();
     Integer before = Limits.getQueries();
@@ -140,11 +156,7 @@ public class AIWorkflowTest {
         count++;
     Assert.areEqual(2, count);
     for (
-      String kind : new List<String>{
-        'approval',
-        'external_job',
-        'action'
-      }
+      String kind : new List<String>{ 'approval', 'external_job', 'action' }
     ) {
       d.getNode('ba').type = kind;
       w.Definition_JSON__c = JSON.serialize(d);
@@ -266,11 +278,16 @@ public class AIWorkflowTest {
       try {
         AIWorkflowController.archiveWorkflow(w.Id);
         Assert.fail();
-      } catch (AuraHandledException expected) {}
+      } catch (AuraHandledException expected) {
+      }
       try {
-        AIWorkflowController.publishReviewed(w.Id,(String)AIWorkflowController.editor(w.Id).get('revision'));
+        AIWorkflowController.publishReviewed(
+          w.Id,
+          (String) AIWorkflowController.editor(w.Id).get('revision')
+        );
         Assert.fail();
-      } catch (AuraHandledException expected) {}
+      } catch (AuraHandledException expected) {
+      }
       Assert.isFalse(
         Database.update(
             new AI_Workflow__c(

@@ -1,5 +1,13 @@
 # AgentOps implementation decisions
 
+## Sprint 3, Step 3.8
+
+- Reserve the first three-digit attempt number for initial execution. Validate at most 998 retries in the editor and on the server. Existing records were not rewritten. Clone and correct any legacy version configured for 999 retries before a new launch.
+- Share agent configuration checks between publication, snapshot creation and request building. Keep workflow-only bounds in workflow validation. Preserve standalone execution.
+- Keep sensitive-header suppression while allowing a Markdown heading ending in `authorization:** ` followed by prose. Test both the observed heading and sensitive header examples. This remains a heuristic.
+- Preserve the existing manager-only grant pending an access-model decision. Moving publication permission into AgentOps_Access would grant lifecycle operations to ordinary users. Removing the manager set requires explicit approval and a replacement assignment strategy.
+- Accept backend execution and Lightning behavior separately. Keep Sprint 3 open until browser acceptance and the permission-set discrepancy are resolved.
+
 ## Sprint 3, Step 3.7
 
 - Workflow runs have a requirement, workflow and lifecycle status. For In Progress runs, a next execution timestamp means waiting, including scheduled retries. An absent active key or dispatch/recovery marker means queued. A claimed execution means running. These phases describe persisted orchestration state, not live provider activity.

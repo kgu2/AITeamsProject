@@ -1,5 +1,15 @@
 # AgentOps architecture
 
+## Execution boundaries verified in Step 3.8
+
+The [Sprint 3 review](SPRINT_3_REVIEW.md) records Creative evidence and remaining acceptance work. The root master plan describes future capabilities. Only start, agent, decision and end can publish today. The graph must be acyclic. AIWorkflowService locks visible family members and the workflow trigger consumes a one-use lifecycle authorization. Unique developer and active-family keys constrain concurrent writes across private records.
+
+AIWorkflowValidator and AIRunService use AgentExecutionService configuration checks. Agents use text with no tools or output schema. A configured workflow agent output limit must be at least 16. Max Retries is 0–998 because the original attempt occupies slot one. Workflow defaults are resolved when snapshotting. The execution context stores references to oversized artifacts using immutable version IDs.
+
+The dispatcher claims a step in one transaction. A separate execution Queueable reads the claim, calls the provider if needed, locks the run again and verifies ownership before writing. AIExecutionFinalizer and AIRecoveryScheduler converge on the same reconciliation logic. Cancellation revokes local execution authority. Provider work already sent may still be billed.
+
+The repository and Creative contain AgentOps_Access and a separate AgentOps_Workflow_Manager grant for Manage_AI_Workflows. This differs from the requested single-set baseline. Consolidation requires an authorization decision.
+
 ## Run monitoring
 
 Open **AgentOps → Run Monitoring** or choose a run in Requirements. Both use the Run_Monitoring Lightning tab with optional `c__runId` navigation state. The `aiRunWorkspace` component calls `AIRunController` and `AIRunMonitoringService`. The only mutation is cancellation through the existing AICancellationService, which enforces run and requirement edit access through the dispatcher. Confirmation explains the possibility of in-flight provider charges. The UI waits for Salesforce to report a terminal status.

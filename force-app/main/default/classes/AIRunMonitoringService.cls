@@ -196,7 +196,7 @@ public with sharing class AIRunMonitoringService {
     String lower = value.toLowerCase();
     return AIExecutionContext.containsSecret(value) ||
       Pattern.compile(
-          '(?:authorization|cookie|session[_-]?id|refresh[_-]?token)"?\\s*[:=]|authorization\\s+(?:basic|bearer)\\s'
+          'authorization"?(?:\\s*=|\\s*:(?![*][*]\\s)|:[*][*]\\s+(?:basic|bearer)\\s)|(?:cookie|session[_-]?id|refresh[_-]?token)"?\\s*[:=]|authorization\\s+(?:basic|bearer)\\s'
         )
         .matcher(lower)
         .find() ||

@@ -60,6 +60,7 @@ private class AIAsyncWorkflowTest {
   private class Mock implements HttpCalloutMock {
     Integer code;
     Id cancelId;
+    Boolean large = false;
     Mock(Integer code) {
       this.code = code;
     }
@@ -78,6 +79,8 @@ private class AIAsyncWorkflowTest {
           ? '{"id":"mock","model":"resolved","status":"completed","usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15},"output":[{"type":"message","content":[{"type":"output_text","text":"BA data"}]}]}'
           : 'private response'
       );
+      if (large)
+        res.setBody(res.getBody().replace('BA data', 'x'.repeat(33000)));
       return res;
     }
   }
@@ -175,6 +178,79 @@ private class AIAsyncWorkflowTest {
       row.Execution_Deadline__c,
       AIRunService.state(run).Execution_Deadline__c
     );
+  }
+  @IsTest
+  static void largeOutput() {
+    Id run = current();
+    AI_Step_Run__c ba = step(run);
+    Mock provider = new Mock(200);
+    provider.large = true;
+    Test.startTest();
+    Test.setMock(HttpCalloutMock.class, provider);
+    executeStep(ba);
+    Test.stopTest();
+    AIExecutionContext c = AIExecutionContext.load(AIRunService.state(run));
+    Assert.isNotNull(c.outputs.get('ba').versionId);
+    Assert.areEqual('x'.repeat(33000), c.getOutput('ba'));
+    Assert.isNotNull(
+      AIRunMonitoringService.inspect(run, ba.Id).get('outputFile')
+    );
+  }
+  @IsTest
+  static void retrySuccess() {
+    Id run = current();
+    Test.startTest();
+    Test.setMock(HttpCalloutMock.class, new Mock(429));
+    executeStep(step(run));
+    AIWorkflowDispatcher.testTime = AIRunService.state(run)
+      .Next_Execution_At__c.addSeconds(1);
+    AIRecoveryService.recover(run);
+    AIWorkflowDispatcher.claim(run, run);
+    architect(run);
+    Test.stopTest();
+    AI_Run__c row = AIRunService.state(run);
+    Assert.areEqual('architect', row.Current_Node_Key__c);
+    Assert.areEqual(15, row.Total_Tokens__c);
+    Assert.areEqual(
+      2,
+      [
+        SELECT COUNT()
+        FROM AI_Step_Run__c
+        WHERE Run__c = :run AND Node_Key__c = 'ba'
+      ]
+    );
+  }
+  @IsTest
+  static void independentVersions() {
+    Id first = current();
+    AI_Step_Run__c original = step(first);
+    Id v1 = [SELECT Id FROM AI_Workflow__c LIMIT 1].Id;
+    Test.startTest();
+    Id v2 = AIWorkflowService.cloneDraft(v1);
+    update new AI_Workflow__c(Id = v2, Max_Retries__c = 0);
+    Assert.isTrue(AIWorkflowService.publish(v2).isValid);
+    AIWorkflowService.archive(v1);
+    AI_Requirement__c q = new AI_Requirement__c(
+      Name = 'Separate',
+      Description__c = 'Second request',
+      Workflow__c = v2
+    );
+    insert q;
+    Id second = AIRunService.initialize(q.Id);
+    AIWorkflowDispatcher.start(second);
+    AIWorkflowDispatcher.claim(second, second);
+    Assert.areEqual(
+      0,
+      AIExecutionContext.load(AIRunService.state(second)).maxRetries
+    );
+    AICancellationService.cancel(second);
+    Test.stopTest();
+    AIExecutionContext c = AIExecutionContext.load(AIRunService.state(first));
+    Assert.areEqual('TEST_V1', c.metadata.get('version'));
+    Assert.areEqual(1, c.maxRetries);
+    Assert.areEqual('Synthetic library', c.requirement.Description__c);
+    Assert.areEqual(original.Id, step(first).Id);
+    Assert.areEqual('Queued', step(first).Status__c);
   }
   @IsTest
   static void retryExhaustion() {
