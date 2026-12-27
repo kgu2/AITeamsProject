@@ -1,0 +1,23 @@
+public class AINodeHandlerRegistry {
+  public static AINodeHandler resolve(String kind) {
+    switch on kind {
+      when 'start' {
+        return new AIStartNodeHandler();
+      }
+      when 'agent' {
+        return new AIAgentNodeHandler();
+      }
+      when 'decision' {
+        return new AIDecisionNodeHandler();
+      }
+      when 'end' {
+        return new AIEndNodeHandler();
+      }
+      when else {
+        throw new AIExecutionContext.ExecutionException(
+          'Unsupported node type.'
+        );
+      }
+    }
+  }
+}

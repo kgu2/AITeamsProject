@@ -1,0 +1,284 @@
+@IsTest
+private class AIOrchestrationTest {
+  @TestSetup
+  static void setup() {
+    AIWorkflowTest.grant();
+    System.runAs(new User(Id = UserInfo.getUserId())) {
+      for (
+        String key : new List<String>{
+          'business_analyst',
+          'solution_architect'
+        }
+      ) {
+        insert new AI_Agent__c(
+          Name = key,
+          Agent_Key__c = key,
+          Provider__c = 'OpenAI',
+          Is_Active__c = true,
+          System_Prompt__c = 'Original ' + key,
+          User_Prompt_Template__c = key == 'business_analyst'
+            ? 'Read {{requirement}}'
+            : 'Design {{businessRequirements}}'
+        );
+      }
+      AI_Workflow__c w = AIWorkflowTest.draft();
+      insert w;
+      Assert.isTrue(AIWorkflowService.publish(w.Id).isValid);
+      AI_Requirement__c q = new AI_Requirement__c(
+        Name = 'Test',
+        Workflow__c = w.Id,
+        Description__c = 'Original request',
+        Priority__c = 'High'
+      );
+      insert q;
+      Id runId = AIRunService.initialize(q.Id);
+      Assert.areEqual('In Progress', AIOrchestrationEngine.processOne(runId));
+      update new AI_Requirement__c(
+        Id = q.Id,
+        Description__c = 'Changed request'
+      );
+      AI_Agent__c a = [
+        SELECT Id
+        FROM AI_Agent__c
+        WHERE Agent_Key__c = 'business_analyst'
+      ];
+      a.System_Prompt__c = 'Changed instructions';
+      a.Is_Active__c = false;
+      update a;
+    }
+  }
+  private static Id runId() {
+    return [SELECT Id FROM AI_Run__c LIMIT 1].Id;
+  }
+  private class Mock implements HttpCalloutMock {
+    Boolean fail;
+    Integer calls = 0;
+    Mock(Boolean fail) {
+      this.fail = fail;
+    }
+    public HttpResponse respond(HttpRequest req) {
+      calls++;
+      Map<String, Object> payload = (Map<String, Object>) JSON.deserializeUntyped(
+        req.getBody()
+      );
+      String prompt = (String) payload.get('input'),
+        instructions = (String) payload.get('instructions');
+      Assert.isTrue(prompt.contains('Original request'));
+      Assert.isFalse(prompt.contains('Changed request'));
+      Assert.isTrue(instructions.startsWith('Original '));
+      Assert.isFalse(instructions.contains('BA answer'));
+      if (instructions.contains('solution_architect'))
+        Assert.isTrue(prompt.contains('BA answer'));
+      HttpResponse response = new HttpResponse();
+      response.setStatusCode(fail ? 429 : 200);
+      response.setBody(
+        fail
+          ? 'private details'
+          : '{"id":"test","model":"resolved","status":"completed","usage":{"input_tokens":5,"output_tokens":2,"total_tokens":7},"output":[{"type":"message","content":[{"type":"output_text","text":"BA answer"}]}]}'
+      );
+      return response;
+    }
+  }
+  @IsTest
+  static void lifecycle() {
+    Id id = runId();
+    AI_Run__c row = AIRunService.state(id);
+    AIExecutionContext ctx = AIExecutionContext.load(row);
+    Assert.areEqual('ba', ctx.currentNode);
+    Assert.areEqual(1, ctx.sequence);
+    Assert.areEqual(2, ctx.agents.size());
+    Assert.areEqual(
+      'Original request',
+      AIExecutionContext.decode(ctx.encode()).requirement.Description__c
+    );
+    Mock provider = new Mock(false);
+    Test.startTest();
+    Test.setMock(HttpCalloutMock.class, provider);
+    Assert.areEqual('In Progress', AIOrchestrationEngine.processOne(id));
+    Assert.areEqual('architect', AIRunService.state(id).Current_Node_Key__c);
+    processArchitect(id);
+    Test.stopTest();
+    Assert.areEqual(1, provider.calls);
+    Assert.areEqual('Completed', AIOrchestrationEngine.processOne(id));
+    Assert.areEqual(14, AIRunService.state(id).Total_Tokens__c);
+    Assert.areEqual(
+      'Completed',
+      [SELECT Status__c FROM AI_Requirement__c LIMIT 1].Status__c
+    );
+    List<AI_Step_Run__c> steps = [
+      SELECT Execution_Key__c, Sequence__c, Output__c, Agent__c
+      FROM AI_Step_Run__c
+      ORDER BY Sequence__c
+    ];
+    Assert.areEqual(4, steps.size());
+    Assert.isNotNull(steps[1].Agent__c);
+    Assert.areEqual(id + ':2:1', steps[1].Execution_Key__c);
+    Assert.isFalse(Database.insert(steps[1].clone(false), false).isSuccess());
+    try {
+      AIOrchestrationEngine.processOne(id);
+      Assert.fail();
+    } catch (AIExecutionContext.ExecutionException expected) {
+    }
+  }
+  // Separate test transaction for the second callout. No production scheduler.
+  @future(callout=true)
+  private static void processArchitect(Id id) {
+    Test.setMock(HttpCalloutMock.class, new Mock(false));
+    Assert.areEqual('In Progress', AIOrchestrationEngine.processOne(id));
+    Assert.areEqual('completed', AIRunService.state(id).Current_Node_Key__c);
+  }
+  @IsTest
+  static void failures() {
+    Id id = runId();
+    Test.startTest();
+    Test.setMock(HttpCalloutMock.class, new Mock(true));
+    AIOrchestrationEngine.processOne(id);
+    Test.stopTest();
+    Assert.areEqual('failed', AIRunService.state(id).Current_Node_Key__c);
+    Assert.areEqual('Failed', AIOrchestrationEngine.processOne(id));
+    AI_Step_Run__c step = [
+      SELECT Outcome__c, Error_Details__c
+      FROM AI_Step_Run__c
+      WHERE Status__c = 'Failed'
+    ];
+    Assert.areEqual('failure', step.Outcome__c);
+    Assert.isFalse(step.Error_Details__c.contains('private details'));
+  }
+  @IsTest
+  static void cancellation() {
+    Id id = runId();
+    Id q = AIRunService.state(id).Requirement__c;
+    try {
+      AIRunService.initialize(q);
+      Assert.fail();
+    } catch (AIExecutionContext.ExecutionException expected) {
+    }
+    Assert.isFalse(
+      Database.update(new AI_Run__c(Id = id, Context_JSON__c = '{}'), false)
+        .isSuccess()
+    );
+    AIRunService.requestCancellation(id);
+    Assert.areEqual('Cancelled', AIOrchestrationEngine.processOne(id));
+    Assert.areEqual(1, [SELECT COUNT() FROM AI_Step_Run__c]);
+    AI_Agent__c a = [SELECT Id FROM AI_Agent__c WHERE Is_Active__c = FALSE];
+    a.Is_Active__c = true;
+    update a;
+    Assert.areNotEqual(id, AIRunService.initialize(q));
+  }
+  @IsTest
+  static void decisions() {
+    AIExecutionContext c = AIExecutionContext.load(AIRunService.state(runId()));
+    AIWorkflowDefinition.Node n = c.workflow.getNode('ba');
+    n.agentKey = null;
+    n.type = 'decision';
+    n.transitions = new Map<String, String>{
+      'match' => 'architect',
+      'otherwise' => 'failed'
+    };
+    n.config = new Map<String, Object>{
+      'path' => 'requirement.priority',
+      'operator' => 'equals',
+      'value' => 'High'
+    };
+    Assert.areEqual('architect', AIOrchestrationEngine.evaluate(c).nextNode);
+    n.config.put('operator', 'notEquals');
+    Assert.areEqual('failed', AIOrchestrationEngine.evaluate(c).nextNode);
+    n.config.put('path', 'sequence');
+    n.config.put('operator', 'greaterThan');
+    n.config.put('value', 0);
+    Assert.areEqual('match', AIOrchestrationEngine.evaluate(c).outcome);
+    n.config.put('operator', 'lessThan');
+    Assert.areEqual('otherwise', AIOrchestrationEngine.evaluate(c).outcome);
+    n.config.put('value', 'bad');
+    Assert.isTrue(AIOrchestrationEngine.evaluate(c).fatal);
+    n.config.remove('value');
+    n.config.put('operator', 'exists');
+    n.config.put('path', 'outputs.start.outcome');
+    Assert.areEqual('match', AIOrchestrationEngine.evaluate(c).outcome);
+    AI_Workflow__c w = AIWorkflowTest.draft();
+    w.Definition_JSON__c = JSON.serialize(c.workflow);
+    Assert.isTrue(AIWorkflowValidator.validate(w).isValid);
+    n.config.put('operator', 'eval');
+    Assert.isTrue(AIOrchestrationEngine.evaluate(c).fatal);
+    n.config.put('path', 'apex.anything');
+    w.Definition_JSON__c = JSON.serialize(c.workflow);
+    Assert.isFalse(AIWorkflowValidator.validate(w).isValid);
+  }
+  @IsTest
+  static void limits() {
+    AIExecutionContext c = AIExecutionContext.load(AIRunService.state(runId()));
+    c.maxSteps = 1;
+    Assert.isTrue(AIOrchestrationEngine.evaluate(c).fatal);
+    c.maxSteps = 5;
+    c.maxTokens = 2;
+    Assert.isTrue(AIOrchestrationEngine.evaluate(c).fatal);
+    AIWorkflowDefinition.Node n = c.workflow.getNode('ba');
+    n.type = 'action';
+    Assert.isTrue(AIOrchestrationEngine.evaluate(c).fatal);
+    n.transitions.put('success', 'missing');
+    try {
+      AITransitionService.resolve(c, n, new AINodeResult('success'));
+      Assert.fail();
+    } catch (AIExecutionContext.ExecutionException expected) {
+    }
+    n.config.put('maxTokens', 500);
+    Assert.areEqual(500, AIOrchestrationEngine.tokenLimit(n));
+  }
+  @IsTest
+  static void guards() {
+    Id id = runId();
+    AIExecutionContext c = AIExecutionContext.load(AIRunService.state(id));
+    Assert.isNotNull(c.agents.get('business_analyst').Model__c);
+    Assert.isTrue(AIExecutionContext.containsSecret('password=placeholder'));
+    AIWorkflowDefinition.Node start = c.workflow.getNode('start');
+    start.config.put('maxTokens', 0);
+    try {
+      AIOrchestrationEngine.tokenLimit(start);
+      Assert.fail();
+    } catch (AIExecutionContext.ExecutionException expected) {
+    }
+    c.metadata.put('usageUnknown', 'true');
+    Assert.isTrue(AIOrchestrationEngine.evaluate(c).fatal);
+    c.metadata.clear();
+    c.agents.get('business_analyst').Tool_Configuration__c = '{}';
+    Assert.areEqual('failure', AIOrchestrationEngine.evaluate(c).outcome);
+    Assert.areEqual(0, Limits.getCallouts());
+    Assert.isFalse(Database.delete(new AI_Run__c(Id = id), false).isSuccess());
+    Assert.isFalse(
+      Database.update(new AI_Run__c(Id = id, Status__c = 'Failed'), false)
+        .isSuccess()
+    );
+    AI_Workflow__c draft = AIWorkflowTest.draft();
+    draft.Developer_Key__c = 'TEST_V2';
+    draft.Version__c = 2;
+    insert draft;
+    AI_Requirement__c q = new AI_Requirement__c(
+      Name = 'Draft',
+      Workflow__c = draft.Id
+    );
+    insert q;
+    try {
+      AIRunService.initialize(q.Id);
+      Assert.fail();
+    } catch (AIExecutionContext.ExecutionException expected) {
+    }
+  }
+  @IsTest
+  static void largeContext() {
+    Id id = runId();
+    AIExecutionContext c = AIExecutionContext.load(AIRunService.state(id));
+    String text = 'abcd'.repeat(34000);
+    c.metadata.put('large', text);
+    String stored = AIExecutionContext.store(id, c.encode());
+    Assert.isTrue(stored.contains('contentVersionId'));
+    Assert.areEqual(
+      text,
+      AIExecutionContext.decode(AIExecutionContext.restore(stored))
+        .metadata.get('large')
+    );
+    AIExecutionContext.NodeOutput o = new AIExecutionContext.NodeOutput();
+    o.versionId = AIExecutionContext.saveVersion(id, text);
+    c.addOutput('large', o);
+    Assert.areEqual(text, c.getOutput('large'));
+  }
+}

@@ -12,10 +12,10 @@ Schema version 1 describes a directed acyclic graph. The [sample definition](../
 | nodes[].label | Optional string. A missing display label produces a warning. |
 | nodes[].config | Optional JSON object reserved for handler settings |
 | nodes[].agentKey | Required on agents only. Use the exact key of an active, visible AI Agent. |
-| nodes[].transitions | Object mapping names to target IDs. Start requires success. Agents require success and failure. End nodes omit it or use an empty object. |
+| nodes[].transitions | Object mapping names to target IDs. Start requires success. Agents require success and failure. Decisions require match and otherwise. End nodes omit it or use an empty object. |
 | nodes[].outcome | Required on end nodes only. Use Completed or Failed. |
 
-Only start, agent and end are publishable. Every node must be reachable from start and able to reach an end. The longest path including both endpoints must fit Max Steps (1–999999). Max Retries accepts 0–999. Validation checks the definition and agent availability without executing nodes.
+Start, agent, decision and end are publishable. See [orchestration](orchestration.md) for decision paths and budgets. Every node must be reachable from start and able to reach an end. The longest path including both endpoints must fit Max Steps (1–999999). Max Retries accepts 0–999. Validation checks the definition and agent availability without executing nodes.
 
 ## Access and versions
 
@@ -47,4 +47,4 @@ try {
 }
 ```
 
-For a persisted published test version, try changing Definition JSON through the standard record page. Saving should fail. An ordinary user attempting publication through AIWorkflowController.publishWorkflow should receive a permission error. No workflow execution or model call occurs.
+For a persisted published test version, try changing Definition JSON through the standard record page. Saving should fail. An ordinary user attempting publication through AIWorkflowController.publishWorkflow should receive a permission error. This publishing check performs no workflow execution or model calls.

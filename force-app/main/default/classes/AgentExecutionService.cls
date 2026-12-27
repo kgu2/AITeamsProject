@@ -3,6 +3,13 @@ public with sharing class AgentExecutionService {
   private static final String DEFAULT_MODEL = 'gpt-6-luna';
   private static final Integer DEFAULT_MAX_TOKENS = 2000;
 
+  // Freeze defaults before storing an agent so later deployments cannot change a run.
+  public static void resolveDefaults(AI_Agent__c agent) {
+    if (String.isBlank(agent.Model__c)) agent.Model__c = DEFAULT_MODEL;
+    if (agent.Max_Output_Tokens__c == null)
+      agent.Max_Output_Tokens__c = DEFAULT_MAX_TOKENS;
+  }
+
   public static LLMResponse execute(
     Id agentId,
     String userPrompt,
@@ -63,7 +70,7 @@ public with sharing class AgentExecutionService {
     return agents[0];
   }
 
-  private static LLMResponse send(LLMRequest request) {
+  public static LLMResponse send(LLMRequest request) {
     try {
       return LLMService.execute(request);
     } catch (LLMException ex) {
@@ -73,8 +80,7 @@ public with sharing class AgentExecutionService {
     }
   }
 
-  @TestVisible
-  private static LLMRequest buildRequest(
+  public static LLMRequest buildRequest(
     AI_Agent__c agent,
     String userPrompt,
     Map<String, String> variables

@@ -76,7 +76,19 @@ public with sharing class AIWorkflowValidator {
       Set<String> required = new Set<String>();
       if (n.type == 'start') {
         starts++;
+        try {
+          AIOrchestrationEngine.tokenLimit(n);
+        } catch (AIExecutionContext.ExecutionException e) {
+          r.fail(n.id, e.getMessage());
+        }
         required.add('success');
+      } else if (n.type == 'decision') {
+        required.addAll(new List<String>{ 'match', 'otherwise' });
+        try {
+          AIDecisionNodeHandler.check(n, d);
+        } catch (AIExecutionContext.ExecutionException e) {
+          r.fail(n.id, e.getMessage());
+        }
       } else if (n.type == 'agent') {
         required.addAll(new List<String>{ 'success', 'failure' });
         if (String.isBlank(n.agentKey))

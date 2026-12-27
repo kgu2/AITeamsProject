@@ -1,0 +1,97 @@
+public with sharing class AIExecutionContext {
+  public class ExecutionException extends Exception {
+  }
+  // Credentials belong in Named Credentials. Reject common inline secret formats.
+  public static Boolean containsSecret(String data) {
+    if (String.isBlank(data))
+      return false;
+    String value = data.toLowerCase().replace('"', '').replace('\\', '');
+    return value.contains('bearer ') ||
+      value.contains('sk-proj-') ||
+      value.contains('-----begin private key') ||
+      Pattern.compile(
+          '(?:api[_-]?key|access_token|client_secret|password)\\s*[:=]\\s*[^,}\\s]'
+        )
+        .matcher(value)
+        .find();
+  }
+  public Id runId;
+  public AI_Requirement__c requirement;
+  public transient AIWorkflowDefinition workflow;
+  public transient Map<String, AI_Agent__c> agents;
+  public String currentNode;
+  public Integer sequence = 0, maxSteps, maxRetries, maxTokens;
+  public Integer inputTokens = 0, outputTokens = 0, totalTokens = 0;
+  public Map<String, String> metadata = new Map<String, String>();
+  public Map<String, NodeOutput> outputs = new Map<String, NodeOutput>();
+  public class NodeOutput {
+    public String text;
+    public String outcome;
+    public Id versionId;
+  }
+  public void addOutput(String key, NodeOutput value) {
+    if (outputs.containsKey(key))
+      throw new ExecutionException('Repeated node.');
+    outputs.put(key, value);
+  }
+  public String getOutput(String key) {
+    NodeOutput result = outputs.get(key);
+    return result?.versionId == null
+      ? result?.text
+      : readVersion(result.versionId);
+  }
+  public String encode() {
+    return JSON.serialize(this);
+  }
+  public static AIExecutionContext decode(String source) {
+    return (AIExecutionContext) JSON.deserialize(
+      source,
+      AIExecutionContext.class
+    );
+  }
+  public static Id saveVersion(Id parent, String content) {
+    if (content.length() > 500000)
+      throw new ExecutionException('Artifact exceeds safe processing size.');
+    ContentVersion file = new ContentVersion(
+      Title = 'Workflow artifact',
+      PathOnClient = 'workflow.txt',
+      FirstPublishLocationId = parent,
+      VersionData = Blob.valueOf(content)
+    );
+    insert as user file;
+    return file.Id;
+  }
+  private static String readVersion(Id versionId) {
+    ContentVersion file = [
+      SELECT VersionData
+      FROM ContentVersion
+      WHERE Id = :versionId
+      WITH USER_MODE
+    ];
+    return file.VersionData.toString();
+  }
+  public static String store(Id parent, String source) {
+    if (source == null || source.length() <= 120000)
+      return source;
+    return JSON.serialize(
+      new Map<String, Id>{ 'contentVersionId' => saveVersion(parent, source) }
+    );
+  }
+  public static String restore(String source) {
+    if (source != null && source.startsWith('{"contentVersionId":'))
+      return readVersion(
+        (Id) ((Map<String, Object>) JSON.deserializeUntyped(source))
+          .get('contentVersionId')
+      );
+    return source;
+  }
+  public static AIExecutionContext load(AI_Run__c row) {
+    AIExecutionContext c = decode(restore(row.Context_JSON__c));
+    c.workflow = AIWorkflowParser.parse(row.Workflow_Snapshot__c);
+    c.agents = (Map<String, AI_Agent__c>) JSON.deserialize(
+      restore(row.Agent_Config_Snapshot__c),
+      Map<String, AI_Agent__c>.class
+    );
+    return c;
+  }
+}

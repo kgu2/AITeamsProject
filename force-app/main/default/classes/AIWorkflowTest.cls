@@ -1,5 +1,5 @@
 @IsTest
-private class AIWorkflowTest {
+public class AIWorkflowTest {
   @TestSetup
   static void setup() {
     List<AI_Agent__c> agents = new List<AI_Agent__c>();
@@ -22,7 +22,7 @@ private class AIWorkflowTest {
     }
     insert agents;
   }
-  private static void grant() {
+  public static void grant() {
     PermissionSet ps = new PermissionSet(
       Name = 'WorkflowTestManager',
       Label = 'Workflow Test Manager'
@@ -43,7 +43,7 @@ private class AIWorkflowTest {
       PermissionSetId = ps.Id
     );
   }
-  private static AI_Workflow__c draft() {
+  public static AI_Workflow__c draft() {
     StaticResource sample = [
       SELECT Body
       FROM StaticResource
@@ -142,7 +142,6 @@ private class AIWorkflowTest {
     for (
       String kind : new List<String>{
         'approval',
-        'decision',
         'external_job',
         'action'
       }
