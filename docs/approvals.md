@@ -1,4 +1,4 @@
-# Approval attempts and workflow gates · Steps 4.1–4.3
+# Approval attempts, workflow gates and review · Steps 4.1–4.4
 
 Creative (00D4x000004zpcrEAA) returned no EntityDefinition for AI_Approval__c before deployment. The Sprint 3 repository also reserved it for future work. This step introduces only that object. Run__c follows AI_Step_Run__c.Run__c naming.
 
@@ -32,7 +32,29 @@ The decision transaction locks run, approval and step, checks the marker, node, 
 
 Rejection completes the step with outcome Rejected and ends the run and requirement as Rejected. The step output links to the authoritative approval for actor, time and comments. Cancellation ends the pending gate and run together. The first lock holder determines whether a pending approval can be decided. A later cancellation can stop an already resumed run but preserves its decision. Waiting and terminal runs never enter the recovery sweep. Test real lock contention separately in isolated transactions.
 
-Step 4.4 can call the existing read and decision methods via a restricted controller, hide revision controls and refresh after stale decisions. For Step 4.5 retain the managed Changes Requested guard until explicit revision edges, bounded budgets, fresh execution identities and preserved prior outputs are supported. The graph remains acyclic.
+## Step 4.4 · Run Detail review
+
+Open AgentOps → Run Monitoring and select a run. The right-hand panel automatically selects a newly waiting gate. The highlighted timeline attempt opens the review again after inspecting another step. Older gates use the approval ID on their own immutable step output. Pending gates use the run marker. AIApprovalController checks both parent links and caller access before reading or delegating to AIApprovalService. Only the assigned reviewer on a pending request sees decision actions. No create, cancel, status edit or generic resume endpoint is included in the review controller.
+
+The review is scoped to the visible run, step and approval. AgentOps_Access includes the controller grant. A different reviewer needs read sharing for the run, gate and relevant agent attempts, as well as access to any required Salesforce Files. Enable access to the associated requirement and workflow for the existing monitor. Approval sharing alone does not grant this. Do not broaden object write access.
+
+Completed agent attempts with a lower sequence in the same immutable execution form the upstream list. Only the selected output loads. The service filters document IDs in persisted review context. The controller also requires the exact ContentVersion from the original step output in user mode. Text and Markdown appear as escaped source and structured JSON is indented. The version-specific Salesforce download avoids opening a newer document revision. No prompts, raw agent snapshots or file bodies are copied into approvals. The original 20-file approval limit still applies.
+
+The child has no timer. Its reviewchange event refreshes Run Detail after successful and failed decisions. While waiting, the existing monitor polls every 60 seconds when active and visible. Resumed runs return to normal polling. Decisions are confirmed by the server. A failed lock retains draft feedback while the approval remains pending.
+
+### Verify through Lightning
+
+1. Sign in to Creative with AgentOps_Access. Use an existing waiting demo or have an authorized workflow manager publish the sample once using the publication step below. Running the two-agent demo can incur provider charges. Use synthetic data.
+2. In AgentOps → Requirements choose New requirement. Enter a name, a synthetic business requirement and acceptance criteria. Select Approval Demo 4.3 in Published workflow. Save Draft, choose Submit & Run and confirm. Open the returned run or choose it under Run Monitoring. For an existing run, filter by Waiting for Approval and select the run number.
+3. Wait for ba to finish. Verify the highlighted review step, run and attempt numbers, reviewer, instructions and request time. Choose an upstream agent attempt. Compare its output with the same timeline entry. Return to the gate. For a file-backed output, verify the reviewed version, including after a later version is uploaded. Verify a user without File access cannot retrieve the content.
+4. Leave comments empty and choose Reject. Verify that inline validation prevents submission. Enter a reason, open the confirmation and dismiss it. Verify the approval remains pending. Choose Approve with or without comments and confirm once. Verify that the controls disable during submission, the success notification acknowledges continuation and the timeline resumes without a browser reload. Reopen the completed gate and check its read-only actor, time and comments.
+5. On a fresh demo run, enter feedback and confirm Reject. Verify Rejected, no architect execution and preserved feedback. On a third run, select Cancel run while waiting. Verify the approval is read-only and cancelled.
+6. With a second user who has appropriate read access but is not assigned, verify the actions are absent. Open the same pending approval in two tabs as the reviewer. Resolve it in one, then try the opposite decision in the stale tab. Expect a conflict and refreshed history. With multiple gates select each attempt and check that the approval identity, deliverables and comments follow the selection. No Request Changes action is available.
+7. Test a specific-user gate with separate reviewer access. Allow the existing hourly reconciliation sweep to pick up accepted cross-user continuations. Confirm the monitor stops refreshing on terminal status or leaving the tab.
+
+### Step 4.5 boundary
+
+Retain the managed Changes Requested guard until explicit revision edges, bounded budgets, fresh execution identities and preserved prior outputs are supported. When revisiting a node becomes possible, persist an explicit input manifest of contributing attempt IDs and file versions for each gate. Extend the controller action allowlist and confirmation UI only when server-side revision routing exists.
 
 ## Verification
 

@@ -1,5 +1,11 @@
 # AgentOps implementation status
 
+## Sprint 4, Step 4.4 — December 27, 2026
+
+[Run Detail approval review and UI verification](approvals.md#verify-through-lightning) deployed to Creative as `0Afaj00000wQEigCAG` with 52 selected tests passing. AgentOps Apex run `707aj00001dQTvp` passed 100 results with 90% test-run coverage and 88% for AIApprovalController. Seven Jest suites passed 60 tests. ESLint passed for both LWC bundles.
+
+Verified AgentOps_Access controller access and the unchanged WAITING recovery job `08eaj00001JzMlJAAV`. Deployment required no scheduler pause. The APPROVAL_DEMO43_V1 sample was absent. Browser acceptance and live provider execution remain unverified. No global inbox, builder configuration or revision loop was added.
+
 ## Sprint 4, Step 4.3 — December 27, 2026
 
 [Approval gates and manual verification](approvals.md) are deployed to Creative (00D4x000004zpcrEAA). Deployment `0Afaj00000wQjBNCA0` passed 62 selected tests. Deployment `0Afaj00000wQjw9CAC` synced lint-only run monitoring changes. Apex run `707aj00001dR2YN` reported 96 passing results with 90% test-run coverage, including 100% for AIApprovalNodeHandler and 87% for AIApprovalService. All 49 Jest tests passed. The five demo scripts compiled in disabled branches and the demo JSON validated in memory. No live provider run was launched.

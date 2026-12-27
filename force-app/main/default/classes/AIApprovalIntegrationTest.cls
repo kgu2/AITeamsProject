@@ -29,7 +29,11 @@ private class AIApprovalIntegrationTest {
       )
     );
     Assert.areEqual('Waiting for Approval', executeNext(runId));
-    AI_Approval__c gate = [SELECT Id FROM AI_Approval__c WHERE Run__c = :runId];
+    AI_Approval__c gate = [
+      SELECT Id, Step_Run__c
+      FROM AI_Approval__c
+      WHERE Run__c = :runId
+    ];
     String context = AIApprovalService.getApproval(gate.Id).Context_JSON__c;
     Assert.isTrue(context.contains('ba'));
     Assert.isFalse(context.contains('xxxxxxxx'));
@@ -44,6 +48,43 @@ private class AIApprovalIntegrationTest {
     ]
     .ContentDocumentId;
     Assert.isTrue(context.contains(String.valueOf(doc)));
+    AIApprovalReview review = AIApprovalController.review(gate.Step_Run__c);
+    Assert.areEqual(1, review.sources.size());
+    insert as user new ContentVersion(
+      ContentDocumentId = doc,
+      Title = 'Replacement',
+      PathOnClient = 'new.txt',
+      VersionData = Blob.valueOf('Newer body')
+    );
+    AIApprovalOutput output = AIApprovalController.deliverable(
+      gate.Step_Run__c,
+      gate.Id,
+      review.sources[0].Id
+    );
+    Assert.areEqual(versionId, output.versionId);
+    System.runAs(reviewer()) {
+      try {
+        AIApprovalController.deliverable(
+          gate.Step_Run__c,
+          gate.Id,
+          review.sources[0].Id
+        );
+        Assert.fail('An inaccessible review must not return the version');
+      } catch (AuraHandledException e) {
+        Assert.isNotNull(e.getMessage());
+      }
+    }
+    Assert.areEqual(33000, output.body.length());
+    try {
+      AIApprovalController.deliverable(
+        gate.Step_Run__c,
+        gate.Id,
+        gate.Step_Run__c
+      );
+      Assert.fail('Only upstream agents are eligible');
+    } catch (AuraHandledException e) {
+      Assert.isNotNull(e.getMessage());
+    }
     AIApprovalService.approve(gate.Id, null);
     AI_Run__c resumed = AIRunService.state(runId);
     Assert.areEqual('architect', resumed.Current_Node_Key__c);
@@ -337,6 +378,110 @@ private class AIApprovalIntegrationTest {
       'Cancelled',
       [SELECT Status__c FROM AI_Step_Run__c WHERE Id = :a.Step_Run__c].Status__c
     );
+  }
+  private static void refused(
+    AI_Approval__c a,
+    String action,
+    String comments,
+    String expected
+  ) {
+    try {
+      AIApprovalController.decide(a.Step_Run__c, a.Id, action, comments);
+      Assert.fail('Decision should fail');
+    } catch (AuraHandledException e) {
+      Assert.isTrue(e.getMessage().contains(expected), e.getMessage());
+    }
+  }
+  @IsTest
+  static void reviewGates() {
+    AI_Approval__c a = first();
+    AIApprovalReview dto = AIApprovalController.review(a.Step_Run__c);
+    Assert.isTrue(dto.canDecide);
+    Assert.areEqual(a.Id, dto.approval.Id);
+    Assert.isNotNull(dto.reviewer);
+    Assert.areEqual(0, dto.sources.size());
+    System.runAs(reviewer()) {
+      try {
+        AIApprovalController.review(a.Step_Run__c);
+        Assert.fail('No shared run');
+      } catch (AuraHandledException e) {
+        Assert.isNotNull(e.getMessage());
+      }
+    }
+    Test.startTest();
+    AIApprovalController.decide(a.Step_Run__c, a.Id, 'approve', 'OK');
+    executeNext(a.Run__c);
+    AI_Approval__c nextGate = [
+      SELECT Id, Step_Run__c
+      FROM AI_Approval__c
+      WHERE Status__c = 'Pending'
+    ];
+    Assert.isFalse(AIApprovalController.review(nextGate.Step_Run__c).canDecide);
+    refused(nextGate, 'approve', null, 'assigned');
+    AIApprovalReview prior = AIApprovalController.review(a.Step_Run__c);
+    Assert.isFalse(prior.canDecide);
+    Assert.areEqual('Approved', prior.approval.Status__c);
+    Assert.areEqual('OK', prior.approval.Comments__c);
+    Assert.isNotNull(prior.decidedBy);
+    refused(a, 'reject', 'conflict', 'resolved');
+    a.Step_Run__c = nextGate.Step_Run__c;
+    refused(a, 'approve', null, 'changed');
+    Test.stopTest();
+  }
+  @IsTest
+  static void assignedReviewer() {
+    AI_Approval__c a = first();
+    AIApprovalService.approve(a.Id, null);
+    executeNext(a.Run__c);
+    AI_Approval__c second = [
+      SELECT Id, Step_Run__c
+      FROM AI_Approval__c
+      WHERE Status__c = 'Pending'
+    ];
+    User other = reviewer();
+    insert as system new AI_Run__Share(
+      ParentId = a.Run__c,
+      UserOrGroupId = other.Id,
+      AccessLevel = 'Read',
+      RowCause = 'Manual'
+    );
+    insert as system new AI_Step_Run__Share(
+      ParentId = second.Step_Run__c,
+      UserOrGroupId = other.Id,
+      AccessLevel = 'Read',
+      RowCause = 'Manual'
+    );
+    System.runAs(other) {
+      Assert.isTrue(AIApprovalController.review(second.Step_Run__c).canDecide);
+      AIApprovalController.decide(
+        second.Step_Run__c,
+        second.Id,
+        'approve',
+        null
+      );
+    }
+    Assert.areEqual(
+      other.Id,
+      AIApprovalService.getApproval(second.Id).Decision_By__c
+    );
+  }
+  @IsTest
+  static void reviewRejection() {
+    AI_Approval__c a = first();
+    refused(a, 'reject', '   ', 'Comments');
+    refused(a, 'requestChanges', 'Revise', 'Choose');
+    AIApprovalController.decide(a.Step_Run__c, a.Id, 'reject', '  Declined  ');
+    AIApprovalReview result = AIApprovalController.review(a.Step_Run__c);
+    Assert.areEqual('Rejected', result.approval.Status__c);
+    Assert.areEqual('Declined', result.approval.Comments__c);
+    Assert.areEqual('Rejected', AIRunService.state(a.Run__c).Status__c);
+  }
+  @IsTest
+  static void reviewCancelled() {
+    AI_Approval__c a = first();
+    AICancellationService.cancel(a.Run__c);
+    Assert.isFalse(AIApprovalController.review(a.Step_Run__c).canDecide);
+    refused(a, 'approve', null, 'resolved');
   }
   @IsTest
   static void atomicity() {

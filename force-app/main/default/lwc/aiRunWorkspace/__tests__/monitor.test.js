@@ -6,6 +6,12 @@ jest.mock(
   { virtual: true }
 );
 import Workspace from "c/aiRunWorkspace";
+import review from "@salesforce/apex/AIApprovalController.review";
+jest.mock(
+  "@salesforce/apex/AIApprovalController.review",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
 import Confirm from "lightning/confirm";
 import { CurrentPageReference } from "lightning/navigation";
 jest.mock("lightning/confirm", () => ({ open: jest.fn() }), { virtual: true });
@@ -128,6 +134,42 @@ beforeEach(async () => {
 afterEach(() => {
   if (el.isConnected) document.body.removeChild(el);
   jest.useRealTimers();
+});
+it("opens the waiting gate and refreshes history after a decision", async () => {
+  const gate = {
+    ...step,
+    Node_Type__c: "approval",
+    Status__c: "Waiting for Approval",
+    Next_Retry_At__c: null
+  };
+  detail.mockResolvedValue({
+    ...data,
+    phase: "Waiting for Approval",
+    run: { ...row, Status__c: "Waiting for Approval" },
+    attempts: [gate]
+  });
+  review.mockResolvedValue(null);
+  await select();
+  const panel = root.querySelector("c-ai-approval-review");
+  expect(panel.target.stepId).toBe("step");
+  expect(
+    root.querySelector('article[data-status="Waiting for Approval"]')
+  ).toBeTruthy();
+  jest.advanceTimersByTime(59999);
+  await flush();
+  expect(detail).toHaveBeenCalledTimes(1);
+  detail.mockResolvedValue({
+    ...done,
+    phase: "Rejected",
+    run: { ...row, Status__c: "Rejected" },
+    attempts: [{ ...gate, Status__c: "Completed", Outcome__c: "Rejected" }]
+  });
+  panel.dispatchEvent(new CustomEvent("reviewchange"));
+  await flush();
+  expect(detail).toHaveBeenCalledTimes(2);
+  expect(panel.target.status).toBe("Completed");
+  expect(btn("Cancel run")).toBeUndefined();
+  expect(root.textContent).toContain("Rejected");
 });
 it("shows metrics, filters and handles deep links", async () => {
   expect(root.textContent).toContain("50%");

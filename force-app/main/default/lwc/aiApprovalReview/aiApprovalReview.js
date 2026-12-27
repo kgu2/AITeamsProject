@@ -1,0 +1,208 @@
+import { LightningElement, api } from "lwc";
+import Confirm from "lightning/confirm";
+import { ShowToastEvent } from "lightning/platformShowToastEvent";
+import review from "@salesforce/apex/AIApprovalController.review";
+import deliverable from "@salesforce/apex/AIApprovalController.deliverable";
+import decide from "@salesforce/apex/AIApprovalController.decide";
+
+function display(value) {
+  if (!value || !["[", "{"].includes(value.trimStart()[0])) return value;
+  try {
+    return JSON.stringify(JSON.parse(value), null, 2);
+  } catch {
+    return value;
+  }
+}
+
+export default class AiApprovalReview extends LightningElement {
+  selection;
+  data;
+  sources = [];
+  sourceId;
+  output;
+  comments = "";
+  error;
+  outputError;
+  feedbackError;
+  loading = false;
+  reading = false;
+  saving = false;
+  generation = 0;
+  preview = 0;
+
+  @api get target() {
+    return this.selection;
+  }
+  set target(value) {
+    const changed = this.selection?.stepId !== value?.stepId;
+    const updated = this.selection?.status !== value?.status;
+    this.selection = value;
+    if (changed) {
+      this.comments = "";
+      this.feedbackError = "";
+      this.sourceId = null;
+      this.saving = false;
+    }
+    if (changed || updated) this.load();
+  }
+  get row() {
+    return this.data?.approval;
+  }
+  get allowed() {
+    return (
+      this.data?.canDecide &&
+      this.row?.Status__c === "Pending" &&
+      this.selection?.status === "Waiting for Approval"
+    );
+  }
+  get disabled() {
+    return this.saving || this.loading || this.reading;
+  }
+  get hasSources() {
+    return this.sources.length > 0;
+  }
+  get summary() {
+    try {
+      return JSON.parse(this.row?.Context_JSON__c || "{}")?.summary;
+    } catch {
+      return null;
+    }
+  }
+  async load() {
+    const generation = ++this.generation;
+    const stepId = this.selection?.stepId;
+    this.preview++;
+    this.data = null;
+    this.output = null;
+    this.outputError = "";
+    this.error = "";
+    this.reading = false;
+    this.loading = !!stepId;
+    if (!stepId) return;
+    try {
+      const response = await review({ stepId });
+      if (generation !== this.generation) return;
+      this.data = response;
+      this.sources = (response?.sources || []).map((s) => ({
+        value: s.Id,
+        label:
+          s.Sequence__c +
+          ". " +
+          s.Node_Key__c +
+          " · Attempt " +
+          s.Attempt_Number__c,
+        completed: s.Completed_At__c
+      }));
+      if (this.hasSources) {
+        const selected = this.sources.find((s) => s.value === this.sourceId);
+        this.loadSource(selected?.value || this.sources[0].value);
+      }
+    } catch (e) {
+      if (generation === this.generation)
+        this.error = e.body?.message || "Unable to load this review.";
+    } finally {
+      if (generation === this.generation) this.loading = false;
+    }
+  }
+  changeSource(event) {
+    this.loadSource(event.detail.value);
+  }
+  async loadSource(sourceId) {
+    const preview = ++this.preview;
+    this.sourceId = sourceId;
+    this.output = null;
+    this.outputError = "";
+    this.reading = true;
+    try {
+      const result = await deliverable({
+        stepId: this.selection.stepId,
+        approvalId: this.row.Id,
+        sourceId
+      });
+      if (preview !== this.preview) return;
+      this.output = {
+        ...result,
+        text: display(result?.body),
+        completed: this.sources.find((s) => s.value === sourceId)?.completed,
+        url: result?.versionId
+          ? "/sfc/servlet.shepherd/version/download/" +
+            encodeURIComponent(result.versionId)
+          : null
+      };
+    } catch (e) {
+      if (preview === this.preview)
+        this.outputError =
+          e.body?.message || "Unable to load this deliverable.";
+    } finally {
+      if (preview === this.preview) this.reading = false;
+    }
+  }
+  edit(event) {
+    this.comments = event.target.value;
+    this.feedbackError = "";
+  }
+  toast(title, message, variant) {
+    this.dispatchEvent(new ShowToastEvent({ title, message, variant }));
+  }
+  async submit(event) {
+    const action = event.currentTarget.dataset.action;
+    if (
+      !this.allowed ||
+      this.disabled ||
+      !["approve", "reject"].includes(action)
+    )
+      return;
+    const reject = action === "reject";
+    const comments = this.comments.trim();
+    if (reject && !comments) {
+      this.feedbackError = "Enter a reason before rejecting this workflow.";
+      this.template.querySelector("lightning-textarea").focus();
+      return;
+    }
+    const stepId = this.selection.stepId;
+    const approvalId = this.row.Id;
+    const generation = this.generation;
+    this.saving = true;
+    this.feedbackError = "";
+    let sent = false;
+    try {
+      const confirmed = await Confirm.open({
+        label: reject ? "Reject this workflow?" : "Approve this step?",
+        message: reject
+          ? "Rejection terminates workflow execution. No downstream steps will run."
+          : "Approval resumes workflow execution. Downstream steps may take time and incur provider charges."
+      });
+      if (
+        !confirmed ||
+        !this.isConnected ||
+        generation !== this.generation ||
+        !this.allowed
+      )
+        return;
+      sent = true;
+      await decide({ stepId, approvalId, action, comments });
+      if (this.selection?.stepId === stepId) this.comments = "";
+      this.toast(
+        reject ? "Workflow rejected" : "Approval recorded",
+        reject
+          ? "Workflow execution has ended."
+          : "Continuation accepted. Check the timeline for progress.",
+        "success"
+      );
+    } catch (e) {
+      const message =
+        e.body?.message ||
+        "Could not confirm the decision. Refresh before retrying.";
+      if (this.selection?.stepId === stepId) this.feedbackError = message;
+      this.toast("Approval review", message, "error");
+    } finally {
+      if (sent && this.isConnected) {
+        if (generation === this.generation) this.load();
+        this.dispatchEvent(
+          new CustomEvent("reviewchange", { detail: { stepId } })
+        );
+      }
+      if (this.selection?.stepId === stepId) this.saving = false;
+    }
+  }
+}

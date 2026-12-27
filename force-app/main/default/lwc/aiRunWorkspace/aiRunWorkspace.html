@@ -192,7 +192,7 @@
             </p>
             <p lwc:else>No attempts recorded yet.</p>
             <template for:each={groups} for:item="g">
-              <article key={g.key} class="node">
+              <article key={g.key} class="node" data-status={g.status}>
                 <h3>
                   {g.seq}. {g.label}
                   <lightning-badge label={g.status}></lightning-badge>
@@ -228,7 +228,14 @@
             >
           </div>
           <div>
-            <h2>Attempt details</h2>
+            <template lwc:if={reviewTarget}>
+              <h2>Approval review</h2>
+              <c-ai-approval-review
+                target={reviewTarget}
+                onreviewchange={reviewChanged}
+              ></c-ai-approval-review>
+            </template>
+            <h2 lwc:else>Attempt details</h2>
             <section lwc:if={artifact} class="inspect">
               <h3>{attempt.Node_Key__c} · {attempt.title}</h3>
               <p>
@@ -284,7 +291,7 @@
                 </p></template
               >
             </section>
-            <p lwc:else>
+            <p lwc:elseif={showPlaceholder}>
               Choose a recorded attempt. Large artifacts open in Salesforce
               Files.
             </p>

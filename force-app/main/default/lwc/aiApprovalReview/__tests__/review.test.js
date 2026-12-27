@@ -1,0 +1,217 @@
+import { createElement } from "lwc";
+import Review from "c/aiApprovalReview";
+import Confirm from "lightning/confirm";
+jest.mock("lightning/confirm", () => ({ open: jest.fn() }), { virtual: true });
+import review from "@salesforce/apex/AIApprovalController.review";
+jest.mock(
+  "@salesforce/apex/AIApprovalController.review",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+import deliverable from "@salesforce/apex/AIApprovalController.deliverable";
+jest.mock(
+  "@salesforce/apex/AIApprovalController.deliverable",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+import decide from "@salesforce/apex/AIApprovalController.decide";
+jest.mock(
+  "@salesforce/apex/AIApprovalController.decide",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+const flush = () =>
+  new Promise((resolve) => require("timers").setImmediate(resolve));
+const pending = {
+  approvalName: "APR-1",
+  runName: "RUN-1",
+  stepName: "Legal review",
+  reviewer: "Casey",
+  canDecide: true,
+  approval: {
+    Id: "a",
+    Status__c: "Pending",
+    Instructions__c: "Check scope",
+    Context_JSON__c: '{"summary":"Original brief"}'
+  },
+  sources: []
+};
+const closed = {
+  ...pending,
+  canDecide: false,
+  decidedBy: "Casey",
+  approval: {
+    Id: "a",
+    Status__c: "Rejected",
+    Comments__c: "Revise scope",
+    Decision_At__c: "2026-12-01T00:00:00Z"
+  }
+};
+let el, root, changed;
+function mount() {
+  el = createElement("c-ai-approval-review", { is: Review });
+  el.target = { stepId: "s", status: "Waiting for Approval" };
+  changed = jest.fn();
+  el.addEventListener("reviewchange", changed);
+  document.body.appendChild(el);
+  root = el.shadowRoot;
+}
+const button = (action) => root.querySelector('[data-action="' + action + '"]');
+const comment = (value) => {
+  const input = root.querySelector("lightning-textarea");
+  input.value = value;
+  input.dispatchEvent(new CustomEvent("change"));
+};
+beforeEach(() => {
+  jest.resetAllMocks();
+  review.mockResolvedValue(pending);
+  Confirm.open.mockResolvedValue(true);
+  decide.mockResolvedValue(undefined);
+});
+afterEach(() => el.remove());
+it("shows loading, an accessible error and an empty retry", async () => {
+  review
+    .mockRejectedValueOnce({ body: { message: "Access denied" } })
+    .mockResolvedValueOnce(null);
+  mount();
+  expect(root.querySelector("lightning-spinner")).toBeTruthy();
+  await flush();
+  expect(root.textContent).toContain("Access denied");
+  root.querySelector("lightning-button").click();
+  await flush();
+  expect(root.textContent).toContain("No approval");
+});
+it("renders assigned review context, escaped Markdown and the exact file version", async () => {
+  review.mockResolvedValue({
+    ...pending,
+    sources: [
+      { Id: "agent", Node_Key__c: "ba", Sequence__c: 1, Attempt_Number__c: 1 }
+    ]
+  });
+  deliverable.mockResolvedValue({
+    body: "# Draft <script>unsafe</script>",
+    versionId: "068old",
+    title: "Spec"
+  });
+  mount();
+  await flush();
+  expect(root.textContent).toContain("Original brief");
+  expect(root.textContent).toContain("Check scope");
+  expect(root.querySelector("pre").textContent).toContain("<script>");
+  expect(root.querySelector("script")).toBeNull();
+  expect(root.querySelector("a").href).toContain("/version/download/068old");
+  expect(deliverable).toHaveBeenCalledWith({
+    stepId: "s",
+    approvalId: "a",
+    sourceId: "agent"
+  });
+  expect(button("approve")).toBeTruthy();
+  expect(button("reject")).toBeTruthy();
+  expect(root.querySelectorAll("[data-action]")).toHaveLength(2);
+});
+it.each([
+  { ...pending, canDecide: false },
+  closed,
+  { ...pending, approval: { Status__c: "Cancelled" } }
+])("does not expose decision controls in read-only mode", async (value) => {
+  review.mockResolvedValue(value);
+  mount();
+  await flush();
+  expect(button("approve")).toBeNull();
+  expect(button("reject")).toBeNull();
+  expect(root.querySelector("lightning-textarea")).toBeNull();
+  expect(root.textContent).toContain(
+    value.approval.Comments__c || "No review comments."
+  );
+});
+it("requires trimmed feedback and confirms the terminal effect", async () => {
+  mount();
+  await flush();
+  comment("   ");
+  button("reject").click();
+  await flush();
+  expect(root.textContent).toContain("Enter a reason");
+  expect(Confirm.open).not.toHaveBeenCalled();
+  comment("  Revise scope  ");
+  review.mockResolvedValue(closed);
+  button("reject").click();
+  await flush();
+  expect(Confirm.open.mock.calls[0][0].message).toContain("terminates");
+  expect(decide).toHaveBeenCalledWith({
+    stepId: "s",
+    approvalId: "a",
+    action: "reject",
+    comments: "Revise scope"
+  });
+  expect(changed).toHaveBeenCalledTimes(1);
+  expect(button("reject")).toBeNull();
+});
+it("honors a dismissed confirmation", async () => {
+  Confirm.open.mockResolvedValue(false);
+  mount();
+  await flush();
+  button("approve").click();
+  await flush();
+  expect(decide).not.toHaveBeenCalled();
+  expect(changed).not.toHaveBeenCalled();
+  expect(button("approve").disabled).toBe(false);
+});
+it("waits for the server and blocks duplicate approval requests", async () => {
+  let finish;
+  decide.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+  );
+  mount();
+  await flush();
+  button("approve").click();
+  button("approve").click();
+  await flush();
+  expect(Confirm.open).toHaveBeenCalledTimes(1);
+  expect(Confirm.open.mock.calls[0][0].message).toContain("resumes");
+  expect(decide).toHaveBeenCalledTimes(1);
+  expect(button("reject").disabled).toBe(true);
+  expect(changed).not.toHaveBeenCalled();
+  review.mockResolvedValue({ ...closed, approval: { Status__c: "Approved" } });
+  finish();
+  await flush();
+  expect(changed).toHaveBeenCalledTimes(1);
+  expect(review).toHaveBeenCalledTimes(2);
+  expect(button("approve")).toBeNull();
+});
+it("refreshes a conflicted decision and keeps retryable feedback", async () => {
+  decide.mockRejectedValue({ body: { message: "Record locked" } });
+  mount();
+  await flush();
+  comment("keep me");
+  button("reject").click();
+  await flush();
+  expect(root.textContent).toContain("Record locked");
+  expect(root.querySelector("lightning-textarea").value).toBe("keep me");
+  expect(changed).toHaveBeenCalledTimes(1);
+  review.mockResolvedValue(closed);
+  button("approve").click();
+  await flush();
+  expect(button("approve")).toBeNull();
+  expect(root.textContent).toContain("Revise scope");
+});
+it("drops stale responses when another gate is selected", async () => {
+  let finish;
+  review
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        })
+    )
+    .mockResolvedValue(closed);
+  mount();
+  el.target = { stepId: "old", status: "Completed" };
+  await flush();
+  finish(pending);
+  await flush();
+  expect(button("approve")).toBeNull();
+  expect(root.textContent).toContain("Revise scope");
+});

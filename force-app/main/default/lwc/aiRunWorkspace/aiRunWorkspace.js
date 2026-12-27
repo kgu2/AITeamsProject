@@ -41,6 +41,17 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
   phase;
   attempt;
   artifact;
+  reviewTarget;
+  waitingStep;
+  reviewChanged() {
+    if (this.busy) this.pending = true;
+    else this.refresh();
+  }
+  showReview(item) {
+    this.attempt = item;
+    this.artifact = null;
+    this.reviewTarget = { stepId: item.Id, status: item.Status__c };
+  }
   cancelPending = false;
   canCancel = false;
   last;
@@ -54,6 +65,9 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
   away = false;
   pending = false;
   samples;
+  get showPlaceholder() {
+    return !this.reviewTarget;
+  }
   get active() {
     return ["In Progress", "Waiting for Approval"].includes(
       this.run?.Status__c
@@ -293,6 +307,14 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
     this.groups = t.groups;
     this.remaining = t.remaining;
     this.last = stamp(Date.now());
+    const waiting = this.attempts.find(
+      (a) =>
+        a.Node_Type__c === "approval" &&
+        a.Status__c === "Waiting for Approval" &&
+        a.Node_Key__c === r.Current_Node_Key__c
+    );
+    if (waiting && waiting.Id !== this.waitingStep) this.showReview(waiting);
+    this.waitingStep = waiting?.Id;
     if (this.attempt) {
       const updated = t.groups
         .flatMap((g) => g.items)
@@ -333,6 +355,8 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
       this.attempts = [];
       this.plan = null;
       this.attempt = null;
+      this.reviewTarget = null;
+      this.waitingStep = null;
       this.artifact = null;
       this.cancelPending = false;
       if (this.busy) {
@@ -379,9 +403,14 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
   }
   async loadAttempt(item) {
     const runId = this.runId;
+    if (item.Node_Type__c === "approval") {
+      this.showReview(item);
+      return;
+    }
     const data = await inspect({ runId, stepId: item.Id });
     if (runId !== this.runId) return;
     this.attempt = item;
+    this.reviewTarget = null;
     this.artifact = data;
   }
   openFile(e) {

@@ -1,0 +1,131 @@
+<template>
+  <section class="review" aria-label="Approval review">
+    <div lwc:if={loading} class="slds-is-relative loading">
+      <lightning-spinner
+        alternative-text="Loading approval"
+        size="small"
+      ></lightning-spinner>
+    </div>
+    <div lwc:elseif={error}>
+      <p role="alert" class="slds-text-color_error">{error}</p>
+      <lightning-button label="Retry review" onclick={load}></lightning-button>
+    </div>
+    <template lwc:elseif={row}>
+      <header>
+        <h3>{data.approvalName}</h3>
+        <lightning-badge label={row.Status__c}></lightning-badge>
+      </header>
+      <p>{data.runName} · {data.stepName}</p>
+      <dl>
+        <div>
+          <dt>Assigned to</dt>
+          <dd>{data.reviewer}</dd>
+        </div>
+        <div>
+          <dt>Requested</dt>
+          <dd>
+            <lightning-formatted-date-time
+              value={row.Requested_At__c}
+              year="numeric"
+              month="short"
+              day="2-digit"
+              hour="2-digit"
+              minute="2-digit"
+            ></lightning-formatted-date-time>
+          </dd>
+        </div>
+      </dl>
+      <h4>Review instructions</h4>
+      <p class="wrap">{row.Instructions__c}</p>
+      <p class="slds-text-color_weak">{summary}</p>
+      <h4>Deliverables</h4>
+      <template lwc:if={hasSources}>
+        <lightning-combobox
+          label="Upstream agent attempt"
+          value={sourceId}
+          options={sources}
+          onchange={changeSource}
+          disabled={saving}
+        ></lightning-combobox>
+        <p lwc:if={reading} role="status">Loading deliverable…</p>
+        <p lwc:elseif={outputError} class="slds-text-color_error" role="alert">
+          {outputError}
+        </p>
+        <template lwc:elseif={output}>
+          <p>
+            Completed
+            <lightning-formatted-date-time
+              value={output.completed}
+              year="numeric"
+              month="short"
+              day="2-digit"
+              hour="2-digit"
+              minute="2-digit"
+            ></lightning-formatted-date-time>
+          </p>
+          <a
+            lwc:if={output.url}
+            href={output.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            >Download reviewed version · {output.title} ({output.bytes}
+            bytes)</a
+          >
+          <pre lwc:if={output.text} tabindex="0" aria-label="Agent output">
+{output.text}</pre>
+          <p lwc:else>No output is available with your access.</p>
+        </template>
+      </template>
+      <p lwc:else>No upstream agent outputs are visible for this step.</p>
+      <template lwc:if={allowed}>
+        <lightning-textarea
+          label="Review comments"
+          message-when-too-long="Shorten your feedback."
+          maxlength="32768"
+          placeholder="Required for rejection"
+          value={comments}
+          onchange={edit}
+          disabled={saving}
+        ></lightning-textarea>
+        <p lwc:if={feedbackError} class="slds-text-color_error" role="alert">
+          {feedbackError}
+        </p>
+        <div class="actions">
+          <lightning-button
+            variant="brand"
+            label="Approve"
+            data-action="approve"
+            onclick={submit}
+            disabled={disabled}
+          ></lightning-button>
+          <lightning-button
+            variant="destructive-text"
+            label="Reject"
+            data-action="reject"
+            onclick={submit}
+            disabled={disabled}
+          ></lightning-button>
+          <span lwc:if={saving} role="status">Decision in progress…</span>
+        </div>
+      </template>
+      <template lwc:else>
+        <h4>Decision history</h4>
+        <p lwc:if={row.Decision_At__c}>
+          {data.decidedBy} ·
+          <lightning-formatted-date-time
+            value={row.Decision_At__c}
+            year="numeric"
+            month="short"
+            day="2-digit"
+            hour="2-digit"
+            minute="2-digit"
+          ></lightning-formatted-date-time>
+        </p>
+        <p lwc:else>Read only · No human decision recorded</p>
+        <p lwc:if={row.Comments__c} class="wrap">{row.Comments__c}</p>
+        <p lwc:else>No review comments.</p>
+      </template>
+    </template>
+    <p lwc:else>No approval is available for this attempt.</p>
+  </section>
+</template>

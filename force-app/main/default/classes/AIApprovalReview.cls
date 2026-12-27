@@ -1,0 +1,18 @@
+public class AIApprovalReview {
+  @AuraEnabled
+  public AI_Approval__c approval { get; set; }
+  @AuraEnabled
+  public String approvalName { get; set; }
+  @AuraEnabled
+  public String runName { get; set; }
+  @AuraEnabled
+  public String stepName { get; set; }
+  @AuraEnabled
+  public String reviewer { get; set; }
+  @AuraEnabled
+  public String decidedBy { get; set; }
+  @AuraEnabled
+  public Boolean canDecide { get; set; }
+  @AuraEnabled
+  public List<AI_Step_Run__c> sources { get; set; }
+}

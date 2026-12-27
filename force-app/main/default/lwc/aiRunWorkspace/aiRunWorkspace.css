@@ -51,6 +51,10 @@ h3 {
   margin: 0.65rem 0;
   background: #f7f9fb;
 }
+.node[data-status="Waiting for Approval"] {
+  border-left-color: #ba6600;
+  background: #fff7e6;
+}
 .attempt {
   border-top: 1px solid #c9d5e3;
   margin-top: 0.5rem;
