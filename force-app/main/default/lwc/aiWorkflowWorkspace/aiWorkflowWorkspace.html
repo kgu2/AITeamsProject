@@ -1,0 +1,368 @@
+<template>
+  <div class="workspace slds-p-around_medium">
+    <aside class="panel slds-card">
+      <header>
+        <lightning-icon icon-name="standard:flow" size="small"></lightning-icon>
+        <h2>Workflows</h2>
+        <lightning-button-icon
+          icon-name="utility:refresh"
+          alternative-text="Refresh workflows"
+          disabled={busy}
+          onclick={refresh}
+        ></lightning-button-icon>
+      </header>
+      <div class="filters">
+        <label
+          >Search workflows<input
+            type="search"
+            class="slds-input"
+            placeholder="Name or key"
+            value={query}
+            oninput={search}
+        /></label>
+        <label
+          >Status<select class="slds-select" onchange={filter} value={status}>
+            <option value="">All statuses</option>
+            <option>Draft</option>
+            <option>Published</option>
+            <option>Archived</option>
+          </select></label
+        >
+        <button
+          class="slds-button slds-button_brand"
+          onclick={newWorkflow}
+          disabled={noCreate}
+        >
+          New workflow
+        </button>
+      </div>
+      <div class="list">
+        <template lwc:if={rows.length}>
+          <button
+            class="item"
+            for:each={rows}
+            for:item="w"
+            key={w.Id}
+            data-id={w.Id}
+            aria-pressed={w.selected}
+            onclick={select}
+            disabled={busy}
+          >
+            <strong>{w.Name} · v{w.Version__c}</strong
+            ><small>{w.Workflow_Key__c}</small>
+            <span class="slds-badge">{w.Status__c}</span
+            ><span lwc:if={w.Is_Active__c} class="live">Active</span>
+            <small
+              >Modified
+              <lightning-formatted-date-time
+                value={w.LastModifiedDate}
+                year="numeric"
+                month="short"
+                day="numeric"
+              ></lightning-formatted-date-time
+            ></small>
+          </button>
+        </template>
+        <p lwc:else class="pad">No matching workflows.</p>
+      </div>
+    </aside>
+    <section
+      class="panel slds-card"
+      aria-label="Workflow configuration"
+      aria-busy={busy}
+    >
+      <lightning-spinner
+        lwc:if={busy}
+        alternative-text="Updating workspace"
+        size="small"
+      ></lightning-spinner>
+      <p lwc:if={error} class="alert pad" role="alert">{error}</p>
+      <template lwc:if={record}>
+        <header>
+          <div class="grow">
+            <h2>{record.Name} · v{record.Version__c}</h2>
+            <small>{record.Developer_Key__c}</small>
+          </div>
+          <span class="slds-badge">{record.Status__c}</span
+          ><span lwc:if={record.Is_Active__c} class="live">Active</span
+          ><span lwc:else>Inactive</span><span lwc:if={locked}>Read only</span
+          ><span lwc:if={dirty} class="dirty">Unsaved changes</span>
+        </header>
+        <div class="actions">
+          <button
+            lwc:if={draft}
+            class="slds-button slds-button_brand"
+            disabled={noSave}
+            onclick={save}
+          >
+            Save draft
+          </button>
+          <button
+            class="slds-button slds-button_neutral"
+            disabled={busy}
+            onclick={validate}
+          >
+            Validate
+          </button>
+          <template lwc:if={catalog.manager}>
+            <button
+              lwc:if={draft}
+              class="slds-button slds-button_neutral"
+              data-action="publish"
+              disabled={noPublish}
+              onclick={lifecycle}
+            >
+              Publish
+            </button>
+            <button
+              class="slds-button slds-button_neutral"
+              data-action="clone"
+              disabled={noClone}
+              onclick={lifecycle}
+            >
+              Create new version
+            </button>
+            <button
+              lwc:if={published}
+              class="slds-button slds-button_text-destructive"
+              data-action="archive"
+              disabled={noArchive}
+              onclick={lifecycle}
+            >
+              Archive
+            </button>
+          </template>
+        </div>
+        <div lwc:if={result} class="validation pad" role="status">
+          <strong lwc:if={result.isValid} class="live">Validation passed</strong
+          ><strong lwc:else class="problem">Validation failed</strong>
+          <p for:each={issues} for:item="issue" key={issue.key}>
+            {issue.kind} ·
+            <button
+              lwc:if={issue.found}
+              class="slds-button slds-button_reset link"
+              data-node={issue.nodeId}
+              onclick={focusNode}
+            >
+              {issue.nodeId}</button
+            ><span lwc:else>{issue.nodeId}</span> {issue.message}
+          </p>
+        </div>
+        <nav aria-label="Editor views">
+          <button
+            data-view="settings"
+            aria-pressed={settings}
+            onclick={setView}
+          >
+            Settings
+          </button>
+          <button data-view="nodes" aria-pressed={nodesView} onclick={setView}>
+            Nodes ({graph.nodes.length})
+          </button>
+          <button data-view="json" aria-pressed={jsonView} onclick={setView}>
+            JSON
+          </button>
+          <button data-view="preview" aria-pressed={preview} onclick={setView}>
+            Preview
+          </button>
+        </nav>
+        <div class="pad">
+          <fieldset lwc:if={settings} class="fields" disabled={frozen}>
+            <label
+              >Workflow name<input
+                class="slds-input"
+                name="Name"
+                maxlength="80"
+                required
+                value={record.Name}
+                onchange={setting}
+            /></label>
+            <label
+              >Workflow family key<input
+                class="slds-input"
+                name="Workflow_Key__c"
+                disabled={keyLocked}
+                maxlength="142"
+                required
+                value={record.Workflow_Key__c}
+                onchange={setting}
+              /><small
+                >Letters, digits and underscores. Fixed after creation.</small
+              ></label
+            >
+            <label class="wide"
+              >Description<textarea
+                class="slds-textarea"
+                name="Description__c"
+                maxlength="32768"
+                oninput={setting}
+              ></textarea>
+            </label>
+            <label
+              >Maximum steps<input
+                class="slds-input"
+                type="number"
+                min="1"
+                max="999999"
+                name="Max_Steps__c"
+                value={record.Max_Steps__c}
+                onchange={setting}
+            /></label>
+            <label
+              >Maximum retries<input
+                class="slds-input"
+                type="number"
+                min="0"
+                max="999"
+                name="Max_Retries__c"
+                value={record.Max_Retries__c}
+                onchange={setting}
+            /></label>
+            <p class="wide hint">
+              Set the token budget on the start node. The execution deadline is
+              two hours.
+            </p>
+            <p lwc:if={record.Published_Date__c}>
+              Published
+              <lightning-formatted-date-time
+                value={record.Published_Date__c}
+              ></lightning-formatted-date-time>
+            </p>
+          </fieldset>
+          <template lwc:elseif={nodesView}>
+            <div class="tools" lwc:if={draft}>
+              <label
+                >New node type<select
+                  class="slds-select"
+                  name="newType"
+                  onchange={chooseType}
+                  disabled={frozen}
+                  value={addType}
+                >
+                  <option
+                    for:each={types}
+                    for:item="type"
+                    key={type}
+                    value={type}
+                  >
+                    {type}
+                  </option>
+                </select></label
+              >
+              <button
+                class="slds-button slds-button_neutral"
+                onclick={add}
+                disabled={frozen}
+              >
+                Add node
+              </button>
+            </div>
+            <div class="split" lwc:if={selected}>
+              <div>
+                <button
+                  for:each={nodes}
+                  for:item="n"
+                  key={n.id}
+                  data-index={n.idx}
+                  class="item"
+                  aria-pressed={n.selected}
+                  onclick={focusNode}
+                >
+                  <strong>{n.label}</strong><small>{n.type} · {n.id}</small>
+                </button>
+              </div>
+              <div>
+                <c-ai-workflow-node-editor
+                  node={selected}
+                  nodes={graph.nodes}
+                  agents={catalog.agents}
+                  types={types}
+                  locked={frozen}
+                  transition-names={edges}
+                  oneditnode={editNode}
+                ></c-ai-workflow-node-editor>
+                <button
+                  lwc:if={draft}
+                  class="slds-button slds-button_text-destructive slds-m-top_medium"
+                  onclick={remove}
+                  disabled={frozen}
+                >
+                  Remove node
+                </button>
+              </div>
+            </div>
+            <p lwc:else>Add a start node to begin configuring the workflow.</p>
+          </template>
+          <template lwc:elseif={jsonView}>
+            <label
+              >Workflow JSON<textarea
+                class="slds-textarea code"
+                spellcheck="false"
+                readonly={frozen}
+                oninput={editRaw}
+              ></textarea>
+            </label>
+            <div class="tools">
+              <button class="slds-button slds-button_neutral" onclick={copy}>
+                Copy JSON
+              </button>
+              <template lwc:if={rawDirty}
+                ><button
+                  class="slds-button slds-button_brand"
+                  onclick={apply}
+                  disabled={frozen}
+                >
+                  Apply JSON</button
+                ><button
+                  disabled={frozen}
+                  class="slds-button"
+                  onclick={restore}
+                >
+                  Revert edits
+                </button></template
+              >
+            </div>
+          </template>
+          <template lwc:else>
+            <p class="hint">
+              Entry · {graph.startNode} · Read-only routing map
+            </p>
+            <ol class="routes">
+              <li for:each={nodes} for:item="n" key={n.id} data-type={n.type}>
+                <div>
+                  <span class="slds-badge">{n.type}</span>
+                  <strong>{n.label}</strong
+                  ><small>{n.id} {n.agentKey} {n.outcome}</small>
+                </div>
+                <div>
+                  <p
+                    for:each={n.links}
+                    for:item="edge"
+                    key={edge.key}
+                    data-failure={edge.failure}
+                  >
+                    {edge.key} → {edge.target}
+                    <strong lwc:if={edge.broken} class="problem"
+                      >Missing target</strong
+                    >
+                  </p>
+                </div>
+              </li>
+            </ol>
+            <p lwc:if={graph.nodes.length} class="hint">
+              Targets use node IDs. Validate to check the full graph.
+            </p>
+            <p lwc:else>No nodes to preview.</p>
+          </template>
+        </div>
+      </template>
+      <div lwc:else class="empty">
+        <h2>Workflow configuration</h2>
+        <p>
+          Select a workflow or create a draft to configure its nodes and
+          transitions.
+        </p>
+      </div>
+    </section>
+  </div></template
+>

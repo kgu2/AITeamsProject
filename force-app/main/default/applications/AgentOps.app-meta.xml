@@ -12,7 +12,7 @@
     <tabs>AI_Playground</tabs>
     <tabs>AI_Agent__c</tabs>
     <tabs>Agent_Builder</tabs>
-    <tabs>AI_Workflow__c</tabs>
+    <tabs>Workflow_Configuration</tabs>
     <tabs>AI_Requirement__c</tabs>
     <uiType>Lightning</uiType>
 </CustomApplication>

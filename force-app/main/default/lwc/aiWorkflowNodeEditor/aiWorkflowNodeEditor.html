@@ -1,0 +1,149 @@
+<template>
+  <fieldset disabled={locked} class="fields">
+    <label
+      >Node ID<input
+        class="slds-input"
+        name="id"
+        maxlength="100"
+        value={node.id}
+        onchange={change}
+        required
+    /></label>
+    <label
+      >Label<input
+        class="slds-input"
+        name="label"
+        value={node.label}
+        onchange={change}
+    /></label>
+    <label
+      >Node type<select class="slds-select" name="type" onchange={changeType}>
+        <option value="">Choose type</option>
+        <option
+          for:each={options}
+          for:item="opt"
+          key={opt.value}
+          value={opt.value}
+          selected={opt.selected}
+        >
+          {opt.label}
+        </option>
+      </select></label
+    >
+    <label lwc:if={isStart}
+      >Token budget<input
+        class="slds-input"
+        type="number"
+        name="maxTokens"
+        min="1"
+        max="100000000"
+        placeholder="100000 (default)"
+        value={cfg.maxTokens}
+        onchange={config}
+    /></label>
+    <label lwc:if={isAgent} class="wide"
+      >Active agent<select
+        class="slds-select"
+        name="agentKey"
+        onchange={change}
+        required
+      >
+        <option value="">Choose an active agent</option>
+        <option lwc:if={missingAgent} selected value={node.agentKey}>
+          Unavailable — {node.agentKey}
+        </option>
+        <option
+          for:each={available}
+          for:item="a"
+          key={a.Agent_Key__c}
+          selected={a.selected}
+          value={a.Agent_Key__c}
+        >
+          {a.Name} · {a.Agent_Key__c} · {a.Provider__c} {a.Model__c}
+        </option>
+      </select>
+      <span lwc:if={missingAgent} role="alert"
+        >Select a replacement for the missing or inactive agent.</span
+      ></label
+    >
+    <label lwc:if={isEnd}
+      >Terminal outcome<select
+        class="slds-select"
+        name="outcome"
+        onchange={change}
+      >
+        <option value="">Select outcome</option>
+        <option selected={completed}>Completed</option>
+        <option selected={failed}>Failed</option>
+      </select></label
+    >
+    <template lwc:if={isDecision}>
+      <label class="wide"
+        >Context path<select class="slds-select" name="path" onchange={config}>
+          <option value="">Select a path</option>
+          <option
+            for:each={pathOptions}
+            for:item="p"
+            key={p.value}
+            selected={p.selected}
+            value={p.value}
+          >
+            {p.value}
+          </option>
+        </select></label
+      >
+      <label
+        >Operator<select class="slds-select" name="operator" onchange={config}>
+          <option value="">Select an operator</option>
+          <option
+            for:each={operators}
+            for:item="o"
+            key={o.value}
+            selected={o.selected}
+            value={o.value}
+          >
+            {o.value}
+          </option>
+        </select></label
+      >
+      <label lwc:if={compare}
+        >Comparison value<input
+          class="slds-input"
+          name="value"
+          type={inputType}
+          step="any"
+          value={cfg.value}
+          onchange={config}
+      /></label>
+    </template>
+    <label for:each={transitions} for:item="edge" key={edge.key}
+      >On {edge.key}
+      <select
+        class="slds-select"
+        name={edge.key}
+        onchange={changeEdge}
+        required
+      >
+        <option value="">Select target</option>
+        <option lwc:if={edge.missing} selected value={edge.value}>
+          Invalid target — {edge.value}
+        </option>
+        <option
+          for:each={edge.choices}
+          for:item="target"
+          key={target.id}
+          selected={target.selected}
+          value={target.id}
+        >
+          {target.label} ({target.id})
+        </option>
+      </select></label
+    >
+  </fieldset>
+  <button lwc:if={locked} disabled class="slds-button">
+    View configuration in JSON
+  </button>
+  <button lwc:else class="slds-button slds-m-top_small" onclick={editConfig}>
+    Edit node configuration JSON
+  </button>
+</template>

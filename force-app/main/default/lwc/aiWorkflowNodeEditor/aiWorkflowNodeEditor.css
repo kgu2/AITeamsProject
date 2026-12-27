@@ -1,0 +1,22 @@
+.fields {
+  display: grid;
+  gap: 0.8rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+}
+.wide {
+  grid-column: 1/-1;
+}
+label {
+  min-width: 0;
+  font-size: 0.8rem;
+  color: #444;
+}
+input,
+select {
+  display: block;
+  width: 100%;
+  margin-top: 0.25rem;
+}
+span {
+  color: #ba0517;
+}

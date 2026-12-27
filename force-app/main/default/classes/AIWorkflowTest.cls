@@ -260,8 +260,17 @@ public class AIWorkflowTest {
     );
     System.runAs(ordinary) {
       Assert.isFalse(FeatureManagement.checkPermission('Manage_AI_Workflows'));
+      Assert.areEqual(false, AIWorkflowController.workspace().get('manager'));
       AI_Workflow__c w = draft();
       insert w;
+      try {
+        AIWorkflowController.archiveWorkflow(w.Id);
+        Assert.fail();
+      } catch (AuraHandledException expected) {}
+      try {
+        AIWorkflowController.publishReviewed(w.Id,(String)AIWorkflowController.editor(w.Id).get('revision'));
+        Assert.fail();
+      } catch (AuraHandledException expected) {}
       Assert.isFalse(
         Database.update(
             new AI_Workflow__c(

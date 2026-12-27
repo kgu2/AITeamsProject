@@ -1,0 +1,119 @@
+export const names = {
+  start: ["success"],
+  agent: ["success", "failure"],
+  decision: ["match", "otherwise"],
+  end: []
+};
+export const blank = () => ({ schemaVersion: 1, startNode: "", nodes: [] });
+export const format = (value) => JSON.stringify(value, null, 2);
+export const isObject = (value) =>
+  value !== null && typeof value === "object" && !Array.isArray(value);
+export function read(source) {
+  const graph = JSON.parse(source);
+  if (
+    !isObject(graph) ||
+    !Array.isArray(graph.nodes) ||
+    typeof graph.startNode !== "string" ||
+    graph.schemaVersion !== 1
+  )
+    throw new Error("Expected schemaVersion 1, startNode and a nodes array.");
+  const ids = new Set();
+  for (const n of graph.nodes) {
+    if (
+      !isObject(n) ||
+      typeof n.id !== "string" ||
+      !n.id.trim() ||
+      n.id !== n.id.trim() ||
+      n.id.length > 100 ||
+      ids.has(n.id) ||
+      typeof n.type !== "string"
+    )
+      throw new Error(
+        "Give each node a unique ID of 1–100 characters and a type."
+      );
+    ids.add(n.id);
+    if (
+      (n.config !== undefined && !isObject(n.config)) ||
+      (n.transitions !== undefined &&
+        (!isObject(n.transitions) ||
+          Object.values(n.transitions).some((v) => typeof v !== "string")))
+    )
+      throw new Error(
+        "Check configuration and named transitions for " + n.id + "."
+      );
+    for (const field of ["label", "agentKey", "outcome"])
+      if (n[field] != null && typeof n[field] !== "string")
+        throw new Error("Expected text for " + field + ".");
+  }
+  return graph;
+}
+export function createNode(type, nodes) {
+  let id = type,
+    index = 1;
+  const ids = new Set(nodes.map((node) => node.id));
+  while (ids.has(id)) id = type + "_" + ++index;
+  const node = {
+    id,
+    type,
+    label: type[0].toUpperCase() + type.slice(1),
+    transitions: {}
+  };
+  if (type === "end") node.outcome = "Completed";
+  if (type === "decision")
+    node.config = {
+      path: "requirement.priority",
+      operator: "equals",
+      value: "High"
+    };
+  return node;
+}
+export function references(graph, id) {
+  return graph.nodes.filter(
+    (n) =>
+      n.id !== id &&
+      (Object.values(n.transitions || {}).includes(id) ||
+        (n.type === "decision" &&
+          n.config?.path === "outputs." + id + ".outcome"))
+  );
+}
+export function replaceNode(graph, index, next) {
+  const old = graph.nodes[index];
+  if (
+    !next.id.trim() ||
+    next.id !== next.id.trim() ||
+    next.id.length > 100 ||
+    graph.nodes.some((n, i) => i !== index && n.id === next.id)
+  )
+    throw new Error("Enter a unique node ID without surrounding spaces.");
+  const renamed = old.id !== next.id;
+  const startNode =
+    graph.startNode === old.id
+      ? next.type === "start"
+        ? next.id
+        : ""
+      : graph.startNode || (next.type === "start" ? next.id : "");
+  const nodes = graph.nodes.map((item, i) => {
+    const n = i === index ? next : item;
+    if (!renamed) return n;
+    const copy = { ...n };
+    if (n.transitions)
+      copy.transitions = Object.fromEntries(
+        Object.entries(n.transitions).map(([name, target]) => [
+          name,
+          target === old.id ? next.id : target
+        ])
+      );
+    if (
+      n.type === "decision" &&
+      n.config?.path === "outputs." + old.id + ".outcome"
+    ) {
+      if (!/^[A-Za-z0-9_-]+$/.test(next.id))
+        throw new Error(
+          "Decision references require letters, digits, underscores or hyphens."
+        );
+      copy.config = { ...n.config, path: "outputs." + next.id + ".outcome" };
+    }
+    return copy;
+  });
+  return { ...graph, startNode, nodes };
+}

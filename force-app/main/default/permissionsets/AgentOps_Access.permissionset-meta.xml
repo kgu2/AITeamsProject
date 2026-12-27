@@ -447,4 +447,8 @@
         <tab>AI_Requirement__c</tab>
         <visibility>Visible</visibility>
     </tabSettings>
+    <tabSettings>
+        <tab>Workflow_Configuration</tab>
+        <visibility>Visible</visibility>
+    </tabSettings>
 </PermissionSet>
