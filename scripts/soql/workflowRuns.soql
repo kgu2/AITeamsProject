@@ -1,0 +1,4 @@
+SELECT Id, Requirement__c, Status__c, Current_Node_Key__c, Completed_Steps__c,
+       Last_Activity__c, Next_Execution_At__c, Execution_Deadline__c,
+       Total_Tokens__c, Max_Tokens__c, Cancellation_Requested__c
+FROM AI_Run__c ORDER BY CreatedDate DESC LIMIT 10

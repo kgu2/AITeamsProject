@@ -1,0 +1,403 @@
+public with sharing class AIWorkflowDispatcher {
+  private static Boolean writing = false;
+  public static Boolean isWriting() {
+    return writing;
+  }
+  @TestVisible
+  private static Boolean simulate = false;
+  public static Boolean executing(Id job) {
+    return simulate ||
+      (job != null &&
+      job == AIWorkflowExecutionQueueable.runningJob);
+  }
+  @TestVisible
+  private static Datetime testTime;
+  public static Datetime clockNow() {
+    return testTime ?? System.now();
+  }
+  private static void save(AI_Run__c patch, AI_Step_Run__c step) {
+    writing = true;
+    try {
+      if (step != null) {
+        if (step.Id == null)
+          insert as user step;
+        else
+          update as user step;
+      }
+      patch.Last_Activity__c = clockNow();
+      update as user patch;
+    } finally {
+      writing = false;
+    }
+  }
+  public static String key(
+    Id runId,
+    String node,
+    Integer seq,
+    Integer attempt
+  ) {
+    return String.valueOf(runId) + ':' + node + ':' + seq + ':' + attempt;
+  }
+  private static AI_Run__c locked(Id runId) {
+    AI_Run__c row = [
+      SELECT
+        Id,
+        Status__c,
+        Requirement__c,
+        Completed_Steps__c,
+        Current_Node_Key__c,
+        Cancellation_Requested__c,
+        Active_Execution_Key__c,
+        Next_Execution_At__c,
+        Execution_Deadline__c,
+        Last_Activity__c
+      FROM AI_Run__c
+      WHERE Id = :runId
+      WITH USER_MODE
+      FOR UPDATE
+    ];
+    AIRunService.requireWrite(row);
+    return row;
+  }
+  private static Boolean canChain() {
+    if (Limits.getQueueableJobs() >= Limits.getLimitQueueableJobs())
+      return false;
+    if (!System.isQueueable())
+      return true;
+    return AsyncInfo.getCurrentQueueableStackDepth() <
+      (AsyncInfo.hasMaxStackDepth()
+        ? AsyncInfo.getMaximumQueueableStackDepth()
+        : 5);
+  }
+  private static Id enqueue(Queueable work, Id runId) {
+    if (simulate)
+      return runId;
+    if (System.isQueueable())
+      return System.enqueueJob(work);
+    AsyncOptions opts = new AsyncOptions();
+    opts.MaximumQueueableStackDepth = 16;
+    return System.enqueueJob(work, opts);
+  }
+  public static void start(Id runId) {
+    AI_Run__c row = locked(runId);
+    if (row.Status__c != 'In Progress' || row.Active_Execution_Key__c != null)
+      return;
+    if (stopIfNeeded(row))
+      return;
+    Integer delay = 0;
+    if (row.Next_Execution_At__c > clockNow()) {
+      // Only the finishing worker schedules a delayed child. Repeated external starts are inert.
+      if (AIWorkflowExecutionQueueable.runningJob == null || !canChain())
+        return;
+      Long millis = row.Next_Execution_At__c.getTime() - clockNow().getTime();
+      if (millis > 600000)
+        return;
+      delay = Math.max(1, Integer.valueOf((millis + 59999) / 60000));
+    }
+    Savepoint sp = Database.setSavepoint();
+    try {
+      AI_Run__c patch = new AI_Run__c(
+        Id = runId,
+        Next_Execution_At__c = clockNow()
+      );
+      if (canChain()) {
+        AIWorkflowDispatchQueueable dispatch = new AIWorkflowDispatchQueueable(
+          runId
+        );
+        Id job = delay > 0
+          ? System.enqueueJob(dispatch, delay)
+          : enqueue(dispatch, runId);
+        patch.Active_Execution_Key__c = 'dispatch:' + job;
+        patch.Next_Execution_At__c = delay > 0
+          ? row.Next_Execution_At__c
+          : null;
+      }
+      save(patch, null);
+    } catch (Exception e) {
+      Database.rollback(sp);
+      throw e;
+    } finally {
+      Database.releaseSavepoint(sp);
+    }
+  }
+  public static AI_Step_Run__c attempt(String executionKey) {
+    List<AI_Step_Run__c> steps = [
+      SELECT
+        Id,
+        Run__c,
+        Node_Key__c,
+        Sequence__c,
+        Attempt_Number__c,
+        Execution_Key__c,
+        Execution_Token__c,
+        Status__c,
+        Async_Job_Id__c,
+        Started_At__c,
+        Node_Type__c
+      FROM AI_Step_Run__c
+      WHERE Execution_Key__c = :executionKey
+      WITH USER_MODE
+      LIMIT 1
+    ];
+    return steps.isEmpty() ? null : steps[0];
+  }
+  public static Boolean owns(
+    AI_Run__c row,
+    AI_Step_Run__c step,
+    String token,
+    Id job
+  ) {
+    return row.Status__c == 'In Progress' &&
+      step != null &&
+      step.Run__c == row.Id &&
+      step.Status__c == 'Queued' &&
+      step.Execution_Key__c.equals(row.Active_Execution_Key__c) &&
+      step.Execution_Token__c.equals(token) &&
+      (Id) step.Async_Job_Id__c == job &&
+      step.Sequence__c == row.Completed_Steps__c + 1 &&
+      step.Node_Key__c.equals(row.Current_Node_Key__c);
+  }
+  public static void claim(Id runId, Id job) {
+    AI_Run__c row = locked(runId);
+    if (
+      row.Status__c != 'In Progress' ||
+      !matchesDispatch(row.Active_Execution_Key__c, job) ||
+      stopIfNeeded(row)
+    )
+      return;
+    if (!canChain()) {
+      save(
+        new AI_Run__c(
+          Id = runId,
+          Active_Execution_Key__c = null,
+          Next_Execution_At__c = clockNow()
+        ),
+        null
+      );
+      return;
+    }
+    AI_Run__c snapshot = AIRunService.state(runId);
+    AIExecutionContext c = AIExecutionContext.load(snapshot);
+    AIWorkflowDefinition.Node node = AITransitionService.current(c);
+    AINodeHandlerRegistry.resolve(node.type);
+    if (
+      !node.id.equals(row.Current_Node_Key__c) ||
+      c.sequence != row.Completed_Steps__c ||
+      c.runId != runId ||
+      c.maxTokens != snapshot.Max_Tokens__c ||
+      c.totalTokens != snapshot.Total_Tokens__c
+    ) {
+      finish(row, 'STATE_MISMATCH', null);
+      return;
+    }
+    Integer seq = c.sequence + 1;
+    List<AI_Step_Run__c> prior = [
+      SELECT Attempt_Number__c, Next_Retry_At__c, Status__c
+      FROM AI_Step_Run__c
+      WHERE Run__c = :runId AND Sequence__c = :seq AND Execution_Key__c != NULL
+      WITH USER_MODE
+      ORDER BY Attempt_Number__c DESC
+      LIMIT 1
+    ];
+    Integer numberOfAttempt = 1;
+    if (!prior.isEmpty()) {
+      AI_Step_Run__c last = prior[0];
+      if (
+        last.Status__c != 'Failed' ||
+        last.Next_Retry_At__c == null ||
+        last.Attempt_Number__c > c.maxRetries ||
+        last.Attempt_Number__c >= 999
+      ) {
+        finish(row, 'INVALID_ATTEMPT', null);
+        return;
+      }
+      if (last.Next_Retry_At__c > clockNow()) {
+        save(
+          new AI_Run__c(
+            Id = runId,
+            Active_Execution_Key__c = null,
+            Next_Execution_At__c = last.Next_Retry_At__c
+          ),
+          null
+        );
+        return;
+      }
+      numberOfAttempt = last.Attempt_Number__c.intValue() + 1;
+    }
+    String executionKey = key(runId, node.id, seq, numberOfAttempt);
+    String token = EncodingUtil.convertToHex(Crypto.generateAesKey(128));
+    Savepoint sp = Database.setSavepoint();
+    try {
+      Id executionJob = enqueue(
+        new AIWorkflowExecutionQueueable(runId, executionKey, token),
+        runId
+      );
+      AI_Step_Run__c step = new AI_Step_Run__c(
+        Run__c = runId,
+        Node_Key__c = node.id,
+        Node_Type__c = node.type,
+        Agent__c = c.agents.get(node.agentKey)?.Id,
+        Sequence__c = seq,
+        Attempt_Number__c = numberOfAttempt,
+        Status__c = 'Queued',
+        Execution_Key__c = executionKey,
+        Execution_Token__c = token,
+        Async_Job_Id__c = String.valueOf(executionJob),
+        Last_Activity__c = clockNow(),
+        Started_At__c = clockNow()
+      );
+      save(
+        new AI_Run__c(
+          Id = runId,
+          Active_Execution_Key__c = executionKey,
+          Next_Execution_At__c = null
+        ),
+        step
+      );
+    } catch (Exception e) {
+      Database.rollback(sp);
+      throw e;
+    } finally {
+      Database.releaseSavepoint(sp);
+    }
+  }
+  // enqueueJob can return a 15-character ID while QueueableContext returns 18.
+  @TestVisible
+  private static Boolean matchesDispatch(String marker, Id job) {
+    return marker != null &&
+      (marker.startsWith('dispatch:') || marker.startsWith('recover:')) &&
+      (Id) marker.substringAfter(':') == job;
+  }
+  public static Boolean stopIfNeeded(AI_Run__c row) {
+    if (
+      !row.Cancellation_Requested__c &&
+      row.Execution_Deadline__c != null &&
+      row.Execution_Deadline__c > clockNow()
+    )
+      return false;
+    reconcile(row.Id, null, null, null, false);
+    return true;
+  }
+  private static void finish(AI_Run__c row, String code, AI_Step_Run__c step) {
+    Boolean cancel = code == 'CANCELLED';
+    String status = cancel ? 'Cancelled' : 'Failed';
+    AI_Run__c patch = new AI_Run__c(
+      Id = row.Id,
+      Status__c = status,
+      Cancellation_Requested__c = cancel,
+      Completed_At__c = clockNow(),
+      Error_Details__c = cancel ? null : code,
+      Active_Execution_Key__c = null,
+      Next_Execution_At__c = null,
+      Current_Node_Key__c = null
+    );
+    if (step != null) {
+      step = new AI_Step_Run__c(
+        Id = step.Id,
+        Status__c = status,
+        Last_Activity__c = clockNow(),
+        Completed_At__c = clockNow(),
+        Error_Code__c = code,
+        Error_Details__c = code,
+        Is_Retryable__c = false
+      );
+    }
+    Savepoint sp = Database.setSavepoint();
+    try {
+      save(patch, step);
+      update as user new AI_Requirement__c(
+        Id = row.Requirement__c,
+        Status__c = status
+      );
+    } catch (Exception e) {
+      Database.rollback(sp);
+      throw e;
+    } finally {
+      Database.releaseSavepoint(sp);
+    }
+  }
+  public static void reconcile(
+    Id runId,
+    String expected,
+    String token,
+    Id failedJob,
+    Boolean cancel
+  ) {
+    AI_Run__c row = locked(runId);
+    if (row.Status__c != 'In Progress')
+      return;
+    String active = row.Active_Execution_Key__c;
+    Boolean dispatch =
+      active != null &&
+      (active.startsWith('dispatch:') || active.startsWith('recover:'));
+    AI_Step_Run__c step = active == null || dispatch ? null : attempt(active);
+    if (
+      failedJob != null &&
+      (active != expected || !owns(row, step, token, failedJob))
+    )
+      return;
+    Id jobId = dispatch
+      ? (Id) active.substringAfter(':')
+      : (Id) step?.Async_Job_Id__c;
+    if (
+      cancel ||
+      row.Cancellation_Requested__c ||
+      row.Execution_Deadline__c == null ||
+      row.Execution_Deadline__c <= clockNow()
+    ) {
+      finish(
+        row,
+        cancel || row.Cancellation_Requested__c ? 'CANCELLED' : 'DEADLINE',
+        step
+      );
+      if (jobId != null)
+        AICancellationService.abortQueued(jobId);
+      return;
+    }
+    if (active == null) {
+      if (
+        row.Next_Execution_At__c != null &&
+        row.Next_Execution_At__c <= clockNow()
+      )
+        start(runId);
+      return;
+    }
+    if (failedJob == null && AIRecoveryService.isLive(jobId)) {
+      save(new AI_Run__c(Id = runId), null);
+      return;
+    }
+    if (failedJob == null && row.Last_Activity__c > clockNow().addMinutes(-5))
+      return;
+    // Never replay an uncertain call. Dispatch jobs do no model work.
+    if (dispatch && active.startsWith('dispatch:') && canChain()) {
+      Savepoint sp = Database.setSavepoint();
+      try {
+        Id replacement = enqueue(new AIWorkflowDispatchQueueable(runId), runId);
+        save(
+          new AI_Run__c(
+            Id = runId,
+            Active_Execution_Key__c = 'recover:' + replacement
+          ),
+          null
+        );
+      } catch (Exception e) {
+        Database.rollback(sp);
+        throw e;
+      } finally {
+        Database.releaseSavepoint(sp);
+      }
+      return;
+    }
+    finish(
+      row,
+      dispatch
+        ? 'DISPATCH_LOST'
+        : step == null
+            ? 'CLAIM_MISSING'
+            : step.Node_Type__c == 'agent'
+                ? 'EXTERNAL_OUTCOME_UNKNOWN'
+                : 'EXECUTION_LOST',
+      step
+    );
+  }
+}

@@ -34,9 +34,15 @@ public with sharing class OpenAIProvider implements LLMProvider {
     try {
       httpRes = new Http().send(httpReq);
     } catch (CalloutException ex) {
-      throw new LLMException(
+      LLMException failure = new LLMException(
         'OpenAI callout failed. Check connectivity and credential access.'
       );
+      String detail = ex.getMessage().toLowerCase();
+      failure.errorCode = detail.contains('connection refused') ||
+        detail.contains('unknown host')
+        ? 'CONNECT_FAILED'
+        : 'TRANSPORT_UNCERTAIN';
+      throw failure;
     }
     Integer code = httpRes.getStatusCode();
     if (code < 200 || code >= 300) {
@@ -47,7 +53,12 @@ public with sharing class OpenAIProvider implements LLMProvider {
         message += ' Check rate limits and available quota.';
       else if (code >= 500 && code < 600)
         message += ' OpenAI server error. Try again later.';
-      throw new LLMException(message);
+      LLMException failure = new LLMException(message);
+      failure.errorCode = 'HTTP_' + code;
+      failure.retrySeconds = AIRetryService.retryAfter(
+        httpRes.getHeader('Retry-After')
+      );
+      throw failure;
     }
     return parse(httpRes.getBody());
   }
@@ -63,9 +74,13 @@ public with sharing class OpenAIProvider implements LLMProvider {
       if (data.status == 'incomplete') {
         String reason = data.incomplete_details?.reason;
         if (reason == 'max_output_tokens')
-          throw new LLMException('OpenAI response incomplete. Increase maxOutputTokens.');
+          throw new LLMException(
+            'OpenAI response incomplete. Increase maxOutputTokens.'
+          );
         if (reason == 'content_filter')
-          throw new LLMException('OpenAI response incomplete due to content filtering.');
+          throw new LLMException(
+            'OpenAI response incomplete due to content filtering.'
+          );
         throw new LLMException('OpenAI response incomplete.');
       }
       if (data.status != 'completed' || data.error != null) {

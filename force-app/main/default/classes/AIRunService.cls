@@ -1,7 +1,7 @@
 public with sharing class AIRunService {
   private static Boolean writing = false;
   public static Boolean isWriting() {
-    return writing;
+    return writing || AIWorkflowDispatcher.isWriting();
   }
   private static void writeRun(AI_Run__c row) {
     writing = true;
@@ -35,6 +35,9 @@ public with sharing class AIRunService {
     return q;
   }
   public static Id initialize(Id requirementId) {
+    return initialize(requirementId, null);
+  }
+  public static Id initialize(Id requirementId, Integer tokenCeiling) {
     AI_Requirement__c q = requirement(requirementId);
     if (q.Workflow__c == null || q.Status__c == 'In Progress')
       throw new AIExecutionContext.ExecutionException(
@@ -78,6 +81,13 @@ public with sharing class AIRunService {
     c.maxTokens = AIOrchestrationEngine.tokenLimit(
       c.workflow.getNode(c.currentNode)
     );
+    if (tokenCeiling != null) {
+      if (tokenCeiling < 1)
+        throw new AIExecutionContext.ExecutionException(
+          'Token ceiling must be positive.'
+        );
+      c.maxTokens = Math.min(c.maxTokens, tokenCeiling);
+    }
     c.metadata.put('version', w.Developer_Key__c);
     Set<String> keys = new Set<String>();
     for (AIWorkflowDefinition.Node n : c.workflow.nodes)
@@ -128,6 +138,8 @@ public with sharing class AIRunService {
         Workflow_Snapshot__c = w.Definition_JSON__c,
         Status__c = 'In Progress',
         Started_At__c = System.now(),
+        Last_Activity__c = System.now(),
+        Execution_Deadline__c = System.now().addHours(2),
         Current_Node_Key__c = c.currentNode,
         Max_Tokens__c = c.maxTokens,
         Input_Tokens__c = 0,
@@ -166,6 +178,10 @@ public with sharing class AIRunService {
         Id,
         Status__c,
         Requirement__c,
+        Active_Execution_Key__c,
+        Next_Execution_At__c,
+        Execution_Deadline__c,
+        Last_Activity__c,
         Workflow__c,
         Current_Node_Key__c,
         Context_JSON__c,
@@ -187,6 +203,9 @@ public with sharing class AIRunService {
         Id,
         Status__c,
         Requirement__c,
+        Active_Execution_Key__c,
+        Next_Execution_At__c,
+        Execution_Deadline__c,
         Current_Node_Key__c,
         Completed_Steps__c,
         Cancellation_Requested__c
@@ -195,16 +214,16 @@ public with sharing class AIRunService {
       WITH USER_MODE
       FOR UPDATE
     ];
-    if (row.Status__c != 'In Progress')
-      throw new AIExecutionContext.ExecutionException('Run is not active.');
     return row;
   }
   public static void requestCancellation(Id runId) {
     AI_Run__c row = lockRun(runId);
+    if (row.Status__c != 'In Progress')
+      return;
     requireWrite(row);
     writeRun(new AI_Run__c(Id = runId, Cancellation_Requested__c = true));
   }
-  private static void requireWrite(AI_Run__c row) {
+  public static void requireWrite(AI_Run__c row) {
     Set<Id> records = new Set<Id>{ row.Id, row.Requirement__c };
     Id actor = UserInfo.getUserId();
     for (UserRecordAccess access : [
@@ -226,7 +245,7 @@ public with sharing class AIRunService {
         'Run and requirement edit access and step creation access required.'
       );
     for (
-      String key : 'Status__c Current_Node_Key__c Completed_Steps__c Input_Tokens__c Output_Tokens__c Total_Tokens__c Error_Details__c Completed_At__c Context_JSON__c'
+      String key : 'Status__c Current_Node_Key__c Completed_Steps__c Input_Tokens__c Output_Tokens__c Total_Tokens__c Error_Details__c Completed_At__c Context_JSON__c Last_Activity__c Next_Execution_At__c Active_Execution_Key__c Cancellation_Requested__c'
         .split(' ')
     ) {
       if (
@@ -241,23 +260,42 @@ public with sharing class AIRunService {
         );
     }
     for (
-      String key : 'Run__c Node_Key__c Node_Type__c Agent__c Sequence__c Attempt_Number__c Execution_Key__c Status__c Outcome__c Input__c Output__c Started_At__c Completed_At__c Input_Tokens__c Output_Tokens__c Total_Tokens__c Error_Details__c'
+      String key : 'Run__c Node_Key__c Node_Type__c Agent__c Sequence__c Attempt_Number__c Execution_Key__c Status__c Outcome__c Input__c Output__c Started_At__c Completed_At__c Input_Tokens__c Output_Tokens__c Total_Tokens__c Error_Details__c Async_Job_Id__c Execution_Token__c Error_Code__c Is_Retryable__c Next_Retry_At__c Last_Activity__c'
         .split(' ')
     ) {
-      if (
-        !AI_Step_Run__c.SObjectType.getDescribe()
-          .fields.getMap()
-          .get(key)
-          .getDescribe()
-          .isCreateable()
-      )
+      Schema.DescribeFieldResult field = AI_Step_Run__c.SObjectType.getDescribe()
+        .fields.getMap()
+        .get(key)
+        .getDescribe();
+      if (!field.isCreateable() || !field.isUpdateable())
         throw new AIExecutionContext.ExecutionException(
           'Step field creation access required.'
         );
     }
   }
   public static String advance(Id runId) {
+    return executeClaim(runId, null, null, null);
+  }
+  public static String executeClaim(
+    Id runId,
+    String executionKey,
+    String token,
+    Id job
+  ) {
     AI_Run__c row = state(runId);
+    Boolean asyncClaim = executionKey != null;
+    AI_Step_Run__c claim;
+    if (asyncClaim) {
+      if (!AIWorkflowDispatcher.executing(job))
+        return row.Status__c;
+      claim = AIWorkflowDispatcher.attempt(executionKey);
+      if (!AIWorkflowDispatcher.owns(row, claim, token, job))
+        return row.Status__c;
+    } else if (
+      row.Active_Execution_Key__c != null ||
+      row.Next_Execution_At__c != null
+    )
+      throw new AIExecutionContext.ExecutionException('Run already scheduled.');
     if (row.Status__c != 'In Progress')
       throw new AIExecutionContext.ExecutionException('Run is not active.');
     AI_Requirement__c accessible = [
@@ -267,6 +305,8 @@ public with sharing class AIRunService {
       WITH USER_MODE
     ];
     requireWrite(row);
+    if (AIWorkflowDispatcher.stopIfNeeded(row))
+      return state(runId).Status__c;
     AIExecutionContext c = AIExecutionContext.load(row);
     if (
       c.runId != runId ||
@@ -292,6 +332,19 @@ public with sharing class AIRunService {
       r = AIOrchestrationEngine.evaluate(c);
     // No DML or row locks before the handler's possible HTTP call.
     AI_Run__c fresh = lockRun(runId);
+    if (fresh.Status__c != 'In Progress')
+      return fresh.Status__c;
+    if (asyncClaim) {
+      claim = AIWorkflowDispatcher.attempt(executionKey);
+      if (!AIWorkflowDispatcher.owns(fresh, claim, token, job))
+        return fresh.Status__c;
+    } else if (
+      fresh.Active_Execution_Key__c != null ||
+      fresh.Next_Execution_At__c != null
+    )
+      throw new AIExecutionContext.ExecutionException('Run already scheduled.');
+    if (AIWorkflowDispatcher.stopIfNeeded(fresh))
+      return state(runId).Status__c;
     if (
       fresh.Completed_Steps__c != c.sequence ||
       fresh.Current_Node_Key__c != c.currentNode
@@ -299,23 +352,41 @@ public with sharing class AIRunService {
       throw new AIExecutionContext.ExecutionException('Stale step.');
     Savepoint sp = Database.setSavepoint();
     try {
-      AI_Run__c patch = new AI_Run__c(Id = runId, Status__c = 'In Progress');
+      AI_Run__c patch = new AI_Run__c(
+        Id = runId,
+        Status__c = 'In Progress',
+        Last_Activity__c = System.now(),
+        Active_Execution_Key__c = null,
+        Next_Execution_At__c = null
+      );
       if (fresh.Cancellation_Requested__c)
         patch.Status__c = 'Cancelled';
       if (r != null) {
-        persistStep(c, n, r, started);
+        Datetime retryAt = asyncClaim
+          ? AIRetryService.eligible(
+              r,
+              claim.Attempt_Number__c.intValue(),
+              Math.min(998, c.maxRetries)
+            )
+          : null;
+        if (retryAt >= fresh.Execution_Deadline__c)
+          retryAt = null;
+        persistStep(c, n, r, started, claim, retryAt);
         c.inputTokens += r.inputTokens;
         c.outputTokens += r.outputTokens;
         c.totalTokens += r.totalTokens;
-        c.metadata.putAll(r.metadata);
-        c.sequence++;
-        c.addOutput(c.currentNode, r.output);
-        c.currentNode = r.nextNode;
+        if (retryAt == null) {
+          c.metadata.putAll(r.metadata);
+          c.sequence++;
+          c.addOutput(c.currentNode, r.output);
+          c.currentNode = r.nextNode;
+        } else
+          patch.Next_Execution_At__c = retryAt;
         patch.Completed_Steps__c = c.sequence;
         patch.Input_Tokens__c = c.inputTokens;
         patch.Output_Tokens__c = c.outputTokens;
         patch.Total_Tokens__c = c.totalTokens;
-        if (r.error != null)
+        if (retryAt == null && r.error != null)
           patch.Error_Details__c = r.error;
         if (!fresh.Cancellation_Requested__c) {
           if (r.fatal)
@@ -338,6 +409,8 @@ public with sharing class AIRunService {
       patch.Current_Node_Key__c = c.currentNode;
       patch.Context_JSON__c = AIExecutionContext.store(runId, c.encode());
       writeRun(patch);
+      if (asyncClaim && patch.Status__c == 'In Progress')
+        AIWorkflowDispatcher.start(runId);
       return patch.Status__c;
     } catch (Exception e) {
       Database.rollback(sp);
@@ -348,7 +421,9 @@ public with sharing class AIRunService {
     AIExecutionContext c,
     AIWorkflowDefinition.Node n,
     AINodeResult r,
-    Datetime started
+    Datetime started,
+    AI_Step_Run__c claim,
+    Datetime retryAt
   ) {
     if (r.output.text != null && r.output.text.length() > 32000) {
       r.output.versionId = AIExecutionContext.saveVersion(
@@ -358,13 +433,23 @@ public with sharing class AIRunService {
       r.output.text = null;
     }
     AI_Step_Run__c step = new AI_Step_Run__c(
+      Id = claim?.Id,
       Run__c = c.runId,
       Node_Key__c = c.currentNode,
       Node_Type__c = n?.type,
       Agent__c = c.agents.get(n?.agentKey)?.Id,
       Sequence__c = c.sequence + 1,
-      Attempt_Number__c = 1,
-      Execution_Key__c = c.runId + ':' + String.valueOf(c.sequence + 1) + ':1',
+      Attempt_Number__c = claim?.Attempt_Number__c ?? 1,
+      Execution_Key__c = claim?.Execution_Key__c ??
+        AIWorkflowDispatcher.key(c.runId, c.currentNode, c.sequence + 1, 1),
+      Last_Activity__c = System.now(),
+      Next_Retry_At__c = retryAt,
+      Is_Retryable__c = AIRetryService.transientCode(
+        r.metadata.get('errorCode')
+      ),
+      Error_Code__c = r.status == 'Failed'
+        ? (r.metadata.get('errorCode') ?? 'NODE_FAILURE')
+        : null,
       Status__c = r.status,
       Outcome__c = r.outcome,
       Input__c = AIExecutionContext.store(
@@ -390,7 +475,10 @@ public with sharing class AIRunService {
     );
     writing = true;
     try {
-      insert as user step;
+      if (claim == null)
+        insert as user step;
+      else
+        update as user step;
     } finally {
       writing = false;
     }

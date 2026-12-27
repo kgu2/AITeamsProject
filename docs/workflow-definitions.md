@@ -19,7 +19,7 @@ Start, agent, decision and end are publishable. See [orchestration](orchestratio
 
 ## Access and versions
 
-AgentOps_Access provides draft access and controller access. A Salesforce administrator must enable the Manage AI Workflows custom permission on a restricted manager profile or existing manager permission set for publication, cloning and archival. Keep the permission off ordinary execution users. Managers need read and edit access to the affected family members and read access to the referenced agents. Private sharing remains in force.
+AgentOps_Access provides draft access and controller access. Assign AgentOps_Workflow_Manager to authorized managers for publication, cloning and archival. Keep the permission off ordinary execution users. Managers need read and edit access to the affected family members and read access to the referenced agents. Private sharing remains in force.
 
 Use a family key of up to 142 letters, digits or underscores and a developer key formed by appending _V and the positive version number. Version keys are unique ignoring case. Use a separate record per version. Publishing locks visible family rows, validates again, deactivates the previous active record and activates the draft in one transaction. The trigger maintains a unique active family value even across private sharing boundaries. If a lock or uniqueness conflict occurs, refresh the family and retry after checking access. A superseded version remains Published but inactive until archived. Published and archived records cannot be edited or deleted directly.
 

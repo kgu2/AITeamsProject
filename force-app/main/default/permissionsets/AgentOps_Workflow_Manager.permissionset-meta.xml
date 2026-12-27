@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <customPermissions>
+        <enabled>true</enabled>
+        <name>Manage_AI_Workflows</name>
+    </customPermissions>
+    <description>Allows authorized AgentOps managers to publish, clone and archive workflows. Assign alongside AgentOps Access.</description>
+    <hasActivationRequired>false</hasActivationRequired>
+    <label>AgentOps Workflow Manager</label>
+</PermissionSet>

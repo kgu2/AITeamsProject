@@ -1,0 +1,3 @@
+SELECT Run__c, Node_Key__c, Sequence__c, Attempt_Number__c, Status__c, Outcome__c,
+       Error_Code__c, Is_Retryable__c, Next_Retry_At__c, Total_Tokens__c, Async_Job_Id__c
+FROM AI_Step_Run__c ORDER BY Run__r.CreatedDate DESC, Sequence__c, Attempt_Number__c LIMIT 50

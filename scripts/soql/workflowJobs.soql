@@ -1,0 +1,3 @@
+SELECT Id, ParentJobId, ApexClass.Name, Status, NumberOfErrors, CreatedDate, CompletedDate
+FROM AsyncApexJob WHERE ApexClass.Name IN ('AIWorkflowDispatchQueueable','AIWorkflowExecutionQueueable','AIRecoveryScheduler')
+ORDER BY CreatedDate DESC LIMIT 30

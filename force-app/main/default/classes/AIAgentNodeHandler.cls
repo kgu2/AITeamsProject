@@ -110,7 +110,12 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
     } catch (LLMException e) {
       AINodeResult r = AINodeResult.failure(e.getMessage(), false);
       r.input = request?.prompt;
-      if (request != null)
+      r.metadata.put(
+        'errorCode',
+        e.errorCode ?? (request == null ? 'CONFIGURATION' : 'PROVIDER_RESPONSE')
+      );
+      r.metadata.put('retryAfter', String.valueOf(e.retrySeconds ?? 0));
+      if (request != null && !AIRetryService.transientCode(e.errorCode))
         r.metadata.put('usageUnknown', 'true');
       return r;
     }

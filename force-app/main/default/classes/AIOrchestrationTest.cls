@@ -112,7 +112,7 @@ private class AIOrchestrationTest {
     ];
     Assert.areEqual(4, steps.size());
     Assert.isNotNull(steps[1].Agent__c);
-    Assert.areEqual(id + ':2:1', steps[1].Execution_Key__c);
+    Assert.areEqual(id + ':ba:2:1', steps[1].Execution_Key__c);
     Assert.isFalse(Database.insert(steps[1].clone(false), false).isSuccess());
     try {
       AIOrchestrationEngine.processOne(id);
