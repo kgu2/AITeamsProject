@@ -1,0 +1,296 @@
+<template>
+  <lightning-card title="Run Monitoring" icon-name="standard:process">
+    <lightning-button
+      slot="actions"
+      label="Refresh"
+      onclick={refresh}
+      disabled={busy}
+    ></lightning-button>
+    <div class="body">
+      <lightning-spinner
+        lwc:if={loading}
+        alternative-text="Loading workflow runs"
+      ></lightning-spinner>
+      <p lwc:if={error} class="slds-text-color_error" role="alert">{error}</p>
+      <p>Workflow runs only · Last refreshed {last} {refreshState}</p>
+      <div class="metrics">
+        <template for:each={metrics} for:item="m"
+          ><div class="metric" key={m.label}>
+            <span>{m.label}</span><strong>{m.value}</strong>
+          </div></template
+        >
+      </div>
+      <p class="slds-text-body_small">
+        Success = completed / all terminal runs, including cancellations.
+        Average uses the latest {samples} completed runs with timestamps (up to
+        500). Running includes dispatched attempts. Waiting includes retries.
+        Totals reflect recorded tokens only.
+      </p>
+      <div class="filters">
+        <lightning-input
+          type="search"
+          label="Run or requirement"
+          name="term"
+          onchange={filter}
+        ></lightning-input>
+        <lightning-combobox
+          label="Status"
+          name="status"
+          options={statuses}
+          value={filters.status}
+          onchange={filter}
+        ></lightning-combobox>
+        <lightning-combobox
+          label="Workflow"
+          name="workflowId"
+          options={flows}
+          value={filters.workflowId}
+          onchange={filter}
+        ></lightning-combobox>
+        <lightning-input
+          type="date"
+          label="Started from"
+          name="startDay"
+          onchange={filter}
+        ></lightning-input>
+        <lightning-input
+          type="date"
+          label="Through"
+          name="endDay"
+          onchange={filter}
+        ></lightning-input>
+        <lightning-combobox
+          label="Newest first by"
+          name="sort"
+          options={sorts}
+          value={filters.sort}
+          onchange={filter}
+        ></lightning-combobox>
+        <lightning-button
+          variant="brand"
+          label="Search"
+          onclick={search}
+          disabled={busy}
+        ></lightning-button>
+      </div>
+      <p lwc:if={empty}>No matching workflow runs.</p>
+      <div lwc:else class="results slds-scrollable_x">
+        <table
+          class="slds-table slds-table_cell-buffer slds-table_bordered"
+          aria-label="Workflow runs"
+        >
+          <thead>
+            <tr>
+              <th scope="col">Run</th>
+              <th scope="col">Requirement</th>
+              <th scope="col">Workflow</th>
+              <th scope="col">Status</th>
+              <th scope="col">Current node</th>
+              <th scope="col">Nodes done</th>
+              <th scope="col">Started</th>
+              <th scope="col">Finished</th>
+              <th scope="col">Duration</th>
+              <th scope="col">Tokens</th>
+              <th scope="col">Retries</th>
+            </tr>
+          </thead>
+          <tbody>
+            <template for:each={rows} for:item="r"
+              ><tr key={r.Id}>
+                <th scope="row">
+                  <lightning-button
+                    label={r.Name}
+                    variant="base"
+                    data-id={r.Id}
+                    onclick={select}
+                    disabled={busy}
+                  ></lightning-button>
+                </th>
+                <td>{r.requirement}</td>
+                <td>{r.workflow}</td>
+                <td>{r.phase}</td>
+                <td>{r.Current_Node_Key__c}</td>
+                <td>{r.Completed_Steps__c}</td>
+                <td>{r.start}</td>
+                <td>{r.end}</td>
+                <td>{r.duration}</td>
+                <td>{r.tokens}</td>
+                <td>{r.retries}</td>
+              </tr></template
+            >
+          </tbody>
+        </table>
+      </div>
+      <lightning-button-group
+        ><lightning-button
+          label="Previous"
+          disabled={first}
+          onclick={previous}
+        ></lightning-button
+        ><lightning-button
+          label="Next"
+          disabled={nextDisabled}
+          onclick={next}
+        ></lightning-button
+      ></lightning-button-group>
+      <section lwc:if={run} class="slds-m-top_medium">
+        <div class="summary">
+          <div class="slds-grid slds-grid_align-spread slds-wrap">
+            <h2>
+              {run.Name} · {run.requirement}
+              <lightning-badge label={phase}></lightning-badge>
+            </h2>
+            <div>
+              <lightning-button
+                lwc:if={active}
+                variant="destructive-text"
+                label="Cancel run"
+                onclick={cancelRun}
+                disabled={cancelDisabled}
+              ></lightning-button>
+              <lightning-button
+                label="Close detail"
+                onclick={select}
+              ></lightning-button>
+            </div>
+          </div>
+          <p lwc:if={cancelPending} role="status">Cancellation requested</p>
+          <p>
+            {run.workflow} · {plan.version} · {run.Status__c} · Current node
+            {run.Current_Node_Key__c}
+          </p>
+          <p>
+            Started {run.start} · Finished {run.end} · Elapsed {run.duration}
+          </p>
+          <p>Deadline {run.deadline} · Next dispatch {run.next}</p>
+          <p>
+            {run.Completed_Steps__c} nodes completed · {plan.steps} step limit ·
+            {run.retries} retries · Limit per node {plan.retries}
+          </p>
+          <p>
+            Recorded tokens · {run.usage} · Budget {run.budget} · Remaining
+            {run.balance}
+          </p>
+          <p class="slds-text-color_error">{run.Error_Details__c}</p>
+        </div>
+        <div class="panes">
+          <div>
+            <h2>Execution timeline</h2>
+            <template lwc:if={run.truncated}>
+              <p>
+                Earlier attempts are available. The first group may be
+                incomplete.
+              </p>
+              <lightning-button
+                label="Load earlier attempts"
+                disabled={busy}
+                onclick={earlier}
+              ></lightning-button>
+            </template>
+            <p lwc:if={hasAttempts}>
+              Select an attempt to inspect its input and output.
+            </p>
+            <p lwc:else>No attempts recorded yet.</p>
+            <template for:each={groups} for:item="g">
+              <article key={g.key} class="node">
+                <h3>
+                  {g.seq}. {g.label}
+                  <lightning-badge label={g.status}></lightning-badge>
+                </h3>
+                <p>
+                  {g.id} · {g.type} {g.agent} · Attempts {g.count} · Outcome
+                  {g.outcome}
+                </p>
+                <p>{g.span}</p>
+                <template for:each={g.items} for:item="a">
+                  <div key={a.Id} class="attempt">
+                    <lightning-button
+                      variant="base"
+                      label={a.title}
+                      data-step={a.Id}
+                      onclick={inspectStep}
+                      disabled={busy}
+                    ></lightning-button>
+                    <p>{a.span}</p>
+                    <p>{a.usage}</p>
+                    <p lwc:if={a.Error_Code__c} class="slds-text-color_error">
+                      {a.Error_Code__c} · {a.category} · Next retry {a.retryAt}
+                    </p>
+                  </div></template
+                >
+              </article></template
+            >
+            <template lwc:if={hasOther}
+              ><h3>Outside the executed path</h3>
+              <template for:each={remaining} for:item="n"
+                ><p key={n.id}>{n.id} · {n.label} · {n.state}</p></template
+              ></template
+            >
+          </div>
+          <div>
+            <h2>Attempt details</h2>
+            <section lwc:if={artifact} class="inspect">
+              <h3>{attempt.Node_Key__c} · {attempt.title}</h3>
+              <p>
+                {artifact.agent} {artifact.key} {artifact.provider}
+                {artifact.model}
+              </p>
+              <p>Execution key {attempt.Execution_Key__c}</p>
+              <p>Async job {attempt.Async_Job_Id__c}</p>
+              <p>{attempt.span}</p>
+              <p>Tokens · {attempt.usage}</p>
+              <p lwc:if={artifact.error} class="slds-text-color_error">
+                {attempt.Error_Code__c} · {artifact.error} · {attempt.category}
+                · Next retry {attempt.retryAt}
+              </p>
+              <h3>Input</h3>
+              <template lwc:if={artifact.input}
+                ><lightning-button
+                  label="Copy input"
+                  data-key="input"
+                  onclick={copy}
+                ></lightning-button>
+                <pre>{artifact.input}</pre>
+              </template>
+              <template lwc:if={artifact.inputFile}
+                ><lightning-button
+                  label="Open input in Files"
+                  data-file={artifact.inputFile.ContentDocumentId}
+                  onclick={openFile}
+                ></lightning-button>
+                <p>
+                  {artifact.inputFile.Title} · {artifact.inputFile.ContentSize}
+                  bytes · Download from Files
+                </p></template
+              >
+              <h3>Output</h3>
+              <template lwc:if={artifact.output}
+                ><lightning-button
+                  label="Copy output"
+                  data-key="output"
+                  onclick={copy}
+                ></lightning-button>
+                <pre>{artifact.output}</pre>
+              </template>
+              <template lwc:if={artifact.outputFile}
+                ><lightning-button
+                  label="Open output in Files"
+                  data-file={artifact.outputFile.ContentDocumentId}
+                  onclick={openFile}
+                ></lightning-button>
+                <p>
+                  {artifact.outputFile.Title} ·
+                  {artifact.outputFile.ContentSize} bytes · Download from Files
+                </p></template
+              >
+            </section>
+            <p lwc:else>
+              Choose a recorded attempt. Large artifacts open in Salesforce
+              Files.
+            </p>
+          </div>
+        </div>
+      </section>
+    </div></lightning-card
+  ></template
+>

@@ -1,5 +1,19 @@
 # AgentOps architecture
 
+## Run monitoring
+
+Open **AgentOps → Run Monitoring** or choose a run in Requirements. Both use the Run_Monitoring Lightning tab with optional `c__runId` navigation state. The `aiRunWorkspace` component calls `AIRunController` and `AIRunMonitoringService`. The only mutation is cancellation through the existing AICancellationService, which enforces run and requirement edit access through the dispatcher. Confirmation explains the possibility of in-flight provider charges. The UI waits for Salesforce to report a terminal status.
+
+The dashboard aggregates accessible workflow runs. The list uses a descending timestamp and ID cursor with 20 rows per page. Start date filters use the Salesforce user's local day. The dashboard covers all accessible workflow runs even when the list is filtered. Standalone or unlinked records are excluded. Search by requirement name or run identifier to locate a historical execution.
+
+Run detail projects labels, agent keys, transition targets and limits from the saved workflow and context. The version key comes from the saved context. The workflow display name belongs to the linked immutable version. The agent display name is the accessible record's current name. Provider and configured model come from the frozen agent snapshot. The browser receives neither raw snapshots nor execution ownership tokens.
+
+The timeline reads the newest 100 attempts and loads earlier pages using sequence and attempt number. The local timeline module groups by sequence and node ID, retains each retry, and shows the latest outcome separately. Reachability from the current snapshot node identifies possible future branches. Unvisited nodes never count toward a required total. A dispatched job may still be waiting in Salesforce's queue.
+
+Attempt inspection checks the parent run and the step's Run__c in user mode. It returns plain text and selected metadata only. Known sensitive patterns are suppressed and errors use a restricted message set. Large artifacts return accessible ContentVersion metadata and open through Salesforce Files preview for download. The monitor never accepts a client-provided file ID for server-side retrieval. The current engine supports text agents without tool execution or structured output schemas.
+
+Polling is limited to the selected active run. It refreshes every five seconds, or ten when waiting, with exponential backoff to 60 seconds after errors. A single in-flight request guard prevents overlap. Hidden tabs, route changes, disconnect and terminal states stop the timer. Selection and previously loaded attempts survive updates. List and dashboard aggregates refresh on opening, manual refresh and terminal transitions.
+
 ## Requirement submission
 
 The workspace saves business inputs on AI_Requirement__c and references a published AI_Workflow__c. The engine snapshots the selected AI_Agent__c configurations on AI_Run__c and records each attempt on AI_Step_Run__c. This step adds no objects or fields.

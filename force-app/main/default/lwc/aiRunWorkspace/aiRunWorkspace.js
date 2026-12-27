@@ -1,0 +1,412 @@
+import { LightningElement, wire } from "lwc";
+import { NavigationMixin, CurrentPageReference } from "lightning/navigation";
+import Confirm from "lightning/confirm";
+import { ShowToastEvent } from "lightning/platformShowToastEvent";
+import { timeline, stamp, elapsed, version, usage } from "./timeline";
+import dashboard from "@salesforce/apex/AIRunController.dashboard";
+import workflows from "@salesforce/apex/AIRunController.workflows";
+import page from "@salesforce/apex/AIRunController.page";
+import detail from "@salesforce/apex/AIRunController.detail";
+import inspect from "@salesforce/apex/AIRunController.inspect";
+import older from "@salesforce/apex/AIRunController.older";
+import cancel from "@salesforce/apex/AIRunController.cancel";
+const all = { label: "All", value: "" };
+const options = (values) => values.map((value) => ({ label: value, value }));
+export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
+  metrics = [];
+  rows = [];
+  groups = [];
+  attempts = [];
+  remaining = [];
+  flows = [all];
+  statuses = [
+    all,
+    ...options(["In Progress", "Completed", "Failed", "Cancelled"])
+  ];
+  sorts = options(["Created", "Started"]);
+  filters = { term: "", status: "", workflowId: "", sort: "Created" };
+  applied = {};
+  cursors = [{}];
+  more = false;
+  runId;
+  run;
+  plan;
+  phase;
+  attempt;
+  artifact;
+  cancelPending = false;
+  canCancel = false;
+  last;
+  error;
+  busy = false;
+  loading = false;
+  failures = 0;
+  timer;
+  mounted = false;
+  refreshState = "";
+  away = false;
+  pending = false;
+  samples;
+  get active() {
+    return this.run?.Status__c === "In Progress";
+  }
+  get first() {
+    return this.cursors.length === 1 || this.busy;
+  }
+  get nextDisabled() {
+    return !this.more || this.busy;
+  }
+  get cancelDisabled() {
+    return this.busy || this.cancelPending || !this.canCancel;
+  }
+  get empty() {
+    return !this.rows.length && !this.loading && !this.error;
+  }
+  get hasAttempts() {
+    return !!this.groups.length;
+  }
+  get hasOther() {
+    return !!this.remaining.length;
+  }
+  @wire(CurrentPageReference) route(ref) {
+    if (!ref) return;
+    this.away = ref.attributes?.apiName !== "Run_Monitoring";
+    if (this.away) {
+      this.stop();
+      return;
+    }
+    this.choose(ref.state?.c__runId);
+  }
+  connectedCallback() {
+    this.mounted = true;
+    document.addEventListener("visibilitychange", this.visibility);
+    this.refresh();
+  }
+  disconnectedCallback() {
+    this.mounted = false;
+    this.stop();
+    document.removeEventListener("visibilitychange", this.visibility);
+  }
+  visibility = () => {
+    this.stop();
+    if (document.visibilityState !== "hidden" && this.active && !this.away)
+      this.poll();
+  };
+  stop() {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+  schedule() {
+    if (this.timer !== undefined) return;
+    this.refreshState = this.active ? "Auto-refresh paused" : "";
+    if (
+      !this.mounted ||
+      document.visibilityState === "hidden" ||
+      this.away ||
+      !this.active ||
+      this.busy
+    )
+      return;
+    const delay =
+      (this.phase === "Waiting" ? 10000 : 5000) *
+      2 ** Math.min(4, this.failures);
+    this.refreshState =
+      "Auto-refresh every " + Math.min(60, delay / 1000) + " s";
+    // eslint-disable-next-line @lwc/lwc/no-async-operation
+    this.timer = setTimeout(() => this.poll(), Math.min(60000, delay));
+  }
+  async request(action, background = false) {
+    if (this.busy) return;
+    this.stop();
+    this.busy = true;
+    this.loading = !background;
+    this.error = "";
+    try {
+      await action();
+      this.failures = 0;
+    } catch (e) {
+      this.failures++;
+      this.error = e.body?.message || e.message || "Unable to refresh runs.";
+      if (!background)
+        this.dispatchEvent(
+          new ShowToastEvent({
+            title: "Run Monitoring",
+            message: this.error,
+            variant: "error"
+          })
+        );
+    } finally {
+      this.busy = false;
+      this.loading = false;
+      if (this.pending && this.mounted && !this.away) {
+        this.pending = false;
+        this.refresh();
+      } else this.schedule();
+    }
+  }
+  async list() {
+    const f = this.applied;
+    const result = await page({
+      term: f.term || "",
+      status: f.status || "",
+      workflowId: f.workflowId || null,
+      startDay: f.startDay || null,
+      endDay: f.endDay || null,
+      byStart: f.sort === "Started",
+      ...this.cursors[this.cursors.length - 1]
+    });
+    this.more = result.more;
+    this.rows = result.rows.map((r) => ({
+      ...r,
+      workflow: version(r),
+      requirement: r.Requirement__r?.Name,
+      phase: result.phases[r.Id],
+      start: stamp(r.Started_At__c),
+      end: stamp(r.Completed_At__c),
+      duration: elapsed(r, r.Status__c === "In Progress"),
+      tokens: r.Total_Tokens__c ?? "unknown",
+      retries: result.retries[r.Id] ?? 0
+    }));
+  }
+  async summary() {
+    const d = await dashboard();
+    this.samples = d.samples;
+    this.metrics = Object.entries({
+      "Total runs": d.total,
+      ...Object.fromEntries(
+        [
+          "Queued",
+          "Running",
+          "Waiting",
+          "Completed",
+          "Failed",
+          "Cancelled"
+        ].map((k) => [k, d.counts[k]])
+      ),
+      "Recorded tokens": d.tokens ?? "Unknown",
+      "Avg. completed": d.seconds == null ? "—" : d.seconds + " s",
+      "Success rate": d.rate == null ? "—" : d.rate + "%"
+    }).map(([label, value]) => ({ label, value }));
+  }
+  refresh() {
+    return this.request(async () => {
+      if (this.runId) await this.read();
+      await this.list();
+      await this.summary();
+      const data = await workflows();
+      this.flows = [
+        all,
+        ...data.map((w) => ({
+          value: w.Id,
+          label: w.Name + " · v" + w.Version__c
+        }))
+      ];
+      this.last = stamp(Date.now());
+    });
+  }
+  poll() {
+    if (
+      !this.active ||
+      this.away ||
+      document.visibilityState === "hidden" ||
+      !this.mounted
+    )
+      return undefined;
+    return this.request(async () => {
+      await this.read();
+      if (!this.active) {
+        await this.list();
+        await this.summary();
+      }
+    }, true);
+  }
+  async read() {
+    const runId = this.runId;
+    const d = await detail({ runId, includePlan: !this.plan });
+    if (runId !== this.runId) return;
+    this.plan = d.plan || this.plan;
+    const r = d.run;
+    this.phase = d.phase;
+    this.run = {
+      ...r,
+      workflow: version(r),
+      requirement: r.Requirement__r?.Name,
+      start: stamp(r.Started_At__c),
+      end: stamp(r.Completed_At__c),
+      deadline: stamp(r.Execution_Deadline__c),
+      next: stamp(r.Next_Execution_At__c),
+      duration: elapsed(r, r.Status__c === "In Progress"),
+      usage: usage(r),
+      budget: r.Max_Tokens__c ?? "unknown",
+      balance:
+        r.Total_Tokens__c == null || r.Max_Tokens__c == null
+          ? "unknown"
+          : Math.max(0, r.Max_Tokens__c - r.Total_Tokens__c),
+      retries: d.retries,
+      truncated: d.truncated
+    };
+    this.canCancel = d.canCancel;
+    this.rows = this.rows.map((row) =>
+      (row.Id === r.Id
+        ? {
+            ...row,
+            ...this.run,
+            phase: d.phase,
+            tokens: r.Total_Tokens__c ?? "unknown"
+          }
+        : row)
+    );
+    this.cancelPending = this.active && r.Cancellation_Requested__c;
+    const overlap = this.attempts.findIndex(
+      (a) => a.Id === d.attempts[d.attempts.length - 1]?.Id
+    );
+    if (d.truncated && overlap >= 0 && overlap < this.attempts.length - 1) {
+      this.attempts = [...d.attempts, ...this.attempts.slice(overlap + 1)];
+      this.run.truncated = this.hasOlder;
+    } else this.attempts = d.attempts;
+    this.hasOlder = this.run.truncated;
+    const t = timeline(
+      { ...d, attempts: this.attempts, truncated: this.hasOlder },
+      this.plan
+    );
+    this.groups = t.groups;
+    this.remaining = t.remaining;
+    this.last = stamp(Date.now());
+    if (this.attempt) {
+      const updated = t.groups
+        .flatMap((g) => g.items)
+        .find((a) => a.Id === this.attempt.Id);
+      if (updated && updated.Status__c !== this.attempt.Status__c)
+        await this.loadAttempt(updated);
+    }
+  }
+  earlier() {
+    return this.request(async () => {
+      const runId = this.runId;
+      const data = await older({
+        runId,
+        beforeStep: this.attempts[this.attempts.length - 1].Id
+      });
+      if (runId !== this.runId) return;
+      this.attempts = [...this.attempts, ...data.attempts];
+      this.hasOlder = data.truncated;
+      this.run = { ...this.run, truncated: data.truncated };
+      const t = timeline(
+        {
+          run: this.run,
+          phase: this.phase,
+          attempts: this.attempts,
+          truncated: data.truncated
+        },
+        this.plan
+      );
+      this.groups = t.groups;
+      this.remaining = t.remaining;
+    });
+  }
+  choose(id) {
+    if (this.runId !== id) {
+      this.stop();
+      this.runId = id;
+      this.run = null;
+      this.attempts = [];
+      this.plan = null;
+      this.attempt = null;
+      this.artifact = null;
+      this.cancelPending = false;
+      if (this.busy) {
+        this.pending = true;
+        return;
+      }
+      if (id) this.request(() => this.read());
+    } else this.schedule();
+  }
+  select(e) {
+    const id = e.currentTarget.dataset.id;
+    this.choose(id);
+    this[NavigationMixin.Navigate]({
+      type: "standard__navItemPage",
+      attributes: { apiName: "Run_Monitoring" },
+      state: { c__runId: id }
+    });
+  }
+  filter(e) {
+    this.filters = { ...this.filters, [e.target.name]: e.target.value };
+  }
+  search() {
+    this.applied = { ...this.filters };
+    this.cursors = [{}];
+    this.request(() => this.list());
+  }
+  next() {
+    const r = this.rows[this.rows.length - 1];
+    this.cursors.push({
+      beforeId: r.Id,
+      beforeTime:
+        this.applied.sort === "Started" ? r.Started_At__c : r.CreatedDate
+    });
+    this.request(() => this.list());
+  }
+  previous() {
+    this.cursors.pop();
+    this.request(() => this.list());
+  }
+  inspectStep(e) {
+    const id = e.currentTarget.dataset.step;
+    const item = this.groups.flatMap((g) => g.items).find((a) => a.Id === id);
+    return this.request(() => this.loadAttempt(item));
+  }
+  async loadAttempt(item) {
+    const runId = this.runId;
+    const data = await inspect({ runId, stepId: item.Id });
+    if (runId !== this.runId) return;
+    this.attempt = item;
+    this.artifact = data;
+  }
+  openFile(e) {
+    this[NavigationMixin.Navigate]({
+      type: "standard__namedPage",
+      attributes: { pageName: "filePreview" },
+      state: { selectedRecordId: e.currentTarget.dataset.file }
+    });
+  }
+  async copy(e) {
+    try {
+      await navigator.clipboard.writeText(
+        this.artifact[e.currentTarget.dataset.key]
+      );
+      this.dispatchEvent(
+        new ShowToastEvent({ title: "Copied", variant: "success" })
+      );
+    } catch {
+      this.error = "Clipboard unavailable. Select the text to copy it.";
+    }
+  }
+  cancelRun() {
+    if (this.cancelDisabled) return undefined;
+    return this.request(async () => {
+      const runId = this.runId;
+      if (
+        !(await Confirm.open({
+          label: "Cancel workflow?",
+          message:
+            "An in-flight external call may still complete and incur charges. Its late result cannot advance a cancelled workflow."
+        })) ||
+        this.runId !== runId
+      )
+        return;
+      this.cancelPending = true;
+      try {
+        await cancel({ runId });
+      } catch (e) {
+        this.cancelPending = false;
+        throw e;
+      }
+      if (runId === this.runId) {
+        await this.read();
+        await this.list();
+        await this.summary();
+      }
+    });
+  }
+}

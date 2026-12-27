@@ -1,0 +1,74 @@
+.body {
+  padding: 0 1rem 1rem;
+  position: relative;
+  overflow-wrap: anywhere;
+}
+.metrics,
+.filters,
+.panes {
+  display: grid;
+  gap: 0.65rem;
+  margin: 1rem 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr));
+}
+.filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  align-items: end;
+}
+.panes {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr));
+  gap: 1.25rem;
+}
+.metric,
+.summary,
+.node,
+.inspect {
+  border-radius: 0.5rem;
+  padding: 0.8rem;
+  background: #f3f7fc;
+}
+.metric strong {
+  display: block;
+  font-size: 1.35rem;
+  color: #032d60;
+}
+.results {
+  max-height: 14rem;
+  margin-bottom: 0.5rem;
+}
+h2,
+h3 {
+  font-weight: 600;
+  color: #032d60;
+  font-size: 1.05rem;
+  margin: 0.45rem 0;
+}
+h3 {
+  font-size: 0.93rem;
+}
+.node {
+  border-left: 4px solid #0176d3;
+  margin: 0.65rem 0;
+  background: #f7f9fb;
+}
+.attempt {
+  border-top: 1px solid #c9d5e3;
+  margin-top: 0.5rem;
+  padding: 0.4rem 0;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 26rem;
+  overflow: auto;
+  padding: 0.75rem;
+  background: white;
+  margin-top: 0.5rem;
+}
+.inspect {
+  position: sticky;
+  top: 1rem;
+}
+p {
+  line-height: 1.65;
+}

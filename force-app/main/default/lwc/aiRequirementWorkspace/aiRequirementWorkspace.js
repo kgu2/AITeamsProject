@@ -289,12 +289,9 @@ export default class AiRequirementWorkspace extends NavigationMixin(
   }
   navigate(event) {
     this[NavigationMixin.Navigate]({
-      type: "standard__recordPage",
-      attributes: {
-        recordId: event.currentTarget.dataset.run,
-        objectApiName: "AI_Run__c",
-        actionName: "view"
-      }
+      type: "standard__navItemPage",
+      attributes: { apiName: "Run_Monitoring" },
+      state: { c__runId: event.currentTarget.dataset.run }
     });
   }
 }

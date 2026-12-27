@@ -21,6 +21,10 @@
         <enabled>true</enabled>
     </classAccesses>
     <classAccesses>
+        <apexClass>AIRunController</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <classAccesses>
         <apexClass>AIRequirementController</apexClass>
         <enabled>true</enabled>
     </classAccesses>
@@ -449,6 +453,10 @@
     </tabSettings>
     <tabSettings>
         <tab>Requirements</tab>
+        <visibility>Visible</visibility>
+    </tabSettings>
+    <tabSettings>
+        <tab>Run_Monitoring</tab>
         <visibility>Visible</visibility>
     </tabSettings>
     <tabSettings>

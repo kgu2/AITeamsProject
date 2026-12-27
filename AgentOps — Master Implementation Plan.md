@@ -134,9 +134,9 @@ The five text agents do not satisfy the structured output, tool execution and pe
 
 - [x] Build the requirement submission workspace and execution history (Step 3.6).
 
-- [ ] Build the run monitoring workspace (Step 3.7).
+- [x] Build the run monitoring workspace (Step 3.7). See docs/IMPLEMENTATION_STATUS.md for verification limits.
 
-- [ ] Test BA → Architect execution, failure routing and recovery.\
+- [ ] Complete end-to-end verification of BA → Architect execution, failure routing and recovery (Step 3.8).\
   **Exit:** A requirement triggers two agents and records their execution history.
 
 # Sprint 4 — Human approvals

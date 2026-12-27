@@ -124,6 +124,11 @@ private class AIAsyncWorkflowTest {
     AIWorkflowDispatcher.claim(run, run);
     Assert.areEqual('Completed', executeStep(step(run)));
     Assert.areEqual(30, AIRunService.state(run).Total_Tokens__c);
+    Assert.areEqual(30, AIRunMonitoringService.dashboard().get('tokens'));
+    Assert.areEqual(
+      'BA data',
+      AIRunMonitoringService.inspect(run, ba.Id).get('output')
+    );
     Assert.areEqual(
       'Completed',
       [SELECT Status__c FROM AI_Requirement__c LIMIT 1].Status__c
@@ -154,6 +159,14 @@ private class AIAsyncWorkflowTest {
     AIWorkflowDispatcher.claim(run, run);
     AI_Step_Run__c second = step(run);
     Assert.areEqual(2, second.Attempt_Number__c);
+    Map<String, Object> history = AIRunMonitoringService.detail(run, true);
+    Assert.areEqual(1, history.get('retries'));
+    List<AI_Step_Run__c> attempts = (List<AI_Step_Run__c>) history.get(
+      'attempts'
+    );
+    Assert.areEqual(ba.Id, attempts[1].Id);
+    Assert.areEqual('Failed', attempts[1].Status__c);
+    Assert.areEqual(attempts[0].Sequence__c, attempts[1].Sequence__c);
     Assert.areNotEqual(ba.Execution_Token__c, second.Execution_Token__c);
     executeStep(ba);
     Assert.areEqual(second.Id, step(run).Id);

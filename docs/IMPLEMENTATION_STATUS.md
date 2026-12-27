@@ -1,5 +1,24 @@
 # AgentOps implementation status
 
+## Sprint 3, Step 3.7 — deployed December 27, 2026
+
+The Run Monitoring tab is available in Creative Developer Edition. Requirements opens the selected run through Lightning navigation state. The deployment added aiRunWorkspace, AIRunController, AIRunMonitoringService and AIRunMonitoringTest, extended AIAsyncWorkflowTest and updated the existing AgentOps app and AgentOps_Access. No scheduled classes or production settings changed.
+
+### Deployment and tests
+
+- Initial deployment `0Afaj00000wNlMbCAK` passed 33 tests. UI update `0Afaj00000wNlmPCAS` fixed polling observed in Lightning. Final deployment `0Afaj00000wNmovCAC` passed all 67 repository Apex tests. The final local run passed all 48 Jest tests across six suites.
+- The existing HTTP 429 mock verified both attempts remained available with the same logical sequence. Jest verified grouping, visibility changes, backoff, terminal cleanup, safe text rendering and cancellation confirmation. Pagination tests use small page sizes to exercise cursor boundaries. No large-scale load test was performed.
+- Exactly one hourly recovery job remained active throughout verification. Job `08eaj00001JsAyOAAV` was WAITING with next execution December 27 at 03:00 America/New_York (08:00 UTC). It did not need to be unscheduled.
+
+### Lightning verification
+
+- Submitted **AgentOps 3.7 Monitor Renewal** through Requirements using Software Development v1 and followed Open new run to RUN-000008 (`a1Caj00005oST9NEAW`). All four asynchronous steps completed in 41 seconds. Recorded tokens were 770 for Business Analyst and 1,685 for Solution Architect, totaling 2,455 against a 100,000 ceiling. Both the run and requirement reached Completed. Verified both agent outputs in Lightning and confirmed that the Architect input contained the serialized BA output. Reopened historical RUN-000007.
+- The first live session did not update automatically. After the polling change, observed repeated five-second refreshes from both navigation paths on RUN-000009. This separate synthetic run was initialized with a 100-token ceiling and left undispatched. Cancelled it through the confirmation dialog. Salesforce persisted Cancelled and the refresh timestamp stopped advancing.
+- Automatic approval review blocked a manual attempt to advance the cancellation fixture because it could trigger provider work. No manual dispatch occurred. A post-fix live timeline gaining new nodes was not observed. Jest verified that a refresh adds newly returned attempts. For the next approved live test, keep the selected run open from submission through completion and verify timeline growth without manual refresh.
+- Large file metadata access was tested in Apex. Interactive Salesforce Files download and clipboard permissions were not verified in Lightning. The workflow selector is limited to 500 versions and average duration uses at most 500 completed runs. See [metric definitions](DECISIONS.md) and [architecture](ARCHITECTURE.md).
+
+Step 3.8 remains open for integrated execution, failure routing and recovery verification.
+
 ## Sprint 3, Step 3.6 — verified December 27, 2026
 
 Deployed to Creative Developer Edition (`agentops-dev`, org `00D4x000004zpcrEAA`). Deployment `0Afaj00000wNjr3CAC` passed 29 selected Apex tests. The scheduled reconciliation job blocked the initial validation. With approval, the verified waiting job was paused while no runs were active and recreated with the same owner, time zone and hourly schedule. Salesforce subsequently reported WAITING. Deployment `0Afaj00000wNgEsCAK` added in-page draft recovery on Lightning tab recreation. No production deployment.
@@ -10,7 +29,3 @@ Deployed to Creative Developer Edition (`agentops-dev`, org `00D4x000004zpcrEAA`
 - All 41 Jest tests across five suites passed. ESLint passed for the workspace. The follow-up tests cover failed and cancelled retries, confirmation refusal and refresh after a simulated competing submission. Apex tests cover stale revisions and replayed requests. Automatic approval review blocked a simultaneous two-tab live submission due to the risk of duplicate provider charges. Concurrent database locking was not independently measured.
 - In Lightning, created **AgentOps 3.6 Library Renewal**, saved without a workflow, reopened it, edited criteria and context, and saved again. Reviewed the Software Development v1 preview, confirmed execution and observed exactly one run in history. The requirement became read-only and the history link opened the run page.
 - Requirement `a1Baj00001ez5PpEAI` and RUN-000007 (`a1Caj00005oSLerEAG`) completed in 30 seconds. Four asynchronous steps completed. The Business Analyst used 1,134 tokens and the Solution Architect used 1,821. The stored Architect input contained the serialized BA output. Total recorded usage was 2,955 tokens against the published 100,000-token ceiling. Only the live UI verification used the provider.
-
-### Next
-
-Step 3.7 remains open for the dedicated Run Monitoring workspace, including run progress and step-level execution details. See [architecture](ARCHITECTURE.md) and [current limits](DECISIONS.md).

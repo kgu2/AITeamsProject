@@ -14,5 +14,6 @@
     <tabs>Agent_Builder</tabs>
     <tabs>Workflow_Configuration</tabs>
     <tabs>Requirements</tabs>
+    <tabs>Run_Monitoring</tabs>
     <uiType>Lightning</uiType>
 </CustomApplication>

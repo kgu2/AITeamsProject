@@ -141,7 +141,11 @@ it("previews, confirms once, locks and opens the new run", async () => {
   expect(field("Name").disabled).toBe(true);
   expect(button("RUN-01")).toBeTruthy();
   button("Open new run").click();
-  expect(navigate.mock.calls[0][0].attributes.recordId).toBe("r");
+  expect(navigate.mock.calls[0][0]).toEqual({
+    type: "standard__navItemPage",
+    attributes: { apiName: "Run_Monitoring" },
+    state: { c__runId: "r" }
+  });
 });
 it.each(["Failed", "Cancelled"])(
   "retries only the latest %s attempt after confirmation",

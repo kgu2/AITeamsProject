@@ -1,0 +1,262 @@
+import { createElement } from "lwc";
+import older from "@salesforce/apex/AIRunController.older";
+jest.mock(
+  "@salesforce/apex/AIRunController.older",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+import Workspace from "c/aiRunWorkspace";
+import Confirm from "lightning/confirm";
+import { CurrentPageReference } from "lightning/navigation";
+jest.mock("lightning/confirm", () => ({ open: jest.fn() }), { virtual: true });
+import dashboard from "@salesforce/apex/AIRunController.dashboard";
+jest.mock(
+  "@salesforce/apex/AIRunController.dashboard",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+import workflows from "@salesforce/apex/AIRunController.workflows";
+jest.mock(
+  "@salesforce/apex/AIRunController.workflows",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+import page from "@salesforce/apex/AIRunController.page";
+jest.mock(
+  "@salesforce/apex/AIRunController.page",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+import detail from "@salesforce/apex/AIRunController.detail";
+jest.mock(
+  "@salesforce/apex/AIRunController.detail",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+import inspect from "@salesforce/apex/AIRunController.inspect";
+jest.mock(
+  "@salesforce/apex/AIRunController.inspect",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+import cancel from "@salesforce/apex/AIRunController.cancel";
+jest.mock(
+  "@salesforce/apex/AIRunController.cancel",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+const flush = async () => {
+  await new Promise((resolve) => require("timers").setImmediate(resolve));
+};
+const row = {
+  Id: "r",
+  Name: "RUN-1",
+  Status__c: "In Progress",
+  Current_Node_Key__c: "ba",
+  Completed_Steps__c: 1,
+  Total_Tokens__c: 0
+};
+const step = {
+  Id: "step",
+  Node_Key__c: "ba",
+  Node_Type__c: "agent",
+  Sequence__c: 2,
+  Attempt_Number__c: 1,
+  Status__c: "Failed",
+  Total_Tokens__c: 0,
+  Next_Retry_At__c: "2026-01-01"
+};
+const data = {
+  run: row,
+  plan: {
+    nodes: [
+      { id: "ba", label: "Analyst", targets: ["ok"] },
+      { id: "ok" },
+      { id: "other" }
+    ]
+  },
+  phase: "Waiting",
+  attempts: [step],
+  canCancel: true
+};
+const done = {
+  ...data,
+  run: { ...row, Status__c: "Completed" },
+  phase: "Completed",
+  attempts: [
+    {
+      ...step,
+      Id: "second",
+      Attempt_Number__c: 2,
+      Status__c: "Completed",
+      Outcome__c: "success",
+      Next_Retry_At__c: null
+    },
+    step
+  ]
+};
+let root, el;
+const btn = (label) =>
+  [...root.querySelectorAll("lightning-button")].find((b) => b.label === label);
+const select = async () => {
+  btn("RUN-1").click();
+  await flush();
+};
+beforeEach(async () => {
+  jest.useFakeTimers();
+  jest.resetAllMocks();
+  dashboard.mockResolvedValue({
+    counts: { Queued: 1 },
+    total: 1,
+    tokens: 42,
+    rate: 50
+  });
+  workflows.mockResolvedValue([]);
+  page.mockResolvedValue({
+    rows: [row],
+    phases: { r: "Waiting" },
+    retries: {},
+    more: false
+  });
+  detail.mockResolvedValue(data);
+  inspect.mockResolvedValue({ output: "<script>untrusted</script>" });
+  el = createElement("c-ai-run-workspace", { is: Workspace });
+  document.body.appendChild(el);
+  root = el.shadowRoot;
+  await flush();
+});
+afterEach(() => {
+  if (el.isConnected) document.body.removeChild(el);
+  jest.useRealTimers();
+});
+it("shows metrics, filters and handles deep links", async () => {
+  expect(root.textContent).toContain("50%");
+  const term = root.querySelector("lightning-input");
+  term.value = "Alpha";
+  term.dispatchEvent(new CustomEvent("change"));
+  btn("Search").click();
+  await flush();
+  expect(page).toHaveBeenLastCalledWith(
+    expect.objectContaining({ term: "Alpha" })
+  );
+  CurrentPageReference.emit({
+    attributes: { apiName: "Run_Monitoring" },
+    state: { c__runId: "r" }
+  });
+  await flush();
+  expect(root.textContent).toContain("Analyst");
+  expect(root.textContent).toContain("Possible future");
+  expect(root.textContent).toContain("Unvisited");
+  expect(root.textContent).toContain("Total unknown");
+});
+it("joins retries across history pages", async () => {
+  detail.mockResolvedValue({
+    ...done,
+    attempts: [done.attempts[0]],
+    truncated: true
+  });
+  older.mockResolvedValue({ attempts: [step], truncated: false });
+  await select();
+  btn("Load earlier attempts").click();
+  await flush();
+  expect(older).toHaveBeenCalledWith({ runId: "r", beforeStep: "second" });
+  expect(btn("Attempt 1 · Failed")).toBeTruthy();
+  expect(btn("Attempt 2 · Completed")).toBeTruthy();
+  expect(btn("Load earlier attempts")).toBeUndefined();
+});
+it("retains failed attempts and renders plain text safely", async () => {
+  detail.mockResolvedValue(done);
+  await select();
+  expect(btn("Attempt 2 · Completed")).toBeTruthy();
+  btn("Attempt 1 · Failed").click();
+  await flush();
+  expect(inspect).toHaveBeenCalledWith({ runId: "r", stepId: "step" });
+  expect(root.querySelector("pre").textContent).toBe(
+    "<script>untrusted</script>"
+  );
+  expect(root.querySelector("script")).toBeNull();
+});
+it("waits ten seconds, prevents overlap and stops on terminal state", async () => {
+  await select();
+  let resolve;
+  detail.mockImplementationOnce(
+    () =>
+      new Promise((r) => {
+        resolve = r;
+      })
+  );
+  jest.advanceTimersByTime(9999);
+  expect(detail).toHaveBeenCalledTimes(1);
+  jest.advanceTimersByTime(40000);
+  await flush();
+  expect(detail).toHaveBeenCalledTimes(2);
+  resolve(done);
+  await flush();
+  expect(btn("Attempt 2 · Completed")).toBeTruthy();
+  expect(btn("Attempt 1 · Failed")).toBeTruthy();
+  jest.advanceTimersByTime(60000);
+  expect(detail).toHaveBeenCalledTimes(2);
+});
+it("pauses on hidden tabs and stops when leaving the monitor", async () => {
+  const visibility = jest.spyOn(document, "visibilityState", "get");
+  try {
+    await select();
+    visibility.mockReturnValue("hidden");
+    document.dispatchEvent(new CustomEvent("visibilitychange"));
+    jest.advanceTimersByTime(60000);
+    expect(detail).toHaveBeenCalledTimes(1);
+    visibility.mockReturnValue("visible");
+    document.dispatchEvent(new CustomEvent("visibilitychange"));
+    await flush();
+    expect(detail).toHaveBeenCalledTimes(2);
+    CurrentPageReference.emit({ attributes: { apiName: "Requirements" } });
+    await flush();
+    jest.advanceTimersByTime(60000);
+    expect(detail).toHaveBeenCalledTimes(2);
+  } finally {
+    visibility.mockRestore();
+  }
+});
+it("backs off after failure and cleans up on disconnect", async () => {
+  detail.mockResolvedValue({ ...data, phase: "Running" });
+  await select();
+  detail.mockRejectedValueOnce({ body: { message: "Refresh failed" } });
+  jest.advanceTimersByTime(5000);
+  await flush();
+  expect(root.textContent).toContain("Refresh failed");
+  jest.advanceTimersByTime(9999);
+  expect(detail).toHaveBeenCalledTimes(2);
+  jest.advanceTimersByTime(1);
+  await flush();
+  expect(detail).toHaveBeenCalledTimes(3);
+  document.body.removeChild(el);
+  jest.advanceTimersByTime(60000);
+  expect(detail).toHaveBeenCalledTimes(3);
+});
+it("requires confirmation and waits for persisted cancellation", async () => {
+  await select();
+  Confirm.open.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  btn("Cancel run").click();
+  await flush();
+  expect(cancel).not.toHaveBeenCalled();
+  let finish;
+  cancel.mockImplementationOnce(
+    () =>
+      new Promise((r) => {
+        finish = r;
+      })
+  );
+  btn("Cancel run").click();
+  await flush();
+  expect(root.textContent).toContain("Cancellation requested");
+  expect(btn("Cancel run").disabled).toBe(true);
+  detail.mockResolvedValue({
+    ...done,
+    phase: "Cancelled",
+    run: { ...row, Status__c: "Cancelled" }
+  });
+  finish();
+  await flush();
+  expect(btn("Cancel run")).toBeUndefined();
+  expect(cancel).toHaveBeenCalledTimes(1);
+});
