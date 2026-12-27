@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Decision_By__c</fullName>
+    <description>User who made the human decision.</description>
+    <inlineHelpText>User who made the human decision.</inlineHelpText>
+    <label>Decision By</label>
+    <referenceTo>User</referenceTo>
+    <relationshipLabel>AI Approvals Decision By</relationshipLabel>
+    <relationshipName>AI_Approvals_Decision_By</relationshipName>
+    <type>Lookup</type>
+</CustomField>

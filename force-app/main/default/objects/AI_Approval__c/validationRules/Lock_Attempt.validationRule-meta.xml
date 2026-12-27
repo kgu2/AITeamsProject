@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Lock_Attempt</fullName>
+    <active>true</active>
+    <errorConditionFormula>AND(NOT(ISNEW()), OR(ISCHANGED(Run__c), ISCHANGED(Step_Run__c), ISCHANGED(Idempotency_Key__c), ISCHANGED(Requested_At__c)))</errorConditionFormula>
+    <errorMessage>The original request identity and time cannot change.</errorMessage>
+</ValidationRule>

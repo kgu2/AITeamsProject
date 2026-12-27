@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Run__c</fullName>
+    <deleteConstraint>Restrict</deleteConstraint>
+    <description>Workflow run containing this gate.</description>
+    <inlineHelpText>Workflow run containing this gate.</inlineHelpText>
+    <label>Run</label>
+    <referenceTo>AI_Run__c</referenceTo>
+    <relationshipLabel>AI Approvals Run</relationshipLabel>
+    <relationshipName>AI_Approvals_Run</relationshipName>
+    <required>true</required>
+    <type>Lookup</type>
+</CustomField>

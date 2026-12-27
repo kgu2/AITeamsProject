@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Assigned_To__c</fullName>
+    <description>Reviewer responsible for this request.</description>
+    <inlineHelpText>Reviewer responsible for this request.</inlineHelpText>
+    <label>Assigned To</label>
+    <referenceTo>User</referenceTo>
+    <relationshipLabel>AI Approvals Assigned To</relationshipLabel>
+    <relationshipName>AI_Approvals_Assigned_To</relationshipName>
+    <type>Lookup</type>
+</CustomField>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Step_Run__c</fullName>
+    <deleteConstraint>Restrict</deleteConstraint>
+    <description>Step attempt that requested review.</description>
+    <inlineHelpText>Step attempt that requested review.</inlineHelpText>
+    <label>Step Run</label>
+    <referenceTo>AI_Step_Run__c</referenceTo>
+    <relationshipLabel>AI Approvals Step Run</relationshipLabel>
+    <relationshipName>AI_Approvals_Step_Run</relationshipName>
+    <required>true</required>
+    <type>Lookup</type>
+</CustomField>

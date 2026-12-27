@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Check_Decision</fullName>
+    <active>true</active>
+    <errorConditionFormula>IF(OR(ISPICKVAL(Status__c, "Pending"), ISPICKVAL(Status__c, "Cancelled")), OR(NOT(ISBLANK(Decision_By__c)), NOT(ISBLANK(Decision_At__c))), OR(ISBLANK(Decision_By__c), ISBLANK(Decision_At__c), Decision_At__c &lt; Requested_At__c))</errorConditionFormula>
+    <errorMessage>Supply a decision user and time at or after the request only for human decisions.</errorMessage>
+</ValidationRule>

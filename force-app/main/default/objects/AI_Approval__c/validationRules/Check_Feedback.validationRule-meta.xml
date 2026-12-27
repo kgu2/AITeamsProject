@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Check_Feedback</fullName>
+    <active>true</active>
+    <errorConditionFormula>OR(AND(ISPICKVAL(Status__c, "Pending"), NOT(ISBLANK(Comments__c))), AND(OR(ISPICKVAL(Status__c, "Rejected"), ISPICKVAL(Status__c, "Changes Requested")), ISBLANK(TRIM(Comments__c))))</errorConditionFormula>
+    <errorMessage>Leave feedback blank while pending. Explain rejections and requested changes.</errorMessage>
+</ValidationRule>

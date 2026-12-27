@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Comments__c</fullName>
+    <description>Include feedback when rejecting or requesting changes.</description>
+    <inlineHelpText>Include feedback when rejecting or requesting changes.</inlineHelpText>
+    <label>Comments</label>
+    <length>32768</length>
+    <type>LongTextArea</type>
+    <visibleLines>5</visibleLines>
+</CustomField>
