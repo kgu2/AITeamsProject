@@ -132,7 +132,9 @@ The five text agents do not satisfy the structured output, tool execution and pe
 
 - [ ] Implement sequential Queueable dispatch, transaction boundaries, idempotency, locking, retry limits and cancellation.
 
-- [ ] Build requirement submission and run monitoring UI.
+- [x] Build the requirement submission workspace and execution history (Step 3.6).
+
+- [ ] Build the run monitoring workspace (Step 3.7).
 
 - [ ] Test BA → Architect execution, failure routing and recovery.\
   **Exit:** A requirement triggers two agents and records their execution history.

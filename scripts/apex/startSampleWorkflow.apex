@@ -17,10 +17,7 @@ Assert.areEqual(
 AI_Requirement__c requirement = new AI_Requirement__c(
   Name = 'Synthetic library renewal ' + System.now().getTime(),
   Workflow__c = workflow.Id,
-  Status__c = 'Submitted',
   Priority__c = 'Medium',
-  Submitted_By__c = UserInfo.getUserId(),
-  Submitted_Date__c = System.now(),
   Description__c = 'A library member can renew a borrowed book once when nobody has reserved it.',
   Acceptance_Criteria__c = 'Allow one renewal. Reject a second renewal or an existing reservation.',
   Additional_Context__c = 'Synthetic design exercise only. Keep each response under 250 words.'

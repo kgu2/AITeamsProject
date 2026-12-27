@@ -1,0 +1,260 @@
+<template>
+  <lightning-card title="Requirements" icon-name="standard:task">
+    <lightning-button
+      slot="actions"
+      label="Refresh"
+      onclick={refresh}
+      disabled={busy}
+    ></lightning-button>
+    <lightning-button
+      slot="actions"
+      class="slds-m-left_small"
+      label="New requirement"
+      onclick={select}
+      disabled={busy}
+    ></lightning-button>
+    <div class="slds-p-horizontal_medium slds-is-relative">
+      <lightning-spinner
+        lwc:if={busy}
+        alternative-text="Processing requirements"
+      ></lightning-spinner>
+      <p lwc:if={error} role="alert" class="slds-text-color_error">{error}</p>
+      <div class="filters">
+        <lightning-input
+          type="search"
+          label="Requirement name"
+          name="term"
+          onchange={filter}
+        ></lightning-input>
+        <lightning-combobox
+          label="Status"
+          name="status"
+          value={filters.status}
+          options={statuses}
+          onchange={filter}
+        ></lightning-combobox>
+        <lightning-combobox
+          label="Priority"
+          name="priority"
+          value={filters.priority}
+          options={priorityFilters}
+          onchange={filter}
+        ></lightning-combobox>
+        <lightning-button
+          label="Search"
+          onclick={find}
+          disabled={busy}
+        ></lightning-button>
+      </div>
+      <p lwc:if={empty} class="slds-p-vertical_medium">
+        No matching requirements. Start a new draft below.
+      </p>
+      <div lwc:else class="slds-scrollable_x results">
+        <table
+          class="slds-table slds-table_cell-buffer slds-table_bordered"
+          aria-label="Latest 50 matching requirements"
+        >
+          <thead>
+            <tr>
+              <th scope="col">Requirement</th>
+              <th scope="col">Status</th>
+              <th scope="col">Priority</th>
+              <th scope="col">Workflow</th>
+              <th scope="col">Submitted by</th>
+              <th scope="col">Created</th>
+              <th scope="col">Latest run</th>
+            </tr>
+          </thead>
+          <tbody>
+            <template for:each={rows} for:item="q"
+              ><tr key={q.Id}>
+                <th scope="row">
+                  <lightning-button
+                    variant="base"
+                    label={q.Name}
+                    data-id={q.Id}
+                    onclick={select}
+                    disabled={busy}
+                  ></lightning-button>
+                </th>
+                <td>{q.Status__c}</td>
+                <td>{q.Priority__c}</td>
+                <td>{q.workflow}</td>
+                <td>{q.author}</td>
+                <td>
+                  <lightning-formatted-date-time
+                    value={q.CreatedDate}
+                  ></lightning-formatted-date-time>
+                </td>
+                <td>{q.latest}</td>
+              </tr></template
+            >
+          </tbody>
+        </table>
+      </div>
+      <p class="slds-text-body_small">Showing up to 50 newest matches</p>
+      <section class="slds-box slds-m-top_medium">
+        <h2 class="slds-text-heading_medium">
+          {title} <lightning-badge label={record.Status__c}></lightning-badge>
+        </h2>
+        <div class="columns">
+          <div>
+            <lightning-input
+              name="Name"
+              label="Requirement name"
+              maxlength="80"
+              required
+              data-required="true"
+              value={record.Name}
+              onchange={edit}
+              disabled={disableForm}
+            ></lightning-input>
+            <lightning-textarea
+              name="Description__c"
+              label="Business requirement"
+              maxlength="32768"
+              required
+              data-required="true"
+              value={record.Description__c}
+              onchange={edit}
+              disabled={disableForm}
+            ></lightning-textarea>
+            <lightning-textarea
+              name="Acceptance_Criteria__c"
+              label="Acceptance criteria"
+              maxlength="32768"
+              value={record.Acceptance_Criteria__c}
+              onchange={edit}
+              disabled={disableForm}
+            ></lightning-textarea>
+            <lightning-textarea
+              name="Additional_Context__c"
+              label="Additional context"
+              maxlength="32768"
+              value={record.Additional_Context__c}
+              onchange={edit}
+              disabled={disableForm}
+            ></lightning-textarea>
+          </div>
+          <div>
+            <lightning-combobox
+              name="Priority__c"
+              label="Priority"
+              options={priorities}
+              value={record.Priority__c}
+              onchange={edit}
+              disabled={disableForm}
+            ></lightning-combobox>
+            <lightning-combobox
+              name="Workflow__c"
+              label="Published workflow"
+              options={workflows}
+              value={record.Workflow__c}
+              onchange={edit}
+              disabled={disableForm}
+            ></lightning-combobox>
+            <div
+              lwc:if={flow}
+              class="slds-box slds-theme_shade slds-m-top_small"
+            >
+              <h3 class="slds-text-heading_small">Workflow preview</h3>
+              <p>{flow.description}</p>
+              <p>
+                Limits · {flow.steps} steps · {flow.retries} retries ·
+                {flow.tokens} tokens · 2 hours
+              </p>
+              <ol class="slds-list_ordered slds-m-top_small">
+                <template for:each={flow.lines} for:item="line"
+                  ><li key={line}>{line}</li></template
+                >
+              </ol>
+            </div>
+            <p lwc:elseif={record.Workflow__c}>
+              {workflowName} · Preview unavailable
+            </p>
+            <p lwc:else>
+              Save a draft without a workflow or select one to preview its
+              agents and routes.
+            </p>
+          </div>
+        </div>
+        <div class="slds-m-top_medium">
+          <template lwc:if={readonly}>
+            <p>Submitted requirements are read-only.</p>
+            <lightning-button
+              lwc:if={retry}
+              label="Start new attempt"
+              disabled={busy}
+              onclick={submit}
+            ></lightning-button>
+          </template>
+          <template lwc:else>
+            <p>
+              Saving a draft is free. Running a workflow may incur LLM API
+              charges.
+            </p>
+            <lightning-button
+              label="Save Draft"
+              disabled={busy}
+              onclick={save}
+            ></lightning-button>
+            <lightning-button
+              class="slds-m-left_small"
+              variant="brand"
+              label="Submit &amp; Run"
+              disabled={busy}
+              onclick={submit}
+            ></lightning-button>
+          </template>
+          <lightning-button
+            lwc:if={newRun}
+            label="Open new run"
+            data-run={newRun}
+            onclick={navigate}
+          ></lightning-button>
+        </div>
+      </section>
+      <h2 class="slds-text-heading_small slds-m-top_medium">
+        Execution history · Latest 25
+      </h2>
+      <template lwc:if={hasRuns}
+        ><template for:each={runs} for:item="run">
+          <article class="slds-box slds-m-top_small" key={run.Id}>
+            <lightning-button
+              variant="base"
+              data-run={run.Id}
+              label={run.Name}
+              onclick={navigate}
+            ></lightning-button>
+            · {run.version} · {run.Status__c}
+            <p>
+              Started
+              <lightning-formatted-date-time
+                value={run.Started_At__c}
+                year="numeric"
+                month="short"
+                day="numeric"
+                hour="2-digit"
+                minute="2-digit"
+              ></lightning-formatted-date-time>
+              <template lwc:if={run.Completed_At__c}>
+                · Finished
+                <lightning-formatted-date-time
+                  value={run.Completed_At__c}
+                  year="numeric"
+                  month="short"
+                  day="numeric"
+                  hour="2-digit"
+                  minute="2-digit"
+                ></lightning-formatted-date-time
+              ></template>
+              · {run.duration} · Tokens {run.Total_Tokens__c}
+            </p>
+            <p class="slds-text-color_error">{run.Error_Details__c}</p>
+          </article></template
+        ></template
+      >
+      <p lwc:else>No executions yet.</p>
+    </div></lightning-card
+  ></template
+>

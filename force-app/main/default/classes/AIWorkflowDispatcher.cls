@@ -69,7 +69,11 @@ public with sharing class AIWorkflowDispatcher {
         ? AsyncInfo.getMaximumQueueableStackDepth()
         : 5);
   }
+  @TestVisible
+  private static Boolean failEnqueue = false;
   private static Id enqueue(Queueable work, Id runId) {
+    if (failEnqueue)
+      throw new AIExecutionContext.ExecutionException('Enqueue failed.');
     if (simulate)
       return runId;
     if (System.isQueueable())
@@ -305,10 +309,15 @@ public with sharing class AIWorkflowDispatcher {
     Savepoint sp = Database.setSavepoint();
     try {
       save(patch, step);
-      update as user new AI_Requirement__c(
-        Id = row.Requirement__c,
-        Status__c = status
-      );
+      writing = true;
+      try {
+        update as user new AI_Requirement__c(
+          Id = row.Requirement__c,
+          Status__c = status
+        );
+      } finally {
+        writing = false;
+      }
     } catch (Exception e) {
       Database.rollback(sp);
       throw e;

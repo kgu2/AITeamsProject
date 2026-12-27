@@ -13,6 +13,6 @@
     <tabs>AI_Agent__c</tabs>
     <tabs>Agent_Builder</tabs>
     <tabs>Workflow_Configuration</tabs>
-    <tabs>AI_Requirement__c</tabs>
+    <tabs>Requirements</tabs>
     <uiType>Lightning</uiType>
 </CustomApplication>

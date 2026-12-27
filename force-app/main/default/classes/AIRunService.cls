@@ -1,4 +1,8 @@
 public with sharing class AIRunService {
+  private static Boolean changing = false;
+  public static Boolean changingRequirement() {
+    return changing;
+  }
   private static Boolean writing = false;
   public static Boolean isWriting() {
     return writing || AIWorkflowDispatcher.isWriting();
@@ -39,7 +43,11 @@ public with sharing class AIRunService {
   }
   public static Id initialize(Id requirementId, Integer tokenCeiling) {
     AI_Requirement__c q = requirement(requirementId);
-    if (q.Workflow__c == null || q.Status__c == 'In Progress')
+    if (
+      q.Workflow__c == null ||
+      !new Set<String>{ 'Draft', 'Submitted', 'Failed', 'Cancelled' }
+        .contains(q.Status__c)
+    )
       throw new AIExecutionContext.ExecutionException(
         'Select an available requirement and workflow.'
       );
@@ -132,6 +140,12 @@ public with sharing class AIRunService {
       );
     Savepoint sp = Database.setSavepoint();
     try {
+      if (q.Status__c == 'Draft') {
+        q.Status__c = 'Submitted';
+        q.Submitted_By__c = UserInfo.getUserId();
+        q.Submitted_Date__c = System.now();
+        sync(q.Id, q.Status__c);
+      }
       AI_Run__c row = new AI_Run__c(
         Requirement__c = q.Id,
         Workflow__c = w.Id,
@@ -164,13 +178,25 @@ public with sharing class AIRunService {
     } catch (Exception e) {
       Database.rollback(sp);
       throw e;
+    } finally {
+      Database.releaseSavepoint(sp);
     }
   }
   private static void sync(Id requirementId, String status) {
-    update as user new AI_Requirement__c(
+    AI_Requirement__c patch = new AI_Requirement__c(
       Id = requirementId,
       Status__c = status
     );
+    if (status == 'Submitted') {
+      patch.Submitted_By__c = UserInfo.getUserId();
+      patch.Submitted_Date__c = System.now();
+    }
+    changing = true;
+    try {
+      update as user patch;
+    } finally {
+      changing = false;
+    }
   }
   public static AI_Run__c state(Id runId) {
     return [

@@ -33,9 +33,15 @@ private class AIOrchestrationTest {
       insert q;
       Id runId = AIRunService.initialize(q.Id);
       Assert.areEqual('In Progress', AIOrchestrationEngine.processOne(runId));
-      update new AI_Requirement__c(
-        Id = q.Id,
-        Description__c = 'Changed request'
+      Assert.isFalse(
+        Database.update(
+            new AI_Requirement__c(
+              Id = q.Id,
+              Description__c = 'Changed request'
+            ),
+            false
+          )
+          .isSuccess()
       );
       AI_Agent__c a = [
         SELECT Id

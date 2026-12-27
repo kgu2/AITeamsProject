@@ -1,0 +1,19 @@
+.filters,
+.columns {
+  display: grid;
+  gap: 1rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  overflow-wrap: anywhere;
+}
+.filters {
+  align-items: end;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  margin-bottom: 1rem;
+}
+.results {
+  max-height: 16rem;
+}
+article,
+h2 {
+  overflow-wrap: anywhere;
+}

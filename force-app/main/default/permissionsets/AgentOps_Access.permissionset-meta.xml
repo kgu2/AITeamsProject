@@ -20,6 +20,10 @@
         <apexClass>AIWorkflowController</apexClass>
         <enabled>true</enabled>
     </classAccesses>
+    <classAccesses>
+        <apexClass>AIRequirementController</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
     <description>Access to the AgentOps application, Playground and agent configurations.</description>
     <externalCredentialPrincipalAccesses>
         <enabled>true</enabled>
@@ -444,7 +448,7 @@
         <visibility>Visible</visibility>
     </tabSettings>
     <tabSettings>
-        <tab>AI_Requirement__c</tab>
+        <tab>Requirements</tab>
         <visibility>Visible</visibility>
     </tabSettings>
     <tabSettings>
