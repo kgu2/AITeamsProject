@@ -440,11 +440,26 @@ public with sharing class AIRunService {
           : null;
         if (retryAt >= fresh.Execution_Deadline__c)
           retryAt = null;
+        if (c.revision != null) {
+          r.metadata.put('revisionNumber', String.valueOf(c.revision.ordinal));
+          r.metadata.put(
+            'previousApprovalId',
+            String.valueOf(c.revision.approvalId)
+          );
+          r.output.revisionNumber = c.revision.ordinal;
+          if (retryAt == null && r.status != 'Completed')
+            r.fatal = true;
+        }
         persistStep(c, n, r, started, claim, retryAt);
         c.inputTokens += r.inputTokens;
         c.outputTokens += r.outputTokens;
         c.totalTokens += r.totalTokens;
         if (retryAt == null) {
+          if (c.revision != null) {
+            c.revision = null;
+            r.metadata.remove('previousApprovalId');
+            r.metadata.remove('revisionNumber');
+          }
           c.metadata.putAll(r.metadata);
           c.sequence++;
           c.addOutput(c.currentNode, r.output);
@@ -512,7 +527,8 @@ public with sharing class AIRunService {
       Sequence__c = c.sequence + 1,
       Attempt_Number__c = claim?.Attempt_Number__c ?? 1,
       Execution_Key__c = claim?.Execution_Key__c ??
-        AIWorkflowDispatcher.key(c.runId, c.currentNode, c.sequence + 1, 1),
+        (AIWorkflowDispatcher.key(c.runId, c.currentNode, c.sequence + 1, 1) +
+        (c.revision == null ? '' : ':revision:' + c.revision.ordinal)),
       Last_Activity__c = System.now(),
       Next_Retry_At__c = retryAt,
       Is_Retryable__c = AIRetryService.transientCode(
@@ -550,6 +566,8 @@ public with sharing class AIRunService {
         insert as user step;
       else
         update as user step;
+      if (n?.type == 'agent')
+        r.output.stepId = step.Id;
     } finally {
       writing = false;
     }

@@ -54,7 +54,15 @@ export function timeline(data, plan) {
       items: [],
       Started_At__c: a.Started_At__c
     };
-    const isCurrent = active && id === run.Current_Node_Key__c;
+    const revision = a.Execution_Key__c?.match(/:revision:(\d+)$/)?.[1];
+    if (a.Node_Type__c === "agent") {
+      group.label = (node?.label || id) + (revision ? " · Revision " + revision : " · Initial execution");
+    }
+    if (a.Node_Type__c === "approval") {
+      group.label = (node?.label || id) + (a.Status__c === "Waiting for Approval" ? " · Current review" : " · Review history");
+    }
+    const isCurrent = active && id === run.Current_Node_Key__c &&
+      a.Sequence__c === run.Completed_Steps__c + 1;
     const retry = isCurrent && a.Next_Retry_At__c;
     const status = retry
       ? "Retrying"
@@ -73,7 +81,7 @@ export function timeline(data, plan) {
       elapsed(group, isCurrent);
     group.items.push({
       ...a,
-      title: "Attempt " + a.Attempt_Number__c + " · " + a.Status__c,
+      title: "Attempt " + a.Attempt_Number__c + (a.Attempt_Number__c > 1 ? " · Technical retry" : "") + " · " + a.Status__c,
       usage: usage(a),
       span:
         stamp(a.Started_At__c) +

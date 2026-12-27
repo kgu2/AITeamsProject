@@ -1,5 +1,15 @@
 public class AIApprovalReview {
   @AuraEnabled
+  public String targetAgent { get; set; }
+  @AuraEnabled
+  public Id targetStepId { get; set; }
+  @AuraEnabled
+  public Integer revisionNumber { get; set; }
+  @AuraEnabled
+  public Integer maxRevisions { get; set; }
+  @AuraEnabled
+  public Integer remainingRevisions { get; set; }
+  @AuraEnabled
   public AI_Approval__c approval { get; set; }
   @AuraEnabled
   public String approvalName { get; set; }

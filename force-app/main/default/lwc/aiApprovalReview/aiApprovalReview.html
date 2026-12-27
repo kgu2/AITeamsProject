@@ -39,6 +39,14 @@
       <p class="wrap">{row.Instructions__c}</p>
       <p class="slds-text-color_weak">{summary}</p>
       <h4>Deliverables</h4>
+      <template lwc:if={revisionEnabled}>
+        <p class="slds-text-title_bold">
+          {data.targetAgent} · Revision {data.revisionNumber} of
+          {data.maxRevisions} · {data.remainingRevisions} remaining
+        </p>
+        <p lwc:if={reviewingTarget}>Deliverable for this review</p>
+        <p lwc:else>Supporting context. Changes apply to {data.targetAgent}.</p>
+      </template>
       <template lwc:if={hasSources}>
         <lightning-combobox
           label="Upstream agent attempt"
@@ -82,7 +90,7 @@
           label="Review comments"
           message-when-too-long="Shorten your feedback."
           maxlength="32768"
-          placeholder="Required for rejection"
+          placeholder={feedbackHint}
           value={comments}
           onchange={edit}
           disabled={saving}
@@ -95,6 +103,13 @@
             variant="brand"
             label="Approve"
             data-action="approve"
+            onclick={submit}
+            disabled={disabled}
+          ></lightning-button>
+          <lightning-button
+            lwc:if={canRevise}
+            label="Request Changes"
+            data-action="requestChanges"
             onclick={submit}
             disabled={disabled}
           ></lightning-button>

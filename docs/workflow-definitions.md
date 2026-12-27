@@ -15,7 +15,7 @@ Schema version 1 describes a directed acyclic graph. The [sample definition](../
 | nodes[].transitions | Object mapping names to target IDs. Start requires success. Agents require success and failure. Decisions require match and otherwise. Approvals require approved. End nodes omit it or use an empty object. |
 | nodes[].outcome     | Required on end nodes only. Use Completed or Failed.                                                                                                                             |
 
-Start, agent, decision, approval and end are publishable. See [orchestration](orchestration.md) for decision paths and budgets. Every node must be reachable from start and able to reach an end. The longest path including both endpoints must fit Max Steps (1–999999). Max Retries accepts 0–998. Validation checks active agent access, provider, system prompt, text-only configuration, absence of tools and schemas, and a minimum of 16 tokens for explicit output caps without executing nodes.
+Start, agent, decision, approval and end are publishable. Use the [revision configuration](revisions.md) for a bounded review loop. See [orchestration](orchestration.md) for decision paths and budgets. Every node must be reachable from start and able to reach an end. The longest path including both endpoints must fit Max Steps (1–999999). Max Retries accepts 0–998. Validation checks active agent access, provider, system prompt, text-only configuration, absence of tools and schemas, and a minimum of 16 tokens for explicit output caps without executing nodes.
 
 ## Access and versions
 

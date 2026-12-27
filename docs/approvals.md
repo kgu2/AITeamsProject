@@ -1,4 +1,4 @@
-# Approval attempts, workflow gates and review · Steps 4.1–4.4
+# Approvals and revisions · Steps 4.1–4.5
 
 Creative (00D4x000004zpcrEAA) returned no EntityDefinition for AI_Approval__c before deployment. The Sprint 3 repository also reserved it for future work. This step introduces only that object. Run__c follows AI_Step_Run__c.Run__c naming.
 
@@ -12,7 +12,7 @@ AIApprovalService is Apex only. The service creates a manual read share for a di
 
 ## Service contract
 
-Pass AIApprovalService.Request to createApproval. Supply runId, stepRunId, approverId, a positive attempt ordinal and instructions up to 8,192 characters. The run must be In Progress, within its deadline and free of cancellation requests. Creation and cancelApproval require AIRunService.requireWrite. The service assumes a distinct step per gate. Only trusted orchestration code should select attempts. It must eventually enforce the active gate and revision limits.
+Pass AIApprovalService.Request to createApproval. Supply runId, stepRunId, approverId, a positive attempt ordinal and instructions up to 8,192 characters. The run must be In Progress, within its deadline and free of cancellation requests. Creation and cancelApproval require AIRunService.requireWrite. The service assumes a distinct step per gate. Only trusted orchestration code should select attempts. The decision writer checks the active gate, snapshot and revision allowance under lock.
 
 Optional contextJson accepts a JSON object with summary text and artifactIds. Optional Request.artifactIds are merged, deduplicated and sorted. Use at most 20 visible ContentDocument IDs and 8,192 characters of serialized context. Pass review-safe text only. Credential pattern checks are defense in depth. Never copy execution state, prompts or provider payloads. File bodies are never queried. The service filters IDs against caller visibility on return. Readers of the raw approval field can see stored references, so treat the IDs themselves as shared metadata.
 
@@ -24,7 +24,7 @@ Apex tests exercise sequential duplicates and conflicting requests. They cannot 
 
 ## Workflow gates
 
-See the [complete workflow](approval-workflow.json). Schema version 1 adds an approval node with a unique id, nonblank label up to 255 characters, config.instructions (up to 8,192 characters) and exactly one transition named approved. Use config.assignment = `runInitiator` for the immutable run CreatedById, or `specificUser` with config.userId set to an active Salesforce User ID. No other config keys are accepted. The validator batches reviewer lookups. Creation checks activity again. Reassigning a deactivated reviewer is outside this step. Cancel if the reviewer becomes unavailable.
+See the [complete workflow](approval-workflow.json). Schema version 1 adds an approval node with a unique id, nonblank label up to 255 characters, config.instructions (up to 8,192 characters) and exactly one transition named approved. Use config.assignment = `runInitiator` for the immutable run CreatedById, or `specificUser` with config.userId set to an active Salesforce User ID. Optional revision settings are described in [agent revisions](revisions.md). The validator batches reviewer lookups. Creation checks activity again. Reassigning a deactivated reviewer is outside this step. Cancel if the reviewer becomes unavailable.
 
 The worker atomically saves the step, approval and run marker. A waiting run retains its unique requirement reservation. The requirement stays In Progress. Run and step display Waiting for Approval with no active worker, deadline or retry. The marker is approval followed by a colon and the approval ID. The service passes node names and up to 20 recent visible Salesforce File references. Inline outputs remain on the run. No new file access is granted.
 
@@ -38,7 +38,7 @@ Open AgentOps → Run Monitoring and select a run. The right-hand panel automati
 
 The review is scoped to the visible run, step and approval. AgentOps_Access includes the controller grant. A different reviewer needs read sharing for the run, gate and relevant agent attempts, as well as access to any required Salesforce Files. Enable access to the associated requirement and workflow for the existing monitor. Approval sharing alone does not grant this. Do not broaden object write access.
 
-Completed agent attempts with a lower sequence in the same immutable execution form the upstream list. Only the selected output loads. The service filters document IDs in persisted review context. The controller also requires the exact ContentVersion from the original step output in user mode. Text and Markdown appear as escaped source and structured JSON is indented. The version-specific Salesforce download avoids opening a newer document revision. No prompts, raw agent snapshots or file bodies are copied into approvals. The original 20-file approval limit still applies.
+The server filters completed earlier agent steps against the contributing step IDs saved for each gate. Older acyclic approvals without this list retain the original sequence filter. Only the selected output loads. The service filters document IDs in persisted review context. The controller also requires the exact ContentVersion from the original step output in user mode. Text and Markdown appear as escaped source and structured JSON is indented. The version-specific Salesforce download avoids opening a newer document revision. No prompts, raw agent snapshots or file bodies are copied into approvals. The original 20-file approval limit still applies.
 
 The child has no timer. Its reviewchange event refreshes Run Detail after successful and failed decisions. While waiting, the existing monitor polls every 60 seconds when active and visible. Resumed runs return to normal polling. Decisions are confirmed by the server. A failed lock retains draft feedback while the approval remains pending.
 
@@ -49,12 +49,12 @@ The child has no timer. Its reviewchange event refreshes Run Detail after succes
 3. Wait for ba to finish. Verify the highlighted review step, run and attempt numbers, reviewer, instructions and request time. Choose an upstream agent attempt. Compare its output with the same timeline entry. Return to the gate. For a file-backed output, verify the reviewed version, including after a later version is uploaded. Verify a user without File access cannot retrieve the content.
 4. Leave comments empty and choose Reject. Verify that inline validation prevents submission. Enter a reason, open the confirmation and dismiss it. Verify the approval remains pending. Choose Approve with or without comments and confirm once. Verify that the controls disable during submission, the success notification acknowledges continuation and the timeline resumes without a browser reload. Reopen the completed gate and check its read-only actor, time and comments.
 5. On a fresh demo run, enter feedback and confirm Reject. Verify Rejected, no architect execution and preserved feedback. On a third run, select Cancel run while waiting. Verify the approval is read-only and cancelled.
-6. With a second user who has appropriate read access but is not assigned, verify the actions are absent. Open the same pending approval in two tabs as the reviewer. Resolve it in one, then try the opposite decision in the stale tab. Expect a conflict and refreshed history. With multiple gates select each attempt and check that the approval identity, deliverables and comments follow the selection. No Request Changes action is available.
+6. With a second user who has appropriate read access but is not assigned, verify the actions are absent. Open the same pending approval in two tabs as the reviewer. Resolve it in one, then try the opposite decision in the stale tab. Expect a conflict and refreshed history. With multiple gates select each attempt and check that the approval identity, deliverables and comments follow the selection. The original demo leaves revisions disabled.
 7. Test a specific-user gate with separate reviewer access. Allow the existing hourly reconciliation sweep to pick up accepted cross-user continuations. Confirm the monitor stops refreshing on terminal status or leaving the tab.
 
-### Step 4.5 boundary
+### Step 4.5 · Revisions
 
-Retain the managed Changes Requested guard until explicit revision edges, bounded budgets, fresh execution identities and preserved prior outputs are supported. When revisiting a node becomes possible, persist an explicit input manifest of contributing attempt IDs and file versions for each gate. Extend the controller action allowlist and confirmation UI only when server-side revision routing exists.
+[Configure and test bounded revisions](revisions.md). Request Changes only appears for assigned reviewers with a remaining allowance on an enabled gate. The visual workflow editor and global inbox remain out of scope.
 
 ## Verification
 

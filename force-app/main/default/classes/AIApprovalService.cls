@@ -12,6 +12,10 @@ public with sharing class AIApprovalService {
   }
   private class ReviewContext {
     public String summary;
+    public List<Id> sourceStepIds;
+    public Id targetStepId;
+    public String targetAgent;
+    public Integer revisionNumber, maxRevisions;
     public List<Id> artifactIds;
   }
   private static final String MISSING = 'Approval not found or inaccessible.';
@@ -52,7 +56,70 @@ public with sharing class AIApprovalService {
       ];
       return step.Node_Type__c == 'approval';
     }
-    public void route(AI_Approval__c row, String outcome) {
+    private String beginRevision(
+      AIExecutionContext c,
+      AIWorkflowDefinition.Node node,
+      AI_Approval__c row,
+      String feedback
+    ) {
+      Integer cap = AIApprovalNodeHandler.revisionLimit(node);
+      if (cap == 0)
+        throw new ApprovalException(
+          'Changes Requested is unavailable for this approval.'
+        );
+      AIWorkflowDefinition.Node agent = AIApprovalNodeHandler.revisionTarget(
+        c.workflow,
+        node
+      );
+      AIExecutionContext.NodeOutput prior = c.outputs.get(agent.id);
+      ReviewContext review = parseContext(row.Context_JSON__c);
+      if (
+        prior?.stepId == null ||
+        prior.outcome != 'success' ||
+        prior.stepId != review.targetStepId ||
+        c.revision != null ||
+        review.revisionNumber != (prior.revisionNumber ?? 0) ||
+        review.maxRevisions != cap ||
+        review.sourceStepIds == null ||
+        !review.sourceStepIds.contains(prior.stepId)
+      )
+        throw new ApprovalException(
+          'The reviewed output no longer matches this gate.'
+        );
+      if (review.revisionNumber >= cap)
+        throw new ApprovalException(
+          'Revision limit reached. Approve or reject the current deliverable.'
+        );
+      if (c.sequence + 3 >= c.maxSteps)
+        throw new ApprovalException(
+          'Insufficient workflow steps for a revision.'
+        );
+      AI_Step_Run__c source = [
+        SELECT Id, Sequence__c, Node_Key__c, Node_Type__c, Status__c
+        FROM AI_Step_Run__c
+        WHERE Id = :prior.stepId AND Run__c = :row.Run__c
+        WITH SYSTEM_MODE
+      ];
+      if (
+        source.Status__c != 'Completed' ||
+        source.Node_Type__c != 'agent' ||
+        !source.Node_Key__c.equals(agent.id) ||
+        source.Sequence__c != c.sequence
+      )
+        throw new ApprovalException(
+          'The revision target must be the last completed agent.'
+        );
+      AIExecutionContext.Revision revision = new AIExecutionContext.Revision();
+      revision.ordinal = review.revisionNumber + 1;
+      revision.gateId = node.id;
+      revision.targetId = agent.id;
+      revision.approvalId = row.Id;
+      revision.feedback = feedback;
+      revision.prior = c.outputs.remove(agent.id);
+      c.revision = revision;
+      return agent.id;
+    }
+    public void route(AI_Approval__c row, String outcome, String feedback) {
       AI_Run__c run = [
         SELECT
           Id,
@@ -84,7 +151,8 @@ public with sharing class AIApprovalService {
         WITH SYSTEM_MODE
         FOR UPDATE
       ];
-      Boolean approved = outcome == 'Approved';
+      Boolean revise = outcome == 'Changes Requested';
+      Boolean continuing = outcome == 'Approved' || revise;
       Boolean cancel = outcome == 'Cancelled';
       if (
         run.Status__c != 'Waiting for Approval' ||
@@ -109,12 +177,12 @@ public with sharing class AIApprovalService {
         Id = run.Id,
         Last_Activity__c = now,
         Current_Node_Key__c = null,
-        Status__c = approved ? 'In Progress' : outcome,
+        Status__c = continuing ? 'In Progress' : outcome,
         Active_Execution_Key__c = null,
-        Completed_At__c = approved ? null : now,
+        Completed_At__c = continuing ? null : now,
         Cancellation_Requested__c = cancel,
-        Execution_Deadline__c = approved ? now.addHours(2) : null,
-        Next_Execution_At__c = approved ? now : null
+        Execution_Deadline__c = continuing ? now.addHours(2) : null,
+        Next_Execution_At__c = continuing ? now : null
       );
       if (!cancel) {
         String source = run.Context_JSON__c;
@@ -149,10 +217,14 @@ public with sharing class AIApprovalService {
             'Approval does not match the execution snapshot.'
           );
         AINodeResult result = new AINodeResult(outcome.toLowerCase());
-        String target = approved
-          ? AITransitionService.resolve(c, node, result)
-          : null;
-        c.addOutput(node.id, result.output);
+        String target;
+        if (revise) {
+          target = beginRevision(c, node, row, feedback);
+        } else {
+          if (continuing)
+            target = AITransitionService.resolve(c, node, result);
+          c.addOutput(node.id, result.output);
+        }
         c.currentNode = target;
         c.sequence++;
         patch.Completed_Steps__c = c.sequence;
@@ -195,7 +267,7 @@ public with sharing class AIApprovalService {
           )
         );
         update as system patch;
-        if (!approved)
+        if (!continuing)
           update as system new AI_Requirement__c(
             Id = run.Requirement__c,
             Status__c = outcome
@@ -204,7 +276,7 @@ public with sharing class AIApprovalService {
         routing = false;
       }
       // Never run agent work with a different reviewer's credentials.
-      if (approved && run.CreatedById == UserInfo.getUserId())
+      if (continuing && run.CreatedById == UserInfo.getUserId())
         AIWorkflowDispatcher.start(run.Id);
     }
     public void lockParents(Id runId, Id approvalId) {
@@ -600,10 +672,6 @@ public with sharing class AIApprovalService {
         Status__c = outcome
       );
       if (!cancel) {
-        if (gate && outcome == 'Changes Requested')
-          throw new ApprovalException(
-            'Changes Requested is unavailable for workflow approvals.'
-          );
         if (!gate)
           eligible(run, row.Step_Run__c);
         if (outcome != 'Approved' && feedback == null)
@@ -625,7 +693,7 @@ public with sharing class AIApprovalService {
       try {
         writer.finish(row.Id, outcome, feedback, patch.Decision_At__c);
         if (gate)
-          writer.route(row, outcome);
+          writer.route(row, outcome, feedback);
       } catch (Exception e) {
         Database.rollback(beforeDecision);
         throw e;

@@ -12,6 +12,16 @@ public class AITransitionService {
     AIWorkflowDefinition.Node n = c.workflow.getNode(c.currentNode);
     if (n == null || (c.sequence == 0) != (n.type == 'start'))
       throw new AIExecutionContext.ExecutionException('Invalid current node.');
+    if (
+      c.revision != null &&
+      (n.type != 'agent' ||
+      !n.id.equals(c.revision.targetId) ||
+      !c.revision.gateId.equals(n.transitions.get('success')) ||
+      c.revision.prior?.stepId == null)
+    )
+      throw new AIExecutionContext.ExecutionException(
+        'Invalid revision execution.'
+      );
     return n;
   }
   public static String resolve(

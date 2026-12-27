@@ -418,6 +418,7 @@ private class AIApprovalIntegrationTest {
     ];
     Assert.isFalse(AIApprovalController.review(nextGate.Step_Run__c).canDecide);
     refused(nextGate, 'approve', null, 'assigned');
+    refused(nextGate, 'requestChanges', 'Do not allow an override', 'assigned');
     AIApprovalReview prior = AIApprovalController.review(a.Step_Run__c);
     Assert.isFalse(prior.canDecide);
     Assert.areEqual('Approved', prior.approval.Status__c);
@@ -469,7 +470,7 @@ private class AIApprovalIntegrationTest {
   static void reviewRejection() {
     AI_Approval__c a = first();
     refused(a, 'reject', '   ', 'Comments');
-    refused(a, 'requestChanges', 'Revise', 'Choose');
+    refused(a, 'requestChanges', 'Revise', 'unavailable');
     AIApprovalController.decide(a.Step_Run__c, a.Id, 'reject', '  Declined  ');
     AIApprovalReview result = AIApprovalController.review(a.Step_Run__c);
     Assert.areEqual('Rejected', result.approval.Status__c);

@@ -55,6 +55,20 @@ export default class AiApprovalReview extends LightningElement {
       this.selection?.status === "Waiting for Approval"
     );
   }
+  get revisionEnabled() {
+    return this.data?.maxRevisions > 0;
+  }
+  get canRevise() {
+    return this.allowed && this.data?.remainingRevisions > 0;
+  }
+  get reviewingTarget() {
+    return this.data?.targetStepId && this.sourceId === this.data.targetStepId;
+  }
+  get feedbackHint() {
+    return this.canRevise
+      ? "Required for rejection or changes"
+      : "Required for rejection";
+  }
   get disabled() {
     return this.saving || this.loading || this.reading;
   }
@@ -95,7 +109,12 @@ export default class AiApprovalReview extends LightningElement {
       }));
       if (this.hasSources) {
         const selected = this.sources.find((s) => s.value === this.sourceId);
-        this.loadSource(selected?.value || this.sources[0].value);
+        const target = this.sources.find(
+          (s) => s.value === response.targetStepId
+        );
+        this.loadSource(
+          selected?.value || target?.value || this.sources[0].value
+        );
       }
     } catch (e) {
       if (generation === this.generation)
@@ -149,13 +168,17 @@ export default class AiApprovalReview extends LightningElement {
     if (
       !this.allowed ||
       this.disabled ||
-      !["approve", "reject"].includes(action)
+      !["approve", "reject", "requestChanges"].includes(action) ||
+      (action === "requestChanges" && !this.canRevise)
     )
       return;
     const reject = action === "reject";
     const comments = this.comments.trim();
-    if (reject && !comments) {
-      this.feedbackError = "Enter a reason before rejecting this workflow.";
+    const revise = action === "requestChanges";
+    if ((reject || revise) && !comments) {
+      this.feedbackError = revise
+        ? "Describe the changes the agent should make."
+        : "Enter a reason before rejecting this workflow.";
       this.template.querySelector("lightning-textarea").focus();
       return;
     }
@@ -167,10 +190,16 @@ export default class AiApprovalReview extends LightningElement {
     let sent = false;
     try {
       const confirmed = await Confirm.open({
-        label: reject ? "Reject this workflow?" : "Approve this step?",
-        message: reject
-          ? "Rejection terminates workflow execution. No downstream steps will run."
-          : "Approval resumes workflow execution. Downstream steps may take time and incur provider charges."
+        label: revise
+          ? "Request changes?"
+          : reject
+            ? "Reject this workflow?"
+            : "Approve this step?",
+        message: revise
+          ? `The workflow will run ${this.data.targetAgent} again with your feedback and return for another approval. This may incur provider charges.`
+          : reject
+            ? "Rejection terminates workflow execution. No downstream steps will run."
+            : "Approval resumes workflow execution. Downstream steps may take time and incur provider charges."
       });
       if (
         !confirmed ||
@@ -183,10 +212,16 @@ export default class AiApprovalReview extends LightningElement {
       await decide({ stepId, approvalId, action, comments });
       if (this.selection?.stepId === stepId) this.comments = "";
       this.toast(
-        reject ? "Workflow rejected" : "Approval recorded",
-        reject
-          ? "Workflow execution has ended."
-          : "Continuation accepted. Check the timeline for progress.",
+        revise
+          ? "Changes requested"
+          : reject
+            ? "Workflow rejected"
+            : "Approval recorded",
+        revise
+          ? "Revision accepted. Follow the new attempt in the timeline."
+          : reject
+            ? "Workflow execution has ended."
+            : "Continuation accepted. Check the timeline for progress.",
         "success"
       );
     } catch (e) {

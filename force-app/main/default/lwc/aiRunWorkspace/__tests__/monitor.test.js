@@ -191,6 +191,34 @@ it("shows metrics, filters and handles deep links", async () => {
   expect(root.textContent).toContain("Unvisited");
   expect(root.textContent).toContain("Total unknown");
 });
+it("separates the initial execution from a new revision with a technical retry", async () => {
+  detail.mockResolvedValue({
+    ...data,
+    run: { ...row, Completed_Steps__c: 3 },
+    attempts: [
+      {
+        ...step,
+        Id: "retry",
+        Sequence__c: 4,
+        Attempt_Number__c: 2,
+        Execution_Key__c: "r:ba:4:2:revision:1",
+        Status__c: "Queued",
+        Next_Retry_At__c: null
+      },
+      {
+        ...step,
+        Id: "first",
+        Sequence__c: 4,
+        Execution_Key__c: "r:ba:4:1:revision:1"
+      },
+      { ...step, Status__c: "Completed", Next_Retry_At__c: null }
+    ]
+  });
+  await select();
+  expect(root.textContent).toContain("Initial execution");
+  expect(root.textContent).toContain("Revision 1");
+  expect(btn("Attempt 2 · Technical retry · Queued")).toBeTruthy();
+});
 it("joins retries across history pages", async () => {
   detail.mockResolvedValue({
     ...done,
@@ -203,13 +231,13 @@ it("joins retries across history pages", async () => {
   await flush();
   expect(older).toHaveBeenCalledWith({ runId: "r", beforeStep: "second" });
   expect(btn("Attempt 1 · Failed")).toBeTruthy();
-  expect(btn("Attempt 2 · Completed")).toBeTruthy();
+  expect(btn("Attempt 2 · Technical retry · Completed")).toBeTruthy();
   expect(btn("Load earlier attempts")).toBeUndefined();
 });
 it("retains failed attempts and renders plain text safely", async () => {
   detail.mockResolvedValue(done);
   await select();
-  expect(btn("Attempt 2 · Completed")).toBeTruthy();
+  expect(btn("Attempt 2 · Technical retry · Completed")).toBeTruthy();
   btn("Attempt 1 · Failed").click();
   await flush();
   expect(inspect).toHaveBeenCalledWith({ runId: "r", stepId: "step" });
@@ -234,7 +262,7 @@ it("waits ten seconds, prevents overlap and stops on terminal state", async () =
   expect(detail).toHaveBeenCalledTimes(2);
   resolve(done);
   await flush();
-  expect(btn("Attempt 2 · Completed")).toBeTruthy();
+  expect(btn("Attempt 2 · Technical retry · Completed")).toBeTruthy();
   expect(btn("Attempt 1 · Failed")).toBeTruthy();
   jest.advanceTimersByTime(60000);
   expect(detail).toHaveBeenCalledTimes(2);

@@ -47,6 +47,13 @@ const closed = {
     Decision_At__c: "2026-12-01T00:00:00Z"
   }
 };
+const revisable = {
+  ...pending,
+  targetAgent: "solution_architect",
+  revisionNumber: 1,
+  maxRevisions: 2,
+  remainingRevisions: 1
+};
 let el, root, changed;
 function mount() {
   el = createElement("c-ai-approval-review", { is: Review });
@@ -69,6 +76,65 @@ beforeEach(() => {
   decide.mockResolvedValue(undefined);
 });
 afterEach(() => el.remove());
+it("confirms a revision, sends only feedback and attempt identity, then refreshes once", async () => {
+  review.mockResolvedValue(revisable);
+  mount();
+  await flush();
+  expect(root.textContent).toContain("Revision 1 of 2");
+  expect(root.textContent).toContain("1 remaining");
+  comment("   ");
+  button("requestChanges").click();
+  await flush();
+  expect(Confirm.open).not.toHaveBeenCalled();
+  expect(root.textContent).toContain("Describe the changes");
+  comment("  Revise scope  ");
+  review.mockResolvedValue({
+    ...closed,
+    approval: { ...closed.approval, Status__c: "Changes Requested" }
+  });
+  button("requestChanges").click();
+  button("requestChanges").click();
+  await flush();
+  expect(Confirm.open.mock.calls[0][0].message).toContain("solution_architect");
+  expect(Confirm.open.mock.calls[0][0].message).toContain("another approval");
+  expect(decide).toHaveBeenCalledTimes(1);
+  expect(decide).toHaveBeenCalledWith({
+    stepId: "s",
+    approvalId: "a",
+    action: "requestChanges",
+    comments: "Revise scope"
+  });
+  expect(changed).toHaveBeenCalledTimes(1);
+  expect(button("requestChanges")).toBeNull();
+});
+it("keeps approval and rejection at the limit", async () => {
+  review.mockResolvedValue({
+    ...revisable,
+    revisionNumber: 2,
+    remainingRevisions: 0
+  });
+  mount();
+  await flush();
+  expect(root.textContent).toContain("0 remaining");
+  expect(button("requestChanges")).toBeNull();
+  expect(button("approve")).toBeTruthy();
+  expect(button("reject")).toBeTruthy();
+});
+it("preserves feedback on a failed revision and hides controls from other viewers", async () => {
+  review.mockResolvedValue(revisable);
+  decide.mockRejectedValue({ body: { message: "Revision unavailable" } });
+  mount();
+  await flush();
+  comment("Revise");
+  button("requestChanges").click();
+  await flush();
+  expect(root.textContent).toContain("Revision unavailable");
+  expect(root.querySelector("lightning-textarea").value).toBe("Revise");
+  review.mockResolvedValue({ ...revisable, canDecide: false });
+  el.target = { stepId: "different", status: "Waiting for Approval" };
+  await flush();
+  expect(button("requestChanges")).toBeNull();
+});
 it("shows loading, an accessible error and an empty retry", async () => {
   review
     .mockRejectedValueOnce({ body: { message: "Access denied" } })

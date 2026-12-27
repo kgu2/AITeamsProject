@@ -67,6 +67,7 @@ public with sharing class AIWorkflowValidator {
     List<String> ends = new List<String>();
     Set<String> agents = new Set<String>();
     Map<String, Id> reviewers = new Map<String, Id>();
+    Map<String, Integer> costs = new Map<String, Integer>();
     Integer starts = 0;
     for (AIWorkflowDefinition.Node n : d.nodes) {
       edges.put(n.id, new List<String>());
@@ -186,6 +187,39 @@ public with sharing class AIWorkflowValidator {
         degree.put(target, degree.get(target) + 1);
       }
     }
+    for (AIWorkflowDefinition.Node node : d.nodes) {
+      if (node.type != 'approval')
+        continue;
+      try {
+        Integer cap = AIApprovalNodeHandler.revisionLimit(node);
+        if (cap == 0)
+          continue;
+        AIWorkflowDefinition.Node agent = AIApprovalNodeHandler.revisionTarget(
+          d,
+          node
+        );
+        List<String> incoming = parents.get(node.id);
+        if (incoming.size() != 1 || !agent.id.equals(incoming[0]))
+          r.fail(
+            node.id,
+            'A revision approval requires exactly one incoming success edge.'
+          );
+        costs.put(node.id, 2 * cap);
+      } catch (AIExecutionContext.ExecutionException e) {
+        r.fail(node.id, e.getMessage());
+      }
+    }
+    if (!costs.isEmpty()) {
+      Integer agentCount = 0;
+      for (AIWorkflowDefinition.Node n : d.nodes)
+        if (n.type == 'agent')
+          agentCount++;
+      if (agentCount > 150)
+        r.fail(
+          null,
+          'Revision workflows support at most 150 agents in the approval context.'
+        );
+    }
     Set<String> reached = edges.containsKey(d.startNode)
       ? walk(new List<String>{ d.startNode }, edges)
       : new Set<String>();
@@ -204,6 +238,7 @@ public with sharing class AIWorkflowValidator {
     }
     for (Integer i = 0; i < queue.size(); i++) {
       String id = queue[i];
+      depth.put(id, depth.get(id) + (costs.get(id) ?? 0));
       if (depth.get(id) > w.Max_Steps__c)
         r.fail(id, 'Path exceeds max steps.');
       for (String target : edges.get(id)) {

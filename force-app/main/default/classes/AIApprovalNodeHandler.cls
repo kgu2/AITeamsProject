@@ -1,4 +1,61 @@
 public with sharing class AIApprovalNodeHandler implements AINodeHandler {
+  public static Integer revisionLimit(AIWorkflowDefinition.Node gate) {
+    Map<String, Object> cfg = gate.config;
+    if (
+      cfg.containsKey('allowRevision') &&
+      !(cfg.get('allowRevision') instanceof Boolean)
+    )
+      throw new AIExecutionContext.ExecutionException(
+        'allowRevision must be a Boolean.'
+      );
+    if ((Boolean) cfg.get('allowRevision') != true) {
+      if (
+        cfg.containsKey('revisionTargetNodeId') ||
+        cfg.containsKey('maxRevisions')
+      )
+        throw new AIExecutionContext.ExecutionException(
+          'Enable revisions before setting a target or limit.'
+        );
+      return 0;
+    }
+    Object cap = cfg.containsKey('maxRevisions') ? cfg.get('maxRevisions') : 3;
+    if (!(cap instanceof Integer) || (Integer) cap < 1 || (Integer) cap > 10)
+      throw new AIExecutionContext.ExecutionException(
+        'maxRevisions must be an integer from 1 to 10.'
+      );
+    if (
+      !(cfg.get('revisionTargetNodeId') instanceof String) ||
+      String.isBlank((String) cfg.get('revisionTargetNodeId'))
+    )
+      throw new AIExecutionContext.ExecutionException(
+        'Provide a revision target agent.'
+      );
+    return (Integer) cap;
+  }
+  public static AIWorkflowDefinition.Node revisionTarget(
+    AIWorkflowDefinition d,
+    AIWorkflowDefinition.Node gate
+  ) {
+    AIWorkflowDefinition.Node agent = d.getNode(
+      (String) gate.config.get('revisionTargetNodeId')
+    );
+    if (
+      agent == null ||
+      agent.type != 'agent' ||
+      !gate.id.equals(agent.transitions.get('success'))
+    )
+      throw new AIExecutionContext.ExecutionException(
+        'The revision agent must lead directly to this approval.'
+      );
+    AIWorkflowDefinition.Node failed = d.getNode(
+      agent.transitions.get('failure')
+    );
+    if (failed?.type != 'end' || failed.outcome != 'Failed')
+      throw new AIExecutionContext.ExecutionException(
+        'Revision agent failure must lead to a Failed end.'
+      );
+    return agent;
+  }
   // Null denotes the persisted run creator, never the current worker.
   public static Id configuredUser(AIWorkflowDefinition.Node node) {
     Map<String, Object> config = node.config;
@@ -15,9 +72,13 @@ public with sharing class AIApprovalNodeHandler implements AINodeHandler {
       throw new AIExecutionContext.ExecutionException(
         'Invalid approval instructions.'
       );
-    if ('runInitiator'.equals(strategy) && config.size() == 2)
+    Set<String> keys = new Set<String>(config.keySet());
+    keys.removeAll(
+      new Set<String>{ 'allowRevision', 'revisionTargetNodeId', 'maxRevisions' }
+    );
+    if ('runInitiator'.equals(strategy) && keys.size() == 2)
       return null;
-    if ('specificUser'.equals(strategy) && config.size() == 3) {
+    if ('specificUser'.equals(strategy) && keys.size() == 3) {
       Id reviewer = (Id) (String) config.get('userId');
       if (reviewer != null && reviewer.getSObjectType() == User.SObjectType)
         return reviewer;
@@ -57,10 +118,35 @@ public with sharing class AIApprovalNodeHandler implements AINodeHandler {
     req.instructions = (String) node.config.get('instructions');
     Set<Id> versions = new Set<Id>();
     List<String> sources = new List<String>();
+    List<Id> sourceSteps = new List<Id>();
+    Boolean completeManifest = true;
+    Integer cap = revisionLimit(node);
+    Map<String, Object> context = new Map<String, Object>();
+    Id targetVersion;
+    if (cap > 0) {
+      AIWorkflowDefinition.Node target = revisionTarget(c.workflow, node);
+      AIExecutionContext.NodeOutput current = c.outputs.get(target.id);
+      if (current?.stepId == null || current.outcome != 'success')
+        throw new AIExecutionContext.ExecutionException(
+          'Missing completed revision target.'
+        );
+      context.put('targetStepId', current.stepId);
+      context.put('targetAgent', target.agentKey);
+      context.put('revisionNumber', current.revisionNumber ?? 0);
+      context.put('maxRevisions', cap);
+      targetVersion = current.versionId;
+    }
     for (AIWorkflowDefinition.Node source : c.workflow.nodes) {
       if (source.type != 'agent' || !c.outputs.containsKey(source.id))
         continue;
       sources.add(source.id);
+      AIExecutionContext.NodeOutput value = c.outputs.get(source.id);
+      if (value?.outcome == 'success') {
+        if (value.stepId == null)
+          completeManifest = false;
+        else
+          sourceSteps.add(value.stepId);
+      }
       Id version = c.outputs.get(source.id)?.versionId;
       if (version != null)
         versions.add(version);
@@ -68,24 +154,31 @@ public with sharing class AIApprovalNodeHandler implements AINodeHandler {
     req.artifactIds = new List<Id>();
     if (!versions.isEmpty()) {
       for (ContentVersion v : [
-        SELECT ContentDocumentId
+        SELECT Id, ContentDocumentId
         FROM ContentVersion
         WHERE Id IN :versions
         WITH USER_MODE
         ORDER BY CreatedDate DESC, Id DESC
-        LIMIT 20
-      ])
-        req.artifactIds.add(v.ContentDocumentId);
+      ]) {
+        if (v.Id == targetVersion)
+          req.artifactIds.add(0, v.ContentDocumentId);
+        else if (req.artifactIds.size() < 20)
+          req.artifactIds.add(v.ContentDocumentId);
+      }
+      if (req.artifactIds.size() > 20)
+        req.artifactIds.remove(20);
     }
-    req.contextJson = JSON.serialize(
-      new Map<String, String>{
-        'summary' => node.label +
+    if (completeManifest && sourceSteps.size() <= 150)
+      context.put('sourceStepIds', sourceSteps);
+    context.put(
+      'summary',
+      node.label +
         ' | ' +
         node.id +
         ' | Upstream agents: ' +
-        String.join(sources, ', ').left(3000)
-      }
+        String.join(sources, ', ').left(2500)
     );
+    req.contextJson = JSON.serialize(context);
     return AIApprovalService.createApproval(req);
   }
 }

@@ -229,6 +229,8 @@ public with sharing class AIWorkflowDispatcher {
       numberOfAttempt = last.Attempt_Number__c.intValue() + 1;
     }
     String executionKey = key(runId, node.id, seq, numberOfAttempt);
+    if (c.revision != null)
+      executionKey += ':revision:' + c.revision.ordinal;
     String token = EncodingUtil.convertToHex(Crypto.generateAesKey(128));
     Savepoint sp = Database.setSavepoint();
     try {

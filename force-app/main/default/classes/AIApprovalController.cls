@@ -52,6 +52,31 @@ public with sharing class AIApprovalController {
       );
     return row;
   }
+  private static Set<Id> manifest(AI_Approval__c row, AIApprovalReview dto) {
+    if (row.Context_JSON__c == null)
+      throw new AIApprovalService.ApprovalException(
+        'Review context is unavailable.'
+      );
+    Map<String, Object> context = (Map<String, Object>) JSON.deserializeUntyped(
+      row.Context_JSON__c
+    );
+    if (dto != null && context.get('maxRevisions') != null) {
+      dto.targetAgent = (String) context.get('targetAgent');
+      dto.targetStepId = (Id) context.get('targetStepId');
+      dto.maxRevisions = (Integer) context.get('maxRevisions');
+      dto.revisionNumber = (Integer) context.get('revisionNumber');
+      dto.remainingRevisions = Math.max(
+        0,
+        dto.maxRevisions - dto.revisionNumber
+      );
+    }
+    if (context.get('sourceStepIds') == null)
+      return null;
+    Set<Id> ids = new Set<Id>();
+    for (Object item : (List<Object>) context.get('sourceStepIds'))
+      ids.add((Id) item);
+    return ids;
+  }
   @AuraEnabled
   public static AIApprovalReview review(Id stepId) {
     try {
@@ -80,9 +105,10 @@ public with sharing class AIApprovalController {
       dto.canDecide =
         dto.approval.Status__c == 'Pending' &&
         AIApprovalService.validateApprover(approvalId);
-      // Step 4.3 runs are linear and immutable. Only successful preceding
-      // attempts can have contributed outputs to this execution snapshot.
-      dto.sources = [
+      // Older acyclic runs predate manifests and have no revised outputs.
+      Set<Id> allowed = manifest(dto.approval, dto);
+      dto.sources = new List<AI_Step_Run__c>();
+      for (AI_Step_Run__c item : [
         SELECT Id, Node_Key__c, Sequence__c, Attempt_Number__c, Completed_At__c
         FROM AI_Step_Run__c
         WHERE
@@ -92,7 +118,9 @@ public with sharing class AIApprovalController {
           AND Sequence__c < :step.Sequence__c
         WITH USER_MODE
         ORDER BY Sequence__c DESC
-      ];
+      ])
+        if (allowed == null || allowed.contains(item.Id))
+          dto.sources.add(item);
       return dto;
     } catch (Exception e) {
       throw problem(e);
@@ -108,6 +136,11 @@ public with sharing class AIApprovalController {
     try {
       AI_Step_Run__c step = gate(stepId);
       AI_Approval__c row = bound(step, approvalId);
+      Set<Id> allowed = manifest(row, null);
+      if (allowed != null && !allowed.contains(sourceId))
+        throw new AIApprovalService.ApprovalException(
+          'This deliverable is outside the selected review.'
+        );
       AI_Step_Run__c source = [
         SELECT Id, Output__c
         FROM AI_Step_Run__c
@@ -176,9 +209,11 @@ public with sharing class AIApprovalController {
         AIApprovalService.approve(approvalId, comments);
       else if ('reject'.equals(action))
         AIApprovalService.reject(approvalId, comments);
+      else if ('requestChanges'.equals(action))
+        AIApprovalService.requestChanges(approvalId, comments);
       else
         throw new AIApprovalService.ApprovalException(
-          'Choose Approve or Reject.'
+          'Choose a supported review decision.'
         );
     } catch (Exception e) {
       throw problem(e);

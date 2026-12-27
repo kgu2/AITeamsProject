@@ -24,7 +24,17 @@ public with sharing class AIExecutionContext {
   public Integer inputTokens = 0, outputTokens = 0, totalTokens = 0;
   public Map<String, String> metadata = new Map<String, String>();
   public Map<String, NodeOutput> outputs = new Map<String, NodeOutput>();
+  // While revising, keep the replaced output out of authoritative downstream inputs.
+  public Revision revision;
+  public class Revision {
+    public String gateId, targetId, feedback;
+    public Id approvalId;
+    public Integer ordinal;
+    public NodeOutput prior;
+  }
   public class NodeOutput {
+    public Id stepId;
+    public Integer revisionNumber;
     public String text;
     public String outcome;
     public Id versionId;
@@ -39,6 +49,11 @@ public with sharing class AIExecutionContext {
     return result?.versionId == null
       ? result?.text
       : readVersion(result.versionId);
+  }
+  public String previousDeliverable() {
+    return revision.prior.versionId == null
+      ? revision.prior.text
+      : readVersion(revision.prior.versionId);
   }
   public String encode() {
     return JSON.serialize(this);
