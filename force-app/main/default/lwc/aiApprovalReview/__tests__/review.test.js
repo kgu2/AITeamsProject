@@ -212,6 +212,37 @@ it("requires trimmed feedback and confirms the terminal effect", async () => {
   expect(changed).toHaveBeenCalledTimes(1);
   expect(button("reject")).toBeNull();
 });
+it("discards confirmation after the review disconnects and reconnects", async () => {
+  let confirm;
+  Confirm.open.mockReturnValue(new Promise((resolve) => (confirm = resolve)));
+  mount();
+  await flush();
+  button("approve").click();
+  el.remove();
+  document.body.appendChild(el);
+  confirm(true);
+  await flush();
+  expect(decide).not.toHaveBeenCalled();
+  expect(button("approve").disabled).toBe(false);
+});
+it("submits a confirmed approval once after an unchanged timeline refresh", async () => {
+  let confirm;
+  Confirm.open.mockReturnValue(new Promise((resolve) => (confirm = resolve)));
+  mount();
+  await flush();
+  button("approve").click();
+  el.target = { stepId: "s", status: "Waiting for Approval" };
+  confirm(true);
+  await flush();
+  expect(decide).toHaveBeenCalledTimes(1);
+  expect(decide).toHaveBeenCalledWith({
+    stepId: "s",
+    approvalId: "a",
+    action: "approve",
+    comments: ""
+  });
+  expect(changed).toHaveBeenCalledTimes(1);
+});
 it("honors a dismissed confirmation", async () => {
   Confirm.open.mockResolvedValue(false);
   mount();

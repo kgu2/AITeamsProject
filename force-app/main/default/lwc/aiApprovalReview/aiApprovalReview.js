@@ -29,6 +29,12 @@ export default class AiApprovalReview extends LightningElement {
   saving = false;
   generation = 0;
   preview = 0;
+  connection = 0;
+
+  disconnectedCallback() {
+    // Invalidate confirmations even if this instance is later reattached.
+    this.connection++;
+  }
 
   @api get target() {
     return this.selection;
@@ -185,6 +191,7 @@ export default class AiApprovalReview extends LightningElement {
     const stepId = this.selection.stepId;
     const approvalId = this.row.Id;
     const generation = this.generation;
+    const connection = this.connection;
     this.saving = true;
     this.feedbackError = "";
     let sent = false;
@@ -201,13 +208,15 @@ export default class AiApprovalReview extends LightningElement {
             ? "Rejection terminates workflow execution. No downstream steps will run."
             : "Approval resumes workflow execution. Downstream steps may take time and incur provider charges."
       });
-      if (
-        !confirmed ||
-        !this.isConnected ||
-        generation !== this.generation ||
-        !this.allowed
-      )
+      if (!confirmed || connection !== this.connection) return;
+      if (generation !== this.generation || !this.allowed) {
+        this.toast(
+          "Review changed",
+          "No decision was sent. Refresh and check the current approval.",
+          "warning"
+        );
         return;
+      }
       sent = true;
       await decide({ stepId, approvalId, action, comments });
       if (this.selection?.stepId === stepId) this.comments = "";
@@ -231,7 +240,7 @@ export default class AiApprovalReview extends LightningElement {
       if (this.selection?.stepId === stepId) this.feedbackError = message;
       this.toast("Approval review", message, "error");
     } finally {
-      if (sent && this.isConnected) {
+      if (sent && connection === this.connection) {
         if (generation === this.generation) this.load();
         this.dispatchEvent(
           new CustomEvent("reviewchange", { detail: { stepId } })
