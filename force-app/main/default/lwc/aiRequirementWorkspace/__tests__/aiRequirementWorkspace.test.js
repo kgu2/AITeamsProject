@@ -106,6 +106,24 @@ afterEach(() => {
   document.body.removeChild(document.body.firstChild);
   jest.restoreAllMocks();
 });
+it("requires a project for repository workflows only at submission", async () => {
+  preview.mockResolvedValue({ requiresProject: true, lines: [] });
+  change("Name", "Review");
+  change("Description__c", "Read repository");
+  change("Workflow__c", "w");
+  await flush();
+  expect(root.querySelector("lightning-record-picker").label).toContain(
+    "required to run"
+  );
+  button("Submit & Run").click();
+  await flush();
+  expect(root.textContent).toContain("Select an AI Project");
+  expect(launch).not.toHaveBeenCalled();
+  expect(Confirm.open).not.toHaveBeenCalled();
+  button("Save Draft").click();
+  await flush();
+  expect(saveDraft).toHaveBeenCalled();
+});
 it("saves the selected project with the draft", async () => {
   change("Name", "Repository review");
   change("Description__c", "Review the README");

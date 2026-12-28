@@ -146,7 +146,7 @@
               disabled={disableForm}
             ></lightning-combobox>
             <lightning-record-picker
-              label="AI Project (optional)"
+              label={projectLabel}
               object-api-name="AI_Project__c"
               value={record.Project__c}
               onchange={selectProject}

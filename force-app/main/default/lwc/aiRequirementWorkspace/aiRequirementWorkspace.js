@@ -208,6 +208,11 @@ export default class AiRequirementWorkspace extends NavigationMixin(
     if (workflowId && this.workflows.some((w) => w.value === workflowId))
       this.flow = await preview({ workflowId });
   }
+  get projectLabel() {
+    return this.flow?.requiresProject
+      ? "AI Project (required to run)"
+      : "AI Project (optional)";
+  }
   selectProject(event) {
     this.record = { ...this.record, Project__c: event.detail.recordId || null };
     this.dirty = true;
@@ -228,6 +233,11 @@ export default class AiRequirementWorkspace extends NavigationMixin(
       .every(Boolean);
     if (run && !this.flow)
       this.error = "Select an available published workflow.";
+    if (run && this.flow?.requiresProject && !this.record.Project__c) {
+      this.error =
+        "Select an AI Project with a verified GitHub connection before submitting this workflow.";
+      return false;
+    }
     return valid && (!run || !!this.flow);
   }
   async persist() {

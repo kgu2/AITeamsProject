@@ -264,6 +264,40 @@ private class AIToolLoopTest {
     Test.stopTest();
   }
   @IsTest
+  static void projectLaunchGuidance() {
+    Id workflow = [SELECT Id FROM AI_Workflow__c LIMIT 1].Id;
+    Assert.areEqual(
+      true,
+      AIRequirementController.preview(workflow).get('requiresProject')
+    );
+    AI_Requirement__c draft = new AI_Requirement__c(
+      Name = 'Review',
+      Description__c = 'Read repository',
+      Workflow__c = workflow
+    );
+    insert draft;
+    AI_Project__c offline = new AI_Project__c(Name = 'Offline');
+    insert offline;
+    for (
+      String message : new List<String>{
+        'Select an AI Project',
+        'Test Connection'
+      }
+    ) {
+      String rev = (String) AIRequirementController.detail(draft.Id)
+        .get('revision');
+      try {
+        AIRequirementController.launch(draft.Id, rev, null);
+        Assert.fail();
+      } catch (AuraHandledException e) {
+        Assert.isTrue(e.getMessage().contains(message), e.getMessage());
+      }
+      Assert.isTrue(AIRequirementController.history(draft.Id).isEmpty());
+      draft.Project__c = offline.Id;
+      update draft;
+    }
+  }
+  @IsTest
   static void multiple() {
     Test.startTest();
     AIExecutionContext c = context('multi');

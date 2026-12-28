@@ -172,6 +172,23 @@ public with sharing class AIRequirementService {
       Database.rollback(sp);
       if (e instanceof InvalidRequestException)
         throw e;
+      // Only relay fixed project validation messages, never raw DML or callout diagnostics.
+      if (e instanceof AIExecutionContext.ExecutionException) {
+        if (
+          e.getMessage() ==
+          'Select an AI Project for agents with repository tools.'
+        )
+          throw new InvalidRequestException(
+            'Select an AI Project before submitting this workflow. Its agents use repository tools.'
+          );
+        if (
+          e.getMessage() ==
+          'Verify GitHub on an accessible AI Project before launch.'
+        )
+          throw new InvalidRequestException(
+            'Check your AI Project access and run Test Connection on the project before submitting.'
+          );
+      }
       throw new InvalidRequestException(
         'Could not start execution. Check workflow availability, permissions and active runs.'
       );
@@ -200,7 +217,10 @@ public with sharing class AIRequirementService {
       throw new InvalidRequestException('Workflow preview unavailable.');
     AIWorkflowDefinition def = AIWorkflowParser.parse(w.Definition_JSON__c);
     List<String> lines = new List<String>();
+    Set<String> keys = new Set<String>();
     for (AIWorkflowDefinition.Node n : def.nodes) {
+      if (n.type == 'agent')
+        keys.add(n.agentKey);
       List<String> routes = new List<String>();
       for (String key : n.transitions.keySet())
         routes.add(key + ' → ' + n.transitions.get(key));
@@ -214,7 +234,22 @@ public with sharing class AIRequirementService {
           String.join(routes, ', ')
       );
     }
+    Boolean requiresProject = false;
+    if (!keys.isEmpty()) {
+      for (AI_Agent__c agent : [
+        SELECT Tool_Configuration__c
+        FROM AI_Agent__c
+        WHERE Agent_Key__c IN :keys AND Is_Active__c = TRUE
+        WITH USER_MODE
+      ]) {
+        if (!AIToolRegistry.parse(agent.Tool_Configuration__c).isEmpty()) {
+          requiresProject = true;
+          break;
+        }
+      }
+    }
     return new Map<String, Object>{
+      'requiresProject' => requiresProject,
       'description' => w.Description__c,
       'steps' => w.Max_Steps__c,
       'retries' => w.Max_Retries__c,
