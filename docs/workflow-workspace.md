@@ -21,6 +21,8 @@ The development org contains WORKSPACE_VERIFICATION_V1 (published) and WORKSPACE
 
 ## Editing rules
 
+See [Human Approval configuration and verification](workflow-builder-approvals.md) for reviewer assignment, approved routing and revision targets. Changing a node ID updates revision references. Unlink a revision target before removing it.
+
 Renaming an ID repairs startNode, transition targets and decision outcome paths. A referenced node cannot be removed until its incoming links and dependent paths are changed. Changing type asks for confirmation because it resets the type-specific configuration and outgoing transitions.
 
 Decisions accept the [existing deterministic operators and context paths](orchestration.md). Start-node token limits can be set in the form. The two-hour execution deadline is fixed by the run service. **Preview** lists nodes in definition order and shows their named routes. It does not execute a workflow, submit requirements or call a model.

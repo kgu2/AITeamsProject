@@ -133,6 +133,10 @@ private class AIRevisionTest {
     Assert.isTrue(AIWorkflowValidator.validate(w).isValid);
     for (
       String bad : new List<String>{
+        graph().replace('"revisionTargetNodeId":"design",', ''),
+        graph().replace('"approved":"dev"', '"rejected":"dev"'),
+        graph().replace('"id":"design"', '"id":"deleted"'),
+        graph().replace('"success":"design"', '"success":"review"'),
         graph().replace('"maxRevisions":2', '"maxRevisions":0'),
         graph().replace('"maxRevisions":2', '"maxRevisions":11'),
         graph().replace('"maxRevisions":2', '"maxRevisions":1.5'),
@@ -156,6 +160,48 @@ private class AIRevisionTest {
     w.Definition_JSON__c = graph();
     w.Max_Steps__c = 15;
     Assert.isFalse(AIWorkflowValidator.validate(w).isValid);
+  }
+  @IsTest
+  static void builderVersions() {
+    AI_Approval__c gate = pending();
+    AI_Run__c run = AIRunService.state(gate.Run__c);
+    Id cloneId = AIWorkflowController.createDraftVersion(run.Workflow__c);
+    Map<String, Object> editor = AIWorkflowController.editor(cloneId);
+    AI_Workflow__c draft = (AI_Workflow__c) editor.get('record');
+    Assert.areEqual(graph(), draft.Definition_JSON__c);
+    draft.Definition_JSON__c = graph()
+      .replace('"revisionTargetNodeId":"design",', '');
+    AIWorkflowController.saveDraft(draft, (String) editor.get('revision'));
+    editor = AIWorkflowController.editor(cloneId);
+    Assert.isFalse(
+      AIWorkflowController.publishReviewed(
+          cloneId,
+          (String) editor.get('revision')
+        )
+        .isValid
+    );
+    draft.Definition_JSON__c = graph()
+      .replace('Check design', 'New instructions')
+      .replace('"maxRevisions":2', '"maxRevisions":1');
+    AIWorkflowController.saveDraft(draft, (String) editor.get('revision'));
+    editor = AIWorkflowController.editor(cloneId);
+    Assert.isTrue(
+      AIWorkflowController.publishReviewed(
+          cloneId,
+          (String) editor.get('revision')
+        )
+        .isValid
+    );
+    Assert.areEqual(
+      run.Workflow_Snapshot__c,
+      AIRunService.state(run.Id).Workflow_Snapshot__c
+    );
+    AIApprovalReview review = AIApprovalController.review(gate.Step_Run__c);
+    Assert.areEqual('Check design', review.approval.Instructions__c);
+    Assert.areEqual(2, review.maxRevisions);
+    Assert.areEqual(UserInfo.getUserId(), review.approval.Assigned_To__c);
+    request(gate);
+    Assert.areEqual('design', AIRunService.state(run.Id).Current_Node_Key__c);
   }
   @IsTest
   static void atomicRequest() {
@@ -250,6 +296,21 @@ private class AIRevisionTest {
     } catch (AuraHandledException e) {
       Assert.isTrue(e.getMessage().contains('outside'));
     }
+  }
+  @IsTest
+  static void rejectAtLimit() {
+    AI_Approval__c original = pending();
+    request(original);
+    Test.startTest();
+    deliver(original.Run__c, 'revised');
+    request(pending());
+    deliverLater(original.Run__c, 'final design');
+    Test.stopTest();
+    AI_Approval__c last = pending();
+    Assert.areEqual(
+      0,
+      AIApprovalController.review(last.Step_Run__c).remainingRevisions
+    );
     AIApprovalService.reject(last.Id, 'Decline');
     Assert.areEqual('Rejected', AIRunService.state(last.Run__c).Status__c);
   }

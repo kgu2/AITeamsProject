@@ -2,6 +2,7 @@ export const names = {
   start: ["success"],
   agent: ["success", "failure"],
   decision: ["match", "otherwise"],
+  approval: ["approved"],
   end: []
 };
 export const blank = () => ({ schemaVersion: 1, startNode: "", nodes: [] });
@@ -51,6 +52,8 @@ export function createNode(type, nodes) {
   let id = type,
     index = 1;
   const ids = new Set(nodes.map((node) => node.id));
+  for (const n of nodes)
+    if (n.type === "approval") ids.add(n.config?.revisionTargetNodeId);
   while (ids.has(id)) id = type + "_" + ++index;
   const node = {
     id,
@@ -65,6 +68,10 @@ export function createNode(type, nodes) {
       operator: "equals",
       value: "High"
     };
+  if (type === "approval") {
+    node.label = "Human Approval";
+    node.config = { assignment: "runInitiator", instructions: "" };
+  }
   return node;
 }
 export function references(graph, id) {
@@ -72,6 +79,7 @@ export function references(graph, id) {
     (n) =>
       n.id !== id &&
       (Object.values(n.transitions || {}).includes(id) ||
+        (n.type === "approval" && n.config?.revisionTargetNodeId === id) ||
         (n.type === "decision" &&
           n.config?.path === "outputs." + id + ".outcome"))
   );
@@ -113,6 +121,8 @@ export function replaceNode(graph, index, next) {
         );
       copy.config = { ...n.config, path: "outputs." + next.id + ".outcome" };
     }
+    if (n.type === "approval" && n.config?.revisionTargetNodeId === old.id)
+      copy.config = { ...n.config, revisionTargetNodeId: next.id };
     return copy;
   });
   return { ...graph, startNode, nodes };

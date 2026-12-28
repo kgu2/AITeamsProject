@@ -13,6 +13,7 @@
       >Label<input
         class="slds-input"
         name="label"
+        required={isApproval}
         value={node.label}
         onchange={change}
     /></label>
@@ -30,6 +31,101 @@
         </option>
       </select></label
     >
+    <template lwc:if={isApproval}>
+      <label
+        >Approver assignment<select
+          name="assignment"
+          class="slds-select"
+          required
+          onchange={config}
+        >
+          <option value="">Choose assignment</option>
+          <option value="runInitiator">Run Initiator</option>
+          <option value="specificUser">Specific User</option>
+        </select></label
+      >
+      <lightning-record-picker
+        lwc:if={specificUser}
+        object-api-name="User"
+        label="Active Salesforce user"
+        filter={activeFilter}
+        value={cfg.userId}
+        required
+        disabled={locked}
+        onchange={chooseReviewer}
+      ></lightning-record-picker>
+      <lightning-textarea
+        class="wide"
+        name="instructions"
+        label="Review instructions"
+        field-level-help="Shown to the reviewer at this gate."
+        required
+        maxlength="8192"
+        disabled={locked}
+        value={cfg.instructions}
+        onchange={config}
+      ></lightning-textarea>
+      <lightning-input
+        class="wide"
+        type="checkbox"
+        name="allowRevision"
+        label="Allow Revisions"
+        checked={revisions}
+        disabled={locked}
+        onchange={toggleRevision}
+      ></lightning-input>
+      <template lwc:if={revisions}>
+        <label
+          >Revision target<select
+            class="slds-select"
+            required
+            name="revisionTargetNodeId"
+            onchange={config}
+          >
+            <option value="">Choose an agent node</option>
+            <option lwc:if={invalidTarget} value={cfg.revisionTargetNodeId}>
+              Invalid target — {cfg.revisionTargetNodeId}
+            </option>
+            <option
+              for:each={eligible}
+              for:item="agent"
+              key={agent.id}
+              value={agent.id}
+            >
+              {agent.label} ({agent.id})
+            </option>
+          </select></label
+        >
+        <label
+          >Maximum revisions<input
+            type="number"
+            name="maxRevisions"
+            class="slds-input"
+            min="1"
+            max="10"
+            step="1"
+            required
+            value={limit}
+            onchange={config}
+        /></label>
+        <p class="wide">
+          Request Changes reruns the only agent feeding this gate and returns
+          here. Connect its success directly here and its failure to a Failed
+          end.
+        </p>
+      </template>
+      <p class="wide">
+        Approval continues to the selected node. Rejection terminates the run.
+      </p>
+      <span
+        class="wide"
+        role="alert"
+        for:each={problems}
+        for:item="problem"
+        key={problem}
+        >{problem}</span
+      >
+    </template>
     <label lwc:if={isStart}
       >Token budget<input
         class="slds-input"
@@ -140,7 +236,8 @@
       </select></label
     >
   </fieldset>
-  <button lwc:if={locked} disabled class="slds-button">
+  <template lwc:if={isApproval}></template>
+  <button lwc:elseif={locked} disabled class="slds-button">
     View configuration in JSON
   </button>
   <button lwc:else class="slds-button slds-m-top_small" onclick={editConfig}>

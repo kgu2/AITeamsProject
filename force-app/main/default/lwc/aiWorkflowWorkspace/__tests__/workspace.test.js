@@ -77,7 +77,7 @@ const edit = async (el, value, event = "change") => {
   await flush();
 };
 const child = () => find("c-ai-workflow-node-editor").shadowRoot;
-async function mount(status = "Draft") {
+async function mount(status = "Draft", definition = graph) {
   workspace.mockResolvedValue({
     workflows: [row, { ...row, Id: "two", Name: "Second" }],
     agents: [],
@@ -88,7 +88,7 @@ async function mount(status = "Draft") {
     record: {
       ...row,
       Status__c: status,
-      Definition_JSON__c: JSON.stringify(graph)
+      Definition_JSON__c: JSON.stringify(definition)
     },
     revision: "rev",
     editable: true
@@ -99,6 +99,173 @@ async function mount(status = "Draft") {
   await flush();
   await click("[data-id=one]");
 }
+const field = (name) =>
+  Array.from(
+    child().querySelectorAll("input,select,lightning-input,lightning-textarea")
+  ).find((el) => el.name === name) || null;
+const selectNode = async (index) =>
+  click('.split [data-index="' + index + '"]');
+const toggle = async (checked) => {
+  const input = field("allowRevision");
+  input.checked = checked;
+  input.dispatchEvent(new CustomEvent("change"));
+  await flush();
+};
+const design = {
+  ...graph,
+  nodes: [
+    {
+      ...graph.nodes[0],
+      transitions: { success: "arch" },
+      config: { maxTokens: 8000 }
+    },
+    graph.nodes[1],
+    {
+      id: "arch",
+      type: "agent",
+      label: "Architect",
+      agentKey: "solution_architect",
+      transitions: { success: "approval", failure: "failed" }
+    },
+    { id: "failed", type: "end", outcome: "Failed" }
+  ]
+};
+it("configures and reopens an approval without changing agent settings", async () => {
+  await mount("Draft", design);
+  await click("[data-view=nodes]");
+  await edit(find("[name=newType]"), "approval");
+  button("Add node").click();
+  await flush();
+  expect(field("agentKey")).toBeNull();
+  expect(field("assignment").value).toBe("runInitiator");
+  expect(child().textContent).toContain("Enter review instructions");
+  await edit(field("assignment"), "specificUser");
+  const picker = child().querySelector("lightning-record-picker");
+  expect(picker.objectApiName).toBe("User");
+  expect(picker.filter.criteria[0]).toMatchObject({
+    fieldPath: "IsActive",
+    value: true
+  });
+  expect(child().textContent).toContain("Choose an active Salesforce user");
+  const userId = "005000000000001AAA";
+  picker.dispatchEvent(
+    new CustomEvent("change", { detail: { recordId: userId } })
+  );
+  await flush();
+  const instructions = "Check design.\nReview dependencies.";
+  await edit(field("instructions"), instructions);
+  await edit(field("approved"), "end");
+  await toggle(true);
+  expect(field("maxRevisions").value).toBe("3");
+  expect(
+    Array.from(field("revisionTargetNodeId").options, (o) => o.value)
+  ).toEqual(["", "arch"]);
+  await edit(field("revisionTargetNodeId"), "arch");
+  await edit(field("maxRevisions"), "11");
+  expect(child().textContent).toContain("whole number");
+  await edit(field("maxRevisions"), "2");
+  expect(child().querySelector("[role=alert]")).toBeNull();
+  await click("[data-view=json]");
+  const saved = JSON.parse(find(".code").value);
+  expect(saved.nodes.slice(0, 4)).toEqual(design.nodes);
+  expect(saved.nodes[4]).toMatchObject({
+    type: "approval",
+    transitions: { approved: "end" },
+    config: {
+      assignment: "specificUser",
+      userId,
+      instructions,
+      allowRevision: true,
+      revisionTargetNodeId: "arch",
+      maxRevisions: 2
+    }
+  });
+  saveDraft.mockResolvedValueOnce("one");
+  editor.mockResolvedValueOnce({
+    record: { ...row, Definition_JSON__c: JSON.stringify(saved) },
+    revision: "saved",
+    editable: true
+  });
+  button("Save draft").click();
+  await flush();
+  expect(
+    JSON.parse(saveDraft.mock.calls[0][0].draft.Definition_JSON__c)
+  ).toEqual(saved);
+  await click("[data-view=nodes]");
+  await selectNode(4);
+  expect(child().querySelector("lightning-record-picker").value).toBe(userId);
+  expect(field("instructions").value).toBe(instructions);
+  expect(field("revisionTargetNodeId").value).toBe("arch");
+  await toggle(false);
+  expect(field("maxRevisions")).toBeNull();
+  await edit(field("assignment"), "runInitiator");
+  await click("[data-view=json]");
+  expect(JSON.parse(find(".code").value).nodes[4].config).toEqual({
+    assignment: "runInitiator",
+    allowRevision: false,
+    instructions
+  });
+});
+it("locks the reviewer and revision controls on a published gate", async () => {
+  await mount("Published", {
+    ...design,
+    nodes: [
+      ...design.nodes,
+      {
+        id: "approval",
+        type: "approval",
+        label: "Review",
+        transitions: { approved: "end" },
+        config: {
+          instructions: "Review",
+          assignment: "specificUser",
+          userId: "005000000000001AAA",
+          allowRevision: true,
+          revisionTargetNodeId: "arch"
+        }
+      }
+    ]
+  });
+  await click("[data-view=nodes]");
+  await selectNode(4);
+  expect(child().querySelector("fieldset").disabled).toBe(true);
+  expect(child().querySelector("lightning-record-picker").disabled).toBe(true);
+  expect(field("allowRevision").disabled).toBe(true);
+  expect(field("instructions").disabled).toBe(true);
+});
+it("remaps explicit IDs and flags broken revision routes without replacing a target", async () => {
+  await mount("Draft", {
+    ...design,
+    nodes: [
+      ...design.nodes,
+      {
+        id: "approval",
+        type: "approval",
+        label: "Review",
+        transitions: { approved: "end" },
+        config: {
+          instructions: "Review",
+          assignment: "runInitiator",
+          allowRevision: true,
+          revisionTargetNodeId: "arch"
+        }
+      }
+    ]
+  });
+  await click("[data-view=nodes]");
+  await selectNode(2);
+  await edit(field("label"), "Renamed");
+  await edit(field("id"), "design");
+  await selectNode(4);
+  expect(field("revisionTargetNodeId").value).toBe("design");
+  expect(field("revisionTargetNodeId").textContent).toContain("Renamed");
+  await selectNode(2);
+  await edit(field("failure"), "end");
+  await selectNode(4);
+  expect(field("revisionTargetNodeId").value).toBe("design");
+  expect(field("revisionTargetNodeId").textContent).toContain("Invalid target");
+  expect(child().textContent).toContain("eligible revision target");
+});
 afterEach(() => {
   document.body.replaceChildren();
   jest.restoreAllMocks();

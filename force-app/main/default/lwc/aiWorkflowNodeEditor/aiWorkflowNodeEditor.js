@@ -14,6 +14,109 @@ const paths = [
 export default class AiWorkflowNodeEditor extends LightningElement {
   @api node;
   @api nodes;
+  @api startNode;
+  activeFilter = {
+    criteria: [{ fieldPath: "IsActive", operator: "eq", value: true }]
+  };
+  get isApproval() {
+    return this.node.type === "approval";
+  }
+  get specificUser() {
+    return this.cfg.assignment === "specificUser";
+  }
+  get revisions() {
+    return this.cfg.allowRevision === true;
+  }
+  get limit() {
+    return this.cfg.maxRevisions === undefined ? 3 : this.cfg.maxRevisions;
+  }
+  reachable(from, to) {
+    const pending = [from],
+      seen = new Set();
+    while (pending.length) {
+      const id = pending.pop();
+      if (!id || seen.has(id)) continue;
+      if (id === to) return true;
+      seen.add(id);
+      pending.push(
+        ...Object.values(this.nodes.find((n) => n.id === id)?.transitions || {})
+      );
+    }
+    return false;
+  }
+  get eligible() {
+    const incoming = this.nodes.filter((n) =>
+      Object.values(n.transitions || {}).includes(this.node.id)
+    );
+    if (incoming.length !== 1) return [];
+    return incoming.filter(
+      (n) =>
+        n.type === "agent" &&
+        n.transitions.success === this.node.id &&
+        this.nodes.some(
+          (f) =>
+            f.id === n.transitions.failure &&
+            f.type === "end" &&
+            f.outcome === "Failed"
+        ) &&
+        this.reachable(this.startNode, n.id) &&
+        !this.reachable(this.node.id, n.id)
+    );
+  }
+  get invalidTarget() {
+    return (
+      this.cfg.revisionTargetNodeId &&
+      !this.eligible.some((n) => n.id === this.cfg.revisionTargetNodeId)
+    );
+  }
+  get problems() {
+    const errors = [];
+    if (!this.node.label?.trim() || this.node.label.length > 255)
+      errors.push("Enter a display name of 1–255 characters.");
+    if (!["specificUser", "runInitiator"].includes(this.cfg.assignment))
+      errors.push("Choose an approver assignment.");
+    if (
+      this.specificUser &&
+      !/^005[a-zA-Z0-9]{12}([a-zA-Z0-9]{3})?$/.test(this.cfg.userId)
+    )
+      errors.push("Choose an active Salesforce user.");
+    if (
+      typeof this.cfg.instructions !== "string" ||
+      !this.cfg.instructions.trim() ||
+      this.cfg.instructions.length > 8192
+    )
+      errors.push("Enter review instructions of 1–8192 characters.");
+    const next = this.node.transitions?.approved;
+    if (
+      !this.targets.some((n) => n.id === next) ||
+      this.reachable(next, this.node.id) ||
+      Object.keys(this.node.transitions || {}).length !== 1
+    )
+      errors.push(
+        "Choose a valid approved continuation without a loop. Only approved routing is supported."
+      );
+    if (this.revisions) {
+      if (!this.cfg.revisionTargetNodeId || this.invalidTarget)
+        errors.push(
+          "Select an eligible revision target. Check incoming and failure routes."
+        );
+      if (!Number.isInteger(this.limit) || this.limit < 1 || this.limit > 10)
+        errors.push("Maximum revisions must be a whole number from 1 to 10.");
+    }
+    return errors;
+  }
+  chooseReviewer(event) {
+    const config = { ...this.cfg, userId: event.detail.recordId };
+    if (!config.userId) delete config.userId;
+    this.emit({ ...this.node, config });
+  }
+  toggleRevision(event) {
+    const config = { ...this.cfg, allowRevision: event.target.checked };
+    delete config.revisionTargetNodeId;
+    if (config.allowRevision) config.maxRevisions = 3;
+    else delete config.maxRevisions;
+    this.emit({ ...this.node, config });
+  }
   @api agents;
   @api locked;
   @api types;
@@ -21,7 +124,7 @@ export default class AiWorkflowNodeEditor extends LightningElement {
   get options() {
     return this.types.map((value) => ({
       value,
-      label: value,
+      label: value === "approval" ? "Human Approval" : value,
       selected: value === this.node.type
     }));
   }
@@ -152,6 +255,8 @@ export default class AiWorkflowNodeEditor extends LightningElement {
       delete updated.agentKey;
       delete updated.config;
       delete updated.outcome;
+      if (type === "approval")
+        updated.config = { assignment: "runInitiator", instructions: "" };
       if (type === "end") updated.outcome = "Completed";
       if (type === "decision")
         updated.config = {
@@ -167,7 +272,9 @@ export default class AiWorkflowNodeEditor extends LightningElement {
       const name = select.name;
       const value = this.transitionNames.includes(name)
         ? this.node.transitions?.[name]
-        : ["path", "operator"].includes(name)
+        : ["path", "operator", "assignment", "revisionTargetNodeId"].includes(
+              name
+            )
           ? this.cfg[name]
           : this.node[name];
       select.value = value || "";
@@ -190,6 +297,7 @@ export default class AiWorkflowNodeEditor extends LightningElement {
             ? null
             : Number(value)
           : value;
+    if (name === "assignment" && value !== "specificUser") delete config.userId;
     if (name === "operator" && value === "exists") delete config.value;
     if (name === "path") {
       const numeric = value === "sequence" || value.startsWith("usage.");

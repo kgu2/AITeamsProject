@@ -175,6 +175,9 @@ textarea {
 .routes li[data-type="end"] {
   border-left-color: #2e844a;
 }
+.routes li[data-type="approval"] {
+  border-left-color: #dd7a01;
+}
 .routes li[data-type="decision"] {
   border-left-color: #9050e9;
 }

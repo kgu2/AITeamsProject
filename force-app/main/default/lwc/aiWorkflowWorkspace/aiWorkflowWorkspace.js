@@ -37,6 +37,10 @@ export default class AiWorkflowWorkspace extends LightningElement {
   result;
   addType = "start";
   types = Object.keys(names);
+  typeOptions = this.types.map((value) => ({
+    value,
+    label: value === "approval" ? "Human Approval" : value
+  }));
   renderedCallback() {
     // Native textareas and selects use their live value, not a value attribute.
     const area = this.template.querySelector("textarea");
@@ -181,6 +185,8 @@ export default class AiWorkflowWorkspace extends LightningElement {
     const ids = new Set(this.graph.nodes.map((n) => n.id));
     return this.graph.nodes.map((n, i) => ({
       ...n,
+      approval: n.type === "approval",
+      typeLabel: n.type === "approval" ? "Human Approval" : n.type,
       selected: i === this.index,
       idx: i,
       entry: n.id === this.graph.startNode,
@@ -355,7 +361,7 @@ export default class AiWorkflowWorkspace extends LightningElement {
     const refs = references(this.graph, id);
     if (refs.length) {
       this.error =
-        "Update links or decision paths on " +
+        "Update links, revision targets or decision paths on " +
         refs.map((n) => n.id).join(", ") +
         " before removing " +
         id +

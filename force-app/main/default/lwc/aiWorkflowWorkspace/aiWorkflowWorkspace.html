@@ -240,12 +240,12 @@
                   value={addType}
                 >
                   <option
-                    for:each={types}
+                    for:each={typeOptions}
                     for:item="type"
-                    key={type}
-                    value={type}
+                    key={type.value}
+                    value={type.value}
                   >
-                    {type}
+                    {type.label}
                   </option>
                 </select></label
               >
@@ -268,13 +268,23 @@
                   aria-pressed={n.selected}
                   onclick={focusNode}
                 >
-                  <strong>{n.label}</strong><small>{n.type} · {n.id}</small>
+                  <strong
+                    ><lightning-icon
+                      lwc:if={n.approval}
+                      icon-name="utility:approval"
+                      size="x-small"
+                      alternative-text="Human Approval"
+                      class="slds-m-right_x-small"
+                    ></lightning-icon
+                    >{n.label}</strong
+                  ><small>{n.typeLabel} · {n.id}</small>
                 </button>
               </div>
               <div>
                 <c-ai-workflow-node-editor
                   node={selected}
                   nodes={graph.nodes}
+                  start-node={graph.startNode}
                   agents={catalog.agents}
                   types={types}
                   locked={frozen}
@@ -330,7 +340,7 @@
             <ol class="routes">
               <li for:each={nodes} for:item="n" key={n.id} data-type={n.type}>
                 <div>
-                  <span class="slds-badge">{n.type}</span>
+                  <span class="slds-badge">{n.typeLabel}</span>
                   <strong>{n.label}</strong
                   ><small>{n.id} {n.agentKey} {n.outcome}</small>
                 </div>

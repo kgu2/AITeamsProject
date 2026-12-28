@@ -223,6 +223,18 @@ private class AIApprovalIntegrationTest {
     ];
   }
   @IsTest
+  static void unavailableReviewer() {
+    User other = reviewer();
+    other.IsActive = false;
+    update as system other;
+    AI_Workflow__c w = AIWorkflowTest.draft();
+    w.Definition_JSON__c = graph(other.Id);
+    Assert.isFalse(AIWorkflowValidator.validate(w).isValid);
+    w.Definition_JSON__c = graph(other.Id)
+      .replace(',"userId":"' + other.Id + '"', '');
+    Assert.isFalse(AIWorkflowValidator.validate(w).isValid);
+  }
+  @IsTest
   static void configuration() {
     AI_Workflow__c w = AIWorkflowTest.draft();
     String valid = graph(reviewer().Id);

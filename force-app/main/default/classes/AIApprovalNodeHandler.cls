@@ -160,7 +160,7 @@ public with sharing class AIApprovalNodeHandler implements AINodeHandler {
         WITH USER_MODE
         ORDER BY CreatedDate DESC, Id DESC
       ]) {
-        if (v.Id == targetVersion)
+        if (v.Id == targetVersion && !req.artifactIds.isEmpty())
           req.artifactIds.add(0, v.ContentDocumentId);
         else if (req.artifactIds.size() < 20)
           req.artifactIds.add(v.ContentDocumentId);
