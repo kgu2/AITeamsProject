@@ -84,6 +84,58 @@ private class AIApprovalServiceTest {
     }
   }
   @IsTest
+  static void inboxPages() {
+    AIApprovalService.Request req = request();
+    Id one = AIApprovalService.createApproval(req);
+    Assert.areEqual(one, AIApprovalService.createApproval(req));
+    Assert.areEqual(1, AIApprovalNotification.scheduled.size());
+    Assert.areEqual(one, AIApprovalNotification.scheduled[0]);
+    req.attempt++;
+    AIApprovalNotification.simulateFailure = true;
+    Id two = AIApprovalService.createApproval(req);
+    Assert.areEqual(1, AIApprovalNotification.failures);
+    AIApprovalService.pageSize = 1;
+    AIApprovalPage page = AIApprovalController.inbox('Pending', '', null, null);
+    Assert.areEqual(2, page.pending);
+    Assert.isTrue(page.more);
+    AI_Approval__c top = page.rows[0];
+    AIApprovalPage next = AIApprovalController.inbox(
+      'Pending',
+      null,
+      top.Requested_At__c,
+      top.Id
+    );
+    Assert.isFalse(next.more);
+    Assert.areEqual(
+      new Set<Id>{ one, two },
+      new Set<Id>{ top.Id, next.rows[0].Id }
+    );
+    Assert.areEqual(
+      top.Id,
+      AIApprovalController.inbox('Pending', top.Name, null, null).rows[0].Id
+    );
+    Assert.isTrue(
+      AIApprovalController.inbox('Pending', 'absent', null, null).rows.isEmpty()
+    );
+    AIApprovalService.approve(one, null);
+    AIApprovalService.cancelApproval(two);
+    page = AIApprovalController.inbox('History', null, null, null);
+    Assert.areEqual(0, page.pending);
+    Assert.isTrue(page.more);
+    top = page.rows[0];
+    next = AIApprovalController.inbox(
+      'History',
+      null,
+      top.LastModifiedDate,
+      top.Id
+    );
+    Assert.areNotEqual(top.Id, next.rows[0].Id);
+    Assert.areEqual(
+      two,
+      AIApprovalController.inbox('Cancelled', null, null, null).rows[0].Id
+    );
+  }
+  @IsTest
   static void createReplayAndFiles() {
     AIApprovalService.Request req = request();
     ContentVersion version = new ContentVersion(

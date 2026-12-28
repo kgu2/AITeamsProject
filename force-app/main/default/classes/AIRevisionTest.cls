@@ -321,6 +321,9 @@ private class AIRevisionTest {
     Test.startTest();
     deliver(row.Run__c, 'revised');
     AI_Approval__c second = pending();
+    Assert.areEqual(second.Id, AIApprovalNotification.scheduled[0]);
+    new AIApprovalNotification(second.Id).execute(null);
+    Assert.isTrue(AIApprovalNotification.body.contains('Revision 1'));
     AIApprovalService.approve(second.Id, null);
     AIWorkflowDispatcher.claim(row.Run__c, row.Run__c);
     deliverLater(row.Run__c, 'developer output');

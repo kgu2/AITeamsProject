@@ -1,0 +1,129 @@
+<template>
+  <lightning-card title="My Approvals" icon-name="utility:approval">
+    <lightning-button
+      slot="actions"
+      label="Refresh"
+      onclick={refresh}
+      disabled={loading}
+    ></lightning-button>
+    <div class="slds-p-horizontal_medium">
+      <span class="slds-badge slds-theme_info" aria-live="polite"
+        >Pending · {count}</span
+      >
+      <form class="filters slds-m-vertical_medium" onsubmit={submit}>
+        <label
+          >Status<select
+            class="slds-select"
+            disabled={loading}
+            onchange={filter}
+          >
+            <option for:each={filters} for:item="item" key={item} value={item}>
+              {item}
+            </option>
+          </select></label
+        >
+        <label
+          >Search approvals, workflows, runs or steps<input
+            type="search"
+            class="slds-input"
+            maxlength="100"
+            value={search}
+            oninput={input}
+        /></label>
+        <button
+          class="slds-button slds-button_brand"
+          disabled={loading}
+          type="submit"
+        >
+          Search
+        </button>
+      </form>
+      <div lwc:if={loading} class="slds-is-relative slds-p-around_large">
+        <lightning-spinner
+          size="small"
+          alternative-text="Loading approvals"
+        ></lightning-spinner>
+      </div>
+      <p lwc:elseif={error} role="alert" class="slds-text-color_error">
+        {error}
+      </p>
+      <div lwc:elseif={rows.length} class="slds-scrollable_x">
+        <table
+          class="slds-table slds-table_cell-buffer slds-table_bordered"
+          aria-label="Assigned approvals"
+        >
+          <thead>
+            <tr>
+              <th scope="col">Approval</th>
+              <th scope="col">Workflow / Run</th>
+              <th scope="col">Step / Attempt</th>
+              <th scope="col">Reviewer</th>
+              <th scope="col">Status</th>
+              <th scope="col">Requested</th>
+              <th scope="col">Resolved</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr for:each={rows} for:item="row" key={row.Id}>
+              <th scope="row">
+                <button
+                  class="slds-button slds-button_reset slds-text-link"
+                  data-run={row.Run__c}
+                  data-step={row.Step_Run__c}
+                  onclick={open}
+                >
+                  {row.Name}
+                </button>
+              </th>
+              <td>{row.workflow}<br />{row.run}</td>
+              <td>
+                {row.step} · {row.stepName}<br />Step {row.sequence} · Attempt
+                {row.attempt}
+              </td>
+              <td>{row.reviewer}</td>
+              <td><span class="slds-badge">{row.Status__c}</span></td>
+              <td>
+                <lightning-formatted-date-time
+                  value={row.Requested_At__c}
+                  year="numeric"
+                  month="short"
+                  day="2-digit"
+                  hour="2-digit"
+                  minute="2-digit"
+                ></lightning-formatted-date-time>
+              </td>
+              <td>
+                <lightning-formatted-date-time
+                  lwc:if={row.resolved}
+                  value={row.resolved}
+                  year="numeric"
+                  month="short"
+                  day="2-digit"
+                  hour="2-digit"
+                  minute="2-digit"
+                ></lightning-formatted-date-time>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p lwc:else class="slds-p-vertical_medium">{empty}</p>
+      <div class="slds-m-top_medium slds-text-align_right">
+        <button
+          class="slds-button slds-button_neutral"
+          disabled={first}
+          onclick={previous}
+        >
+          Previous
+        </button>
+        <button
+          class="slds-button slds-button_neutral"
+          disabled={last}
+          onclick={next}
+        >
+          Next
+        </button>
+      </div>
+    </div>
+  </lightning-card>
+</template>

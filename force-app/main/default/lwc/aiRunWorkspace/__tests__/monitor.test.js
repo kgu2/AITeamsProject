@@ -1,4 +1,11 @@
 import { createElement } from "lwc";
+import linkedStep from "@salesforce/apex/AIApprovalController.linkedStep";
+import { MessageContext, publish } from "lightning/messageService";
+jest.mock(
+  "@salesforce/apex/AIApprovalController.linkedStep",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
 import older from "@salesforce/apex/AIRunController.older";
 jest.mock(
   "@salesforce/apex/AIRunController.older",
@@ -135,7 +142,39 @@ afterEach(() => {
   if (el.isConnected) document.body.removeChild(el);
   jest.useRealTimers();
 });
+it("opens an older approval instead of a later waiting gate and handles revoked access", async () => {
+  const gate = {
+    ...step,
+    Node_Type__c: "approval",
+    Status__c: "Waiting for Approval"
+  };
+  detail.mockResolvedValue({ ...data, attempts: [gate], truncated: true });
+  linkedStep.mockResolvedValue({
+    Id: "old",
+    Node_Type__c: "approval",
+    Status__c: "Completed"
+  });
+  review.mockResolvedValue(null);
+  const route = (id) =>
+    CurrentPageReference.emit({
+      attributes: { apiName: "Run_Monitoring" },
+      state: { c__runId: "r", c__stepId: id }
+    });
+  route("old");
+  await flush();
+  expect(linkedStep).toHaveBeenCalledWith({ runId: "r", stepId: "old" });
+  expect(root.querySelector("c-ai-approval-review").target.stepId).toBe("old");
+  route("step");
+  await flush();
+  expect(root.querySelector("c-ai-approval-review").target.stepId).toBe("step");
+  linkedStep.mockRejectedValue({ body: { message: "Review unavailable" } });
+  route("denied");
+  await flush();
+  expect(root.querySelector("c-ai-approval-review")).toBeNull();
+  expect(root.textContent).toContain("Review unavailable");
+});
 it("opens the waiting gate and refreshes history after a decision", async () => {
+  MessageContext.emit({});
   const gate = {
     ...step,
     Node_Type__c: "approval",
@@ -164,7 +203,9 @@ it("opens the waiting gate and refreshes history after a decision", async () => 
     run: { ...row, Status__c: "Rejected" },
     attempts: [{ ...gate, Status__c: "Completed", Outcome__c: "Rejected" }]
   });
+  publish.mockClear();
   panel.dispatchEvent(new CustomEvent("reviewchange"));
+  expect(publish).toHaveBeenCalledTimes(1);
   await flush();
   expect(detail).toHaveBeenCalledTimes(2);
   expect(panel.target.status).toBe("Completed");

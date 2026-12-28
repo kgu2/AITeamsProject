@@ -15,5 +15,6 @@
     <tabs>Workflow_Configuration</tabs>
     <tabs>Requirements</tabs>
     <tabs>Run_Monitoring</tabs>
+    <tabs>My_Approvals</tabs>
     <uiType>Lightning</uiType>
 </CustomApplication>

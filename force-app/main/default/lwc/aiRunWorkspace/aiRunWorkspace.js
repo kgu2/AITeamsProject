@@ -1,4 +1,7 @@
 import { LightningElement, wire } from "lwc";
+import { MessageContext, publish } from "lightning/messageService";
+import changed from "@salesforce/messageChannel/AIApprovalChanged__c";
+import linkedStep from "@salesforce/apex/AIApprovalController.linkedStep";
 import { NavigationMixin, CurrentPageReference } from "lightning/navigation";
 import Confirm from "lightning/confirm";
 import { ShowToastEvent } from "lightning/platformShowToastEvent";
@@ -43,7 +46,13 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
   artifact;
   reviewTarget;
   waitingStep;
+  linked;
+  @wire(MessageContext) context;
+  invalidateInbox() {
+    if (this.context) publish(this.context, changed, {});
+  }
   reviewChanged() {
+    this.invalidateInbox();
     if (this.busy) this.pending = true;
     else this.refresh();
   }
@@ -98,7 +107,14 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
       this.stop();
       return;
     }
-    this.choose(ref.state?.c__runId);
+    const id = ref.state?.c__runId;
+    this.linked = ref.state?.c__stepId;
+    if (this.linked && id && this.runId === id) {
+      this.reviewTarget = null;
+      this.attempt = null;
+      if (this.busy) this.pending = true;
+      else this.request(() => this.read());
+    } else this.choose(id);
   }
   connectedCallback() {
     this.mounted = true;
@@ -281,16 +297,15 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
       truncated: d.truncated
     };
     this.canCancel = d.canCancel;
-    this.rows = this.rows.map((row) =>
-      (row.Id === r.Id
-        ? {
-            ...row,
-            ...this.run,
-            phase: d.phase,
-            tokens: r.Total_Tokens__c ?? "unknown"
-          }
-        : row)
-    );
+    this.rows = this.rows.map((row) => {
+      if (row.Id !== r.Id) return row;
+      return {
+        ...row,
+        ...this.run,
+        phase: d.phase,
+        tokens: r.Total_Tokens__c ?? "unknown"
+      };
+    });
     this.cancelPending = this.active && r.Cancellation_Requested__c;
     const overlap = this.attempts.findIndex(
       (a) => a.Id === d.attempts[d.attempts.length - 1]?.Id
@@ -313,7 +328,19 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
         a.Status__c === "Waiting for Approval" &&
         a.Node_Key__c === r.Current_Node_Key__c
     );
-    if (waiting && waiting.Id !== this.waitingStep) this.showReview(waiting);
+    if (this.waitingStep !== waiting?.Id && (this.waitingStep || waiting))
+      this.invalidateInbox();
+    if (this.linked) {
+      const stepId = this.linked;
+      const match =
+        this.attempts.find(
+          (a) => a.Id === stepId && a.Node_Type__c === "approval"
+        ) || (await linkedStep({ runId, stepId }));
+      if (this.runId !== runId || this.linked !== stepId) return;
+      this.linked = null;
+      this.showReview(match);
+    } else if (waiting && waiting.Id !== this.waitingStep)
+      this.showReview(waiting);
     this.waitingStep = waiting?.Id;
     if (this.attempt) {
       const updated = t.groups
@@ -368,6 +395,7 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
   }
   select(e) {
     const id = e.currentTarget.dataset.id;
+    this.linked = null;
     this.choose(id);
     this[NavigationMixin.Navigate]({
       type: "standard__navItemPage",

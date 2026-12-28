@@ -59,7 +59,7 @@ public with sharing class AIWorkflowDispatcher {
     AIRunService.requireWrite(row);
     return row;
   }
-  private static Boolean canChain() {
+  public static Boolean canChain() {
     if (Limits.getQueueableJobs() >= Limits.getLimitQueueableJobs())
       return false;
     if (!System.isQueueable())

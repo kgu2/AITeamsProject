@@ -256,6 +256,42 @@ private class AIApprovalIntegrationTest {
     }
   }
   @IsTest
+  static void notificationFailure() {
+    AI_Approval__c a = first();
+    AIApprovalNotification.simulateFailure = true;
+    new AIApprovalNotification(a.Id).execute(null);
+    Assert.areEqual(1, AIApprovalNotification.failures);
+    Assert.areEqual(a.Assigned_To__c, AIApprovalNotification.recipient);
+    Assert.isTrue(
+      AIApprovalNotification.destination.contains(String.valueOf(a.Step_Run__c))
+    );
+    Assert.isFalse(AIApprovalNotification.body.contains('Check'));
+    Assert.areEqual(
+      'Waiting for Approval',
+      AIRunService.state(a.Run__c).Status__c
+    );
+    Assert.areEqual(
+      1,
+      AIApprovalController.inbox('Pending', null, null, null).pending
+    );
+    Assert.areEqual(
+      a.Step_Run__c,
+      AIApprovalController.linkedStep(a.Run__c, a.Step_Run__c).Id
+    );
+    System.runAs(reviewer()) {
+      Assert.areEqual(
+        0,
+        AIApprovalController.inbox('Pending', null, null, null).pending
+      );
+      try {
+        AIApprovalController.linkedStep(a.Run__c, a.Step_Run__c);
+        Assert.fail('No shared access');
+      } catch (AuraHandledException e) {
+        Assert.isNotNull(e.getMessage());
+      }
+    }
+  }
+  @IsTest
   static void idle() {
     AI_Approval__c a = first();
     Assert.areEqual(UserInfo.getUserId(), a.Assigned_To__c);
@@ -263,6 +299,7 @@ private class AIApprovalIntegrationTest {
     AIWorkflowDispatcher.testTime = System.now().addYears(3);
     AIRecoveryService.sweep();
     AIRecoveryService.recover(a.Run__c);
+    Assert.isTrue(AIApprovalNotification.scheduled.isEmpty());
     AIWorkflowDispatcher.start(a.Run__c);
     AIWorkflowDispatcher.claim(a.Run__c, a.Run__c);
     AI_Run__c r = AIRunService.state(a.Run__c);
@@ -451,6 +488,15 @@ private class AIApprovalIntegrationTest {
       FROM AI_Approval__c
       WHERE Status__c = 'Pending'
     ];
+    Assert.areEqual(
+      0,
+      AIApprovalController.inbox('Pending', null, null, null).pending
+    );
+    Assert.areEqual(
+      a.Id,
+      AIApprovalController.inbox('Approved', null, null, null).rows[0].Id
+    );
+    Assert.areEqual(second.Id, AIApprovalNotification.scheduled[0]);
     User other = reviewer();
     insert as system new AI_Run__Share(
       ParentId = a.Run__c,
@@ -464,7 +510,12 @@ private class AIApprovalIntegrationTest {
       AccessLevel = 'Read',
       RowCause = 'Manual'
     );
+    Test.startTest();
     System.runAs(other) {
+      Assert.areEqual(
+        second.Id,
+        AIApprovalController.inbox('Pending', null, null, null).rows[0].Id
+      );
       Assert.isTrue(AIApprovalController.review(second.Step_Run__c).canDecide);
       AIApprovalController.decide(
         second.Step_Run__c,
@@ -473,6 +524,7 @@ private class AIApprovalIntegrationTest {
         null
       );
     }
+    Test.stopTest();
     Assert.areEqual(
       other.Id,
       AIApprovalService.getApproval(second.Id).Decision_By__c

@@ -536,6 +536,7 @@ public with sharing class AIApprovalService {
         );
       }
       read(row.Id);
+      AIApprovalNotification.afterInsert(row.Id);
       return row.Id;
     } catch (Exception e) {
       if (checkpoint != null)
@@ -610,6 +611,79 @@ public with sharing class AIApprovalService {
     } catch (Exception e) {
       throw failure(e);
     }
+  }
+  @TestVisible
+  private static Integer pageSize = 25;
+  public static AIApprovalPage inbox(
+    String status,
+    String search,
+    Datetime cursorTime,
+    Id cursorId
+  ) {
+    Id actor = UserInfo.getUserId();
+    Boolean pending = status == 'Pending';
+    if (
+      !new Set<String>{
+          'Pending',
+          'History',
+          'Approved',
+          'Rejected',
+          'Changes Requested',
+          'Cancelled'
+        }
+        .contains(status) || (cursorTime == null) != (cursorId == null)
+    )
+      throw new ApprovalException('Check approval filters and refresh.');
+    AIApprovalPage page = new AIApprovalPage();
+    page.pending = [
+      SELECT COUNT()
+      FROM AI_Approval__c
+      WHERE Assigned_To__c = :actor AND Status__c = 'Pending'
+      WITH USER_MODE
+    ];
+    // Resolutions are immutable. Cancellation has no decision timestamp.
+    String field = pending ? 'Requested_At__c' : 'LastModifiedDate';
+    String dir = pending ? ' ASC' : ' DESC';
+    String op = pending ? ' > ' : ' < ';
+    String query = 'SELECT Id, Name, Run__c, Run__r.Name, Run__r.Workflow__r.Name, Step_Run__c, Step_Run__r.Name, Step_Run__r.Node_Key__c, Step_Run__r.Sequence__c, Step_Run__r.Attempt_Number__c, Assigned_To__r.Name, Status__c, Requested_At__c, Decision_At__c, LastModifiedDate FROM AI_Approval__c WHERE Assigned_To__c=:actor';
+    Map<String, Object> args = new Map<String, Object>{
+      'actor' => actor,
+      'size' => pageSize + 1
+    };
+    if (status == 'History')
+      query += ' AND Status__c != \'Pending\'';
+    else {
+      query += ' AND Status__c=:filterStatus';
+      args.put('filterStatus', status);
+    }
+    if (String.isNotBlank(search)) {
+      args.put(
+        'term',
+        '%' +
+          search.trim().left(100).replace('%', '\\%').replace('_', '\\_') +
+          '%'
+      );
+      query += ' AND (Name LIKE :term OR Run__r.Name LIKE :term OR Run__r.Workflow__r.Name LIKE :term OR Step_Run__r.Name LIKE :term OR Step_Run__r.Node_Key__c LIKE :term)';
+    }
+    if (cursorId != null) {
+      args.put('stamp', cursorTime);
+      args.put('lastId', cursorId);
+      query +=
+        ' AND (' +
+        field +
+        op +
+        ':stamp OR (' +
+        field +
+        ' = :stamp AND Id' +
+        op +
+        ':lastId))';
+    }
+    query += ' ORDER BY ' + field + dir + ', Id' + dir + ' LIMIT :size';
+    page.rows = Database.queryWithBinds(query, args, AccessLevel.USER_MODE);
+    page.more = page.rows.size() > pageSize;
+    if (page.more)
+      page.rows.remove(pageSize);
+    return page;
   }
   public static Boolean validateApprover(Id approvalId) {
     return getApproval(approvalId).Assigned_To__c == UserInfo.getUserId();

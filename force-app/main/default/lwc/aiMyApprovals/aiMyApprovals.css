@@ -1,0 +1,23 @@
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+label {
+  font-size: 0.8rem;
+  min-width: 10rem;
+}
+label:last-of-type {
+  flex: 1;
+  min-width: min(16rem, 100%);
+}
+input,
+select {
+  display: block;
+  margin-top: 0.25rem;
+}
+td,
+th {
+  padding-block: 0.7rem;
+}

@@ -1,4 +1,30 @@
 public with sharing class AIApprovalController {
+  @AuraEnabled
+  public static AIApprovalPage inbox(
+    String status,
+    String search,
+    Datetime cursorTime,
+    Id cursorId
+  ) {
+    try {
+      return AIApprovalService.inbox(status, search, cursorTime, cursorId);
+    } catch (Exception e) {
+      throw problem(e);
+    }
+  }
+  @AuraEnabled
+  public static AI_Step_Run__c linkedStep(Id runId, Id stepId) {
+    try {
+      return [
+        SELECT Id, Node_Type__c, Status__c
+        FROM AI_Step_Run__c
+        WHERE Run__c = :runId AND Id = :stepId AND Node_Type__c = 'approval'
+        WITH USER_MODE
+      ];
+    } catch (Exception e) {
+      throw problem(e);
+    }
+  }
   private static AuraHandledException problem(Exception e) {
     String message = e instanceof AIApprovalService.ApprovalException
       ? e.getMessage()

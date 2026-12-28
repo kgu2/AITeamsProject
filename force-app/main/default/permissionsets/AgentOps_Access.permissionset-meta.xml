@@ -499,6 +499,10 @@
         <visibility>Visible</visibility>
     </tabSettings>
     <tabSettings>
+        <tab>My_Approvals</tab>
+        <visibility>Visible</visibility>
+    </tabSettings>
+    <tabSettings>
         <tab>Run_Monitoring</tab>
         <visibility>Visible</visibility>
     </tabSettings>
@@ -506,4 +510,8 @@
         <tab>Workflow_Configuration</tab>
         <visibility>Visible</visibility>
     </tabSettings>
+    <userPermissions>
+        <enabled>true</enabled>
+        <name>SendCustomNotifications</name>
+    </userPermissions>
 </PermissionSet>
