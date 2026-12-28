@@ -1,5 +1,11 @@
 # AgentOps implementation status
 
+## Sprint 5, Step 5.2 — December 28, 2026
+
+Creative (00D4x000004zpcrEAA) Apex-only deployment 0Afaj00000wZKH2CAO succeeded. All 120 tests across 18 repository test classes passed, including the original connection tests. Deployment coverage was 231/247 service, 133/146 client and 17/18 connection locations. No credentials, assignments, objects or workflows changed.
+
+Live Execute Anonymous checks returned HTTP 200 for all eight [GitHub reads](github-service.md) using the existing Named Credential and workspace origin kgu2/AITeamsProject. Verified login, quota, repository, one branch, default branch details, 16 root entries, 1,251 decoded README bytes and 16 nonrecursive tree entries. This resolves the previously pending Step 5.1 authentication and repository checks for this target. Other repositories and recursive trees were not verified live.
+
 ## Sprint 5, Step 5.1 — December 28, 2026
 
 Creative (agentops-dev, 00D4x000004zpcrEAA) deployment 0Afaj00000wZjnFCAS succeeded with five components and 112/112 tests across all 17 repository Apex test classes. The earlier RunLocalTests attempt 0Afaj00000wZib3CAC passed all five GitHub mocks but failed two of 167 tests outside this repository (DailyLeadProcessorTest scheduling and DataGenerationTest contact count). Neither was changed.

@@ -1,5 +1,9 @@
 # AgentOps architecture
 
+## Sprint 5.2 GitHub REST service
+
+The [read-only GitHub service](github-service.md) sits between AIGitHubConnection and AIGitHubClient. The client owns Named Credential transport and safe HTTP errors. The service validates paths and references, bounds pagination and file decoding, and returns typed results. Existing verification methods remain available. No workflow node or tool registration invokes these reads. Repository data is untrusted and must stay out of logs and executable instructions.
+
 ## Sprint 5.1 GitHub connection
 
 `AIGitHubConnection` is a standalone, with-sharing Apex service. It performs only GET /user and GET /repos/{owner}/{repo} through `callout:AgentOps_GitHub`. It validates path segments and returns only statusCode, outcome and the verified identity. It does no DML, workflow dispatch, logging or retries.
