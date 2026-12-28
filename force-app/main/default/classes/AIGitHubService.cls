@@ -11,6 +11,14 @@ public with sharing class AIGitHubService {
   }
   public class CommitRef {
     public String sha;
+    // The client maps both levels of GitHub's reserved "commit" key to head.
+    public CommitDetails head;
+  }
+  public class CommitDetails {
+    public TreeRef tree;
+  }
+  public class TreeRef {
+    public String sha;
   }
   public class Branch {
     public String name;

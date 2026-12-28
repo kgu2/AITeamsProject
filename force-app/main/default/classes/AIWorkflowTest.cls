@@ -129,8 +129,10 @@ public class AIWorkflowTest {
       WHERE Agent_Key__c = 'business_analyst'
     ];
     a.Tool_Configuration__c = '{}';
+    Assert.isFalse(Database.update(a, false).isSuccess());
+    a.Tool_Configuration__c = '["github_get_repository"]';
     update a;
-    invalid(w, 'tools are not supported');
+    Assert.isTrue(AIWorkflowValidator.validate(w).isValid);
   }
   @IsTest
   static void agentsAndLimits() {

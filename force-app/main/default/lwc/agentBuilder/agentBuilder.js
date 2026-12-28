@@ -3,6 +3,7 @@ import LightningConfirm from "lightning/confirm";
 import { ShowToastEvent } from "lightning/platformShowToastEvent";
 import { refreshApex } from "@salesforce/apex";
 import listAgents from "@salesforce/apex/AgentBuilderController.listAgents";
+import listTools from "@salesforce/apex/AgentBuilderController.listTools";
 import {
   getRecord,
   createRecord,
@@ -34,14 +35,10 @@ const sections = [
     "Output Configuration",
     ["Output_Format__c", "Output_Schema__c"],
     "Execution supports Text only. JSON and schemas are for future use. A schema or JSON format prevents execution."
-  ],
-  [
-    "Tool Configuration",
-    ["Tool_Configuration__c"],
-    "Tools are planned. Leave this field blank to allow execution."
   ]
 ];
-const names = sections.flatMap((s) => s[1]);
+const toolField = "Tool_Configuration__c";
+const names = [...sections.flatMap((s) => s[1]), toolField];
 const optional = names.map((n) => "AI_Agent__c." + n);
 const pageSize = 50;
 function message(error) {
@@ -59,6 +56,66 @@ function message(error) {
   );
 }
 export default class AgentBuilder extends LightningElement {
+  @wire(listTools) catalog;
+  get showTools() {
+    return (
+      this.info.data.fields[toolField] &&
+      (!this.selected || Object.hasOwn(this.original, toolField))
+    );
+  }
+  get toolsLocked() {
+    return this.locked || !this.writable(toolField) || !this.catalog.data;
+  }
+  get selectedTools() {
+    try {
+      const selected = JSON.parse(this.draft[toolField] || "[]");
+      return Array.isArray(selected) ? selected : [];
+    } catch {
+      return [];
+    }
+  }
+  get toolGroups() {
+    const groups = new Map();
+    const selected = new Set(this.selectedTools);
+    for (const tool of this.catalog.data || []) {
+      if (!groups.has(tool.category)) groups.set(tool.category, []);
+      groups.get(tool.category).push({
+        ...tool,
+        checked: selected.has(tool.name),
+        disabled: this.toolsLocked || !tool.available,
+        policy: tool.requiresApproval
+          ? "Approval required"
+          : tool.readOnly
+            ? "Read only"
+            : "Write blocked"
+      });
+    }
+    return Array.from(groups, ([category, tools]) => ({ category, tools }));
+  }
+  get staleTools() {
+    const active = new Set(
+      (this.catalog.data || []).filter((t) => t.available).map((t) => t.name)
+    );
+    return this.catalog.data && this.selectedTools.some((n) => !active.has(n));
+  }
+  setTools(selected) {
+    const namesToSave = this.catalog.data
+      .filter((t) => t.available && selected.has(t.name))
+      .map((t) => t.name);
+    this.draft = {
+      ...this.draft,
+      [toolField]: namesToSave.length ? JSON.stringify(namesToSave) : null
+    };
+  }
+  removeUnavailable() {
+    this.setTools(new Set(this.selectedTools));
+  }
+  toggleTool(event) {
+    const selected = new Set(this.selectedTools);
+    if (event.target.checked) selected.add(event.target.name);
+    else selected.delete(event.target.name);
+    this.setTools(selected);
+  }
   search = "";
   afterName = null;
   afterId = null;

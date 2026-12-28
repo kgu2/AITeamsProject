@@ -127,7 +127,18 @@ private class AgentExecutionServiceTest {
     a.Output_Schema__c = null;
     a.Tool_Configuration__c = '[]';
     update a;
-    expectError(a.Agent_Key__c, null, 'tools');
+    expectError(a.Agent_Key__c, null, 'Missing template variable: topic');
+    a.Tool_Configuration__c = '["github_get_repository"]';
+    update a;
+    Assert.areEqual(
+      'example',
+      AgentExecutionService.prepare(
+          a.Id,
+          null,
+          new Map<String, String>{ 'topic' => 'example' }
+        )
+        .prompt
+    );
     Assert.areEqual(0, Limits.getCallouts());
   }
 

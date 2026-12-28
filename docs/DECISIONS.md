@@ -1,5 +1,11 @@
 # AgentOps implementation decisions
 
+## Sprint 5, Step 5.4
+
+- Reuse the existing tool configuration long text field for distinct metadata names. Blank and empty array both mean no grants. Validate syntax in historical snapshots without enabling execution in workflow or standalone model paths.
+- Use a closed schema and an explicit Apex handler mapping. Disable writes and approval-gated operations even when assigned. Limit branch inspection and content to the exact effective project target, while allowing bounded branch name discovery.
+- Only trusted Apex may supply standalone agent and project context. Reject all workflow identifiers until Salesforce records can establish the entire project and agent binding. No new business object, junction, credential, permission set or public execution endpoint.
+
 ## Sprint 5, Step 5.3
 
 The owner approved Option A to create the missing seventh object AI_Project__c as planned. Leave Creative's Project__c and its data untouched. Store an explicit target only when supplied. A blank target follows the verified default on each test. Require a saved configuration for GitHub checks and reject stale responses after callouts.

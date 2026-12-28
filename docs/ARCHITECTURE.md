@@ -1,5 +1,9 @@
 # AgentOps architecture
 
+## Sprint 5.4 controlled agent tools
+
+The [tool registry and execution contract](agent-tools.md) use AI_Tool__mdt records and the existing AI_Agent__c.Tool_Configuration__c field. Agent Builder renders the catalog and saves through Lightning Data Service. AIAgentTools validates changed grants. AIToolExecutor authorizes each standalone request before passing it to an allowlisted handler. AIGitHubToolHandler resolves verified projects through AIProjectGitHubService and delegates reads to AIGitHubService. Function definitions remain separate from workflow dispatch and provider requests.
+
 ## Sprint 5.3 project repository configuration
 
 The seventh planned private object, AI_Project__c, stores [optional repository settings](project-github.md). AIProjectGitHubController exposes only project-scoped operations. AIProjectGitHubService uses AIGitHubService, checks saved revisions under lock after callouts and resolves the effective branch. The AIProject trigger invalidates stale verification on all configuration writes. No workflow or agent execution path depends on a project.

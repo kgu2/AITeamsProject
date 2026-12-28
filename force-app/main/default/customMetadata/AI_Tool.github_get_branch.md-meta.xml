@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomMetadata xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="http://soap.sforce.com/2006/04/metadata">
+    <label>github_get_branch</label>
+    <protected>false</protected>
+    <values>
+        <field>Tool_Name__c</field>
+        <value xsi:type="xsd:string">github_get_branch</value>
+    </values>
+    <values>
+        <field>Description__c</field>
+        <value xsi:type="xsd:string">Get the verified project target branch. If provided, branch must match the target exactly.</value>
+    </values>
+    <values>
+        <field>Category__c</field>
+        <value xsi:type="xsd:string">GitHub</value>
+    </values>
+    <values>
+        <field>Handler_Key__c</field>
+        <value xsi:type="xsd:string">GITHUB</value>
+    </values>
+    <values>
+        <field>Input_Schema__c</field>
+        <value xsi:type="xsd:string">{"type":"object","properties":{"branch":{"type":"string"}},"required":[],"additionalProperties":false}</value>
+    </values>
+    <values>
+        <field>Is_Active__c</field>
+        <value xsi:type="xsd:boolean">true</value>
+    </values>
+    <values>
+        <field>Requires_Approval__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>Is_Read_Only__c</field>
+        <value xsi:type="xsd:boolean">true</value>
+    </values>
+    <values>
+        <field>Requires_Project__c</field>
+        <value xsi:type="xsd:boolean">true</value>
+    </values>
+</CustomMetadata>

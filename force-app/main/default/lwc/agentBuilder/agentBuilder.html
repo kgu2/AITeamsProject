@@ -180,6 +180,54 @@
             <span lwc:else>None</span>
           </div>
         </section>
+        <section lwc:if={showTools} class="group">
+          <h3>Allowed tools</h3>
+          <p>
+            Optional permissions for controlled tool execution. Agent tests and
+            workflows do not invoke tools.
+          </p>
+          <p lwc:if={catalog.error} role="alert">
+            Tool catalog unavailable. Saved assignments are preserved.
+          </p>
+          <template lwc:if={staleTools}>
+            <p>
+              Some saved tools are unavailable. Changing selections removes
+              them.
+            </p>
+            <lightning-button
+              label="Remove unavailable tools"
+              disabled={toolsLocked}
+              onclick={removeUnavailable}
+            ></lightning-button>
+          </template>
+          <fieldset
+            for:each={toolGroups}
+            for:item="group"
+            key={group.category}
+            class="slds-m-top_medium"
+          >
+            <legend class="slds-text-title_caps">{group.category}</legend>
+            <div
+              for:each={group.tools}
+              for:item="tool"
+              key={tool.name}
+              class="slds-m-vertical_small"
+            >
+              <lightning-input
+                type="checkbox"
+                label={tool.name}
+                name={tool.name}
+                checked={tool.checked}
+                disabled={tool.disabled}
+                onchange={toggleTool}
+              ></lightning-input>
+              <div class="slds-m-left_large">
+                <lightning-badge label={tool.policy}></lightning-badge>
+                {tool.description}
+              </div>
+            </div>
+          </fieldset>
+        </section>
       </template>
       <p lwc:elseif={error}>Unable to load configuration.</p>
       <div lwc:else class="results">

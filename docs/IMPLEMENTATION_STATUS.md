@@ -1,5 +1,11 @@
 # AgentOps implementation status
 
+## Sprint 5, Step 5.4 — December 28, 2026
+
+Creative deployment 0Afaj00000wa1QnCAI succeeded with 31 components and 140/140 repository Apex tests. The separate registry validation 0Afaj00000wa17RCAQ passed 18 tests. Jest passed 81/81 and Agent Builder ESLint passed. Coverage was 114/116 registry, 80/91 executor, 152/162 handler, 17/17 types and 1/1 trigger locations. The hourly workflow reconciliation job was restored as 08eaj00001KHIEHAA5 in WAITING with the same owner, time zone, schedule and next fire time.
+
+The [manual verification script](../scripts/apex/verifyAgentTools.apex) discovered six authorized functions and successfully executed all six [read tools](agent-tools.md) against kgu2/AITeamsProject with no truncation. An unauthorized agent, missing project and traversal path made zero callouts. Both temporary agents and the temporary project were removed. Existing assignments and project settings were preserved. Agent Builder browser acceptance remains open. There is no automatic LLM tool loop or workflow execution binding.
+
 ## Sprint 5, Step 5.3 — December 28, 2026
 
 Option A approved creation of AI_Project__c as the seventh AgentOps object. Creative (00D4x000004zpcrEAA) validation 0Afaj00000wZwPVCA0 passed 12 project tests. Deployment 0Afaj00000wZjyYCAS succeeded with 19 components and 132/132 repository Apex tests. Coverage was 198/202 service, 33/33 controller and 1/1 trigger locations. Jest passed 80/80 including five project UI tests. Component ESLint passed.

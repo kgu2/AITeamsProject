@@ -1,6 +1,17 @@
 import { createElement } from "lwc";
 import AgentBuilder from "c/agentBuilder";
 import list from "@salesforce/apex/AgentBuilderController.listAgents";
+import tools from "@salesforce/apex/AgentBuilderController.listTools";
+jest.mock(
+  "@salesforce/apex/AgentBuilderController.listTools",
+  () => ({
+    default:
+      require("@salesforce/wire-service-jest-util").createApexTestWireAdapter(
+        jest.fn()
+      )
+  }),
+  { virtual: true }
+);
 import { refreshApex } from "@salesforce/apex";
 import { getRecord, createRecord, updateRecord } from "lightning/uiRecordApi";
 import {
@@ -24,6 +35,7 @@ jest.mock("@salesforce/apex", () => ({ refreshApex: jest.fn() }), {
 const flush = () =>
   new Promise((resolve) => require("timers").setImmediate(resolve));
 const record = {
+  Tool_Configuration__c: null,
   Name: "Alpha",
   Agent_Key__c: "alpha",
   Is_Active__c: true,
@@ -98,6 +110,39 @@ afterEach(() => {
     document.body.removeChild(document.body.firstChild);
   jest.restoreAllMocks();
   jest.clearAllMocks();
+});
+it("groups tool permissions and saves identifiers through the existing edit guard", async () => {
+  await select();
+  tools.emit([
+    {
+      name: "github_read_file",
+      category: "GitHub",
+      description: "Read a file",
+      readOnly: true,
+      available: true
+    },
+    {
+      name: "approval",
+      category: "GitHub",
+      requiresApproval: true,
+      available: false
+    }
+  ]);
+  await flush();
+  expect(root.querySelector("legend").textContent).toContain("GitHub");
+  expect(field("Tool_Configuration__c")).toBeNull();
+  const inputs = [...root.querySelectorAll("lightning-input")];
+  expect(inputs.find((i) => i.name === "approval").disabled).toBe(true);
+  const tool = inputs.find((i) => i.name === "github_read_file");
+  tool.checked = true;
+  tool.dispatchEvent(new CustomEvent("change"));
+  await flush();
+  button("Save").click();
+  await flush();
+  expect(updateRecord).toHaveBeenCalledWith(
+    { fields: { Id: "a01", Tool_Configuration__c: '["github_read_file"]' } },
+    { ifUnmodifiedSince: "version1" }
+  );
 });
 it("renders summaries, searches, loads and handles no matches", async () => {
   expect(root.querySelector("button").textContent).toContain("Developer");

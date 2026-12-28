@@ -103,8 +103,12 @@ public with sharing class AgentExecutionService {
       String.isNotBlank(agent.Output_Schema__c)
     )
       throw new LLMException('Only text output without a schema is supported.');
-    if (String.isNotBlank(agent.Tool_Configuration__c))
-      throw new LLMException('Agent tools are not supported.');
+    // Validate snapshot syntax only. No tool definitions or calls enter the provider request.
+    try {
+      AIToolRegistry.parse(agent.Tool_Configuration__c);
+    } catch (AIToolTypes.ToolException ignored) {
+      throw new LLMException('Invalid agent tools configuration.');
+    }
   }
 
   private static LLMRequest resolveRequest(
