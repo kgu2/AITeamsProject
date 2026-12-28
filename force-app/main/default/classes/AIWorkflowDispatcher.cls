@@ -334,6 +334,16 @@ public with sharing class AIWorkflowDispatcher {
     Id failedJob,
     Boolean cancel
   ) {
+    reconcile(runId, expected, token, failedJob, cancel, false);
+  }
+  public static void reconcile(
+    Id runId,
+    String expected,
+    String token,
+    Id failedJob,
+    Boolean cancel,
+    Boolean regexLimit
+  ) {
     AI_Run__c row = locked(runId);
     if (row.Status__c == 'Waiting for Approval') {
       if (cancel)
@@ -413,7 +423,9 @@ public with sharing class AIWorkflowDispatcher {
         : step == null
             ? 'CLAIM_MISSING'
             : step.Node_Type__c == 'agent'
-                ? 'EXTERNAL_OUTCOME_UNKNOWN'
+                ? (regexLimit && failedJob != null
+                    ? 'REGEX_LIMIT_OUTCOME_UNKNOWN'
+                    : 'EXTERNAL_OUTCOME_UNKNOWN')
                 : 'EXECUTION_LOST',
       step
     );

@@ -420,7 +420,7 @@ private class AIAsyncWorkflowTest {
     );
     Assert.areEqual('In Progress', AIRunService.state(run).Status__c);
     new AIExecutionFinalizer(run, ba.Execution_Key__c, ba.Execution_Token__c)
-      .complete(ParentJobResult.UNHANDLED_EXCEPTION, run);
+      .complete(ParentJobResult.UNHANDLED_EXCEPTION, run, null);
     AIWorkflowDispatcher.reconcile(
       run,
       ba.Execution_Key__c,
@@ -469,5 +469,22 @@ private class AIAsyncWorkflowTest {
     Assert.isTrue(AIRecoveryService.isLive(job));
     Test.stopTest();
     Assert.areEqual('Queued', step(run).Status__c);
+  }
+  @IsTest
+  static void regexFailureDoesNotReplay() {
+    Id run = current();
+    AI_Step_Run__c ba = step(run);
+    new AIExecutionFinalizer(run, ba.Execution_Key__c, ba.Execution_Token__c)
+      .complete(
+        ParentJobResult.UNHANDLED_EXCEPTION,
+        run,
+        new AIExecutionContext.ExecutionException('Regex too complicated')
+      );
+    AIRecoveryService.recover(run);
+    Assert.areEqual('Failed', AIRunService.state(run).Status__c);
+    Assert.areEqual(
+      'REGEX_LIMIT_OUTCOME_UNKNOWN',
+      AIRunService.state(run).Error_Details__c
+    );
   }
 }

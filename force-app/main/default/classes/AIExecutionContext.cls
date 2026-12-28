@@ -1,6 +1,30 @@
 public with sharing class AIExecutionContext {
   public class ExecutionException extends Exception {
   }
+  // Bound matcher work even on File-sized text. Keep more than the longest
+  // normalized credential signature across windows, including long separators.
+  public static Boolean matchesSensitive(
+    String value,
+    Pattern rule,
+    Boolean quoted
+  ) {
+    String carry = '';
+    for (
+      Integer positionIdx = 0; positionIdx < value.length(); positionIdx += 8192
+    ) {
+      String part =
+        carry +
+        value.substring(
+          positionIdx,
+          Math.min(positionIdx + 8192, value.length())
+        );
+      part = part.replaceAll(quoted ? '["\\s]+' : '\\s+', ' ');
+      if (rule.matcher(part).find())
+        return true;
+      carry = part.right(96);
+    }
+    return false;
+  }
   // Credentials belong in Named Credentials. Reject common inline secret formats.
   public static Boolean containsSecret(String data) {
     if (String.isBlank(data))
@@ -9,11 +33,13 @@ public with sharing class AIExecutionContext {
     return value.contains('bearer ') ||
       value.contains('sk-proj-') ||
       value.contains('-----begin private key') ||
-      Pattern.compile(
+      matchesSensitive(
+        value,
+        Pattern.compile(
           '(?:api[_-]?key|access_token|client_secret|password)\\s*[:=]\\s*[^,}\\s]'
-        )
-        .matcher(value)
-        .find();
+        ),
+        false
+      );
   }
   public Id runId;
   public AI_Requirement__c requirement;

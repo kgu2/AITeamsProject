@@ -1,4 +1,19 @@
 public with sharing class AIAgentNodeHandler implements AINodeHandler {
+  private static AINodeResult blocked(String code, String message) {
+    AINodeResult result = AINodeResult.failure(message, true);
+    result.metadata.put('errorCode', code);
+    return result;
+  }
+
+  // Reserve at least one token per two ASCII characters. Charge additional
+  // UTF-8 bytes at full cost, including the first byte for non-ASCII text.
+  @TestVisible
+  private static Integer estimate(String text) {
+    Integer bytes = Blob.valueOf(text).size();
+    Integer asciiFloor = Math.max(0, text.length() - (bytes - text.length()));
+    return bytes - asciiFloor / 2;
+  }
+
   public AINodeResult execute(
     AIExecutionContext c,
     AIWorkflowDefinition.Node n
@@ -20,9 +35,9 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
       String prior = c.getOutput(key);
       size += prior.length();
       if (size > 200000)
-        return AINodeResult.failure(
-          'Previous outputs exceed the prompt size limit.',
-          true
+        return blocked(
+          'PROMPT_SIZE',
+          'Previous outputs exceed 200000 characters. No request sent.'
         );
       previous.put(key, prior);
     }
@@ -32,22 +47,25 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
         'previousOutputs' => previous
       }
     );
-    String input = JSON.serialize(previous);
+    // Resolve slots to references. The untrusted envelope below owns the data.
     Map<String, String> vars = new Map<String, String>{
-      'requirement' => JSON.serialize(c.requirement),
-      'projectContext' => c.requirement.Additional_Context__c ?? '',
-      'previousOutputs' => input
+      'requirement' => '[see requirement]',
+      'projectContext' => '[see requirement.Additional_Context__c]',
+      'previousOutputs' => '[see previousOutputs]'
     };
-    for (String key : previous.keySet())
-      if (!vars.containsKey(key))
-        vars.put(key, previous.get(key));
-    // Legacy templates use domain-specific slot names. Supply the labelled history as data.
     if (String.isNotBlank(agent.User_Prompt_Template__c)) {
       Matcher slots = Pattern.compile('\\{\\{([A-Za-z_][A-Za-z0-9_]*)\\}\\}')
         .matcher(agent.User_Prompt_Template__c);
-      while (slots.find())
-        if (!vars.containsKey(slots.group(1)))
-          vars.put(slots.group(1), input);
+      while (slots.find()) {
+        String key = slots.group(1);
+        if (!vars.containsKey(key))
+          vars.put(
+            key,
+            previous.containsKey(key)
+              ? '[see previousOutputs.' + key + ']'
+              : '[see previousOutputs if supplied]'
+          );
+      }
     }
     LLMRequest request;
     try {
@@ -77,24 +95,30 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
             }
           );
       }
-      if (
-        request.prompt.length() > 400000 ||
-        AIExecutionContext.containsSecret(request.prompt)
-      )
-        return AINodeResult.failure(
-          'Prompt exceeds the size limit or contains a possible credential.',
-          true
+      if (request.prompt.length() > 400000)
+        return blocked(
+          'PROMPT_SIZE',
+          'Prompt exceeds 400000 characters before dispatch.'
         );
-      Integer remaining =
-        c.maxTokens -
-        c.totalTokens -
-        Blob.valueOf(request.prompt).size() -
-        Blob.valueOf(request.instructions).size() -
+      if (AIExecutionContext.containsSecret(request.prompt))
+        return blocked(
+          'PROMPT_POLICY',
+          'Possible credential in prompt. No request sent.'
+        );
+      Integer available = c.maxTokens - c.totalTokens;
+      Integer reserved =
+        estimate(request.prompt) +
+        estimate(request.instructions) +
         256;
+      Integer remaining = available - reserved;
       if (remaining < 16)
-        return AINodeResult.failure(
-          'Insufficient workflow token budget.',
-          true
+        return blocked(
+          'TOKEN_BUDGET',
+          'Insufficient workflow token budget. Remaining: ' +
+            available +
+            ', estimated input with overhead: ' +
+            reserved +
+            ', minimum output: 16. No request sent.'
         );
       request.maxOutputTokens = Math.min(remaining, request.maxOutputTokens);
       LLMResponse response = AgentExecutionService.send(request);
@@ -108,7 +132,14 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
       )
         return AINodeResult.failure('Provider usage unavailable.', true);
       AINodeResult r = response.totalTokens > c.maxTokens - c.totalTokens
-        ? AINodeResult.failure('Workflow token budget exceeded.', true)
+        ? blocked(
+            'TOKEN_BUDGET',
+            'Workflow token budget exceeded. Provider reported ' +
+              response.totalTokens +
+              ' tokens with ' +
+              available +
+              ' remaining.'
+          )
         : new AINodeResult('success');
       r.input = request.prompt;
       r.inputTokens = response.inputTokens;

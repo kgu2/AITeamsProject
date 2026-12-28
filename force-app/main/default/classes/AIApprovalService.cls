@@ -366,11 +366,13 @@ public with sharing class AIApprovalService {
   public static Boolean sensitive(String value) {
     return AIExecutionContext.containsSecret(value) ||
       (value != null &&
-      Pattern.compile(
+      AIExecutionContext.matchesSensitive(
+        value,
+        Pattern.compile(
           '(?i)(authorization|cookie|session[_-]?id|refresh[_-]?token|x-api-key)["\\s]*[:=]'
-        )
-        .matcher(value)
-        .find());
+        ),
+        true
+      ));
   }
   private static ReviewContext parseContext(String raw) {
     if (String.isBlank(raw))

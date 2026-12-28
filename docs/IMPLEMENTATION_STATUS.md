@@ -1,5 +1,11 @@
 # AgentOps implementation status
 
+## Sprint 4.8 follow-up — December 27, 2026
+
+Creative deployment 0Afaj00000wSHxNCAW corrected [workflow prompt duplication, budget estimates, credential scanning and diagnostics](orchestration.md). All 107 deployment tests passed after correcting test isolation. Post-deployment Apex run 707aj00001dVHyc passed 42/42 with no skips. All 75 Jest tests, ESLint and changed Apex formatting passed. The recovery job was restored after each pause. Job 08eaj00001K40bmAAB was WAITING hourly in America/New_York under the original owner.
+
+Read-only reconstruction of RUN-000014 produced a 26,921-character Developer prompt with an estimated 14,256-token input reserve. RUN-000015 QA shrank from 323,976 to 66,316 characters. The deployed credential scan completed on both reconstructed prompts and on the original full QA prompt. Checks performed zero DML and zero provider calls. Existing failed runs remain unchanged. Live acceptance through Code Reviewer and Final Approval remains open.
+
 ## Sprint 4, Step 4.8 — December 27, 2026
 
 [Conditional pass and manual runbook](SPRINT_4_REVIEW.md). Steps 4.5–4.7 added revisions, visual gate configuration, notifications and My Approvals. Creative deployment 0Afaj00000wRqkHCAS corrected stale deliverable display. Apex passed 113/113 and a post-deployment subset passed 38/38. Jest passed 73/73. The hourly job remained WAITING. Real delivery, sharing, concurrent sessions and full Lightning acceptance remain open.

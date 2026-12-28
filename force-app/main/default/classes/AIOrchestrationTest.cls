@@ -287,4 +287,87 @@ private class AIOrchestrationTest {
     c.addOutput('large', o);
     Assert.areEqual(text, c.getOutput('large'));
   }
+  @IsTest
+  static void largeCredentialChecks() {
+    String data = 'plain text '.repeat(45000);
+    Assert.isFalse(AIExecutionContext.containsSecret(data));
+    Assert.isTrue(
+      AIExecutionContext.containsSecret(data + 'PASSWORD = sample')
+    );
+    Assert.isTrue(
+      AIExecutionContext.containsSecret(
+        'x'.repeat(8189) + 'client_secret' + ' '.repeat(18000) + '= sample'
+      )
+    );
+    Assert.isTrue(
+      AIApprovalService.sensitive(
+        'x'.repeat(8189) + 'session_id' + '" '.repeat(9000) + ':'
+      )
+    );
+    Assert.areEqual(
+      'Sensitive content withheld',
+      AIRunMonitoringService.safe(
+        'x'.repeat(8189) + 'authorization' + ' '.repeat(18000) + ': sample'
+      )
+    );
+  }
+
+  @IsTest
+  static void largeWorkflowPrompts() {
+    AIExecutionContext c = AIExecutionContext.load(AIRunService.state(runId()));
+    AI_Agent__c agent = c.agents.get('business_analyst');
+    agent.User_Prompt_Template__c = 'Read {{requirement}} {{projectContext}} {{businessRequirements}} {{technicalDesign}} {{implementation}} {{qaResults}} {{previousOutputs}} {{ba}}';
+    c.maxTokens = 100000;
+    c.totalTokens = 44342;
+    // The shared fixture already completed Start, which has no deliverable.
+    c.outputs.clear();
+    Test.startTest();
+    Test.setMock(HttpCalloutMock.class, new Mock(false));
+    for (
+      String key : new List<String>{
+        'ba',
+        'architect',
+        'developer',
+        'qa',
+        'code_reviewer'
+      }
+    ) {
+      AIWorkflowDefinition.Node n = new AIWorkflowDefinition.Node();
+      n.agentKey = key;
+      c.agents.put(key, agent);
+      AINodeResult result = new AIAgentNodeHandler().execute(c, n);
+      Assert.areEqual('Completed', result.status, key + ' ' + result.error);
+      Assert.areEqual(1, result.input.countMatches('Original request'));
+      for (String prior : c.outputs.keySet())
+        Assert.areEqual(1, result.input.countMatches('marker-' + prior + '!'));
+      Assert.isTrue(result.input.length() < 90000);
+      result.output.text = 'marker-' + key + '!' + 'design '.repeat(3000);
+      c.addOutput(key, result.output);
+    }
+    c.revision = new AIExecutionContext.Revision();
+    c.revision.prior = c.outputs.remove('code_reviewer');
+    c.revision.feedback = 'Clarify tradeoffs';
+    c.revision.ordinal = 1;
+    c.maxTokens = 500000;
+    AINodeResult revised = new AIAgentNodeHandler()
+      .execute(c, c.workflow.getNode('ba'));
+    Assert.areEqual('Completed', revised.status);
+    Assert.areEqual(1, revised.input.countMatches('marker-code_reviewer!'));
+    Assert.areEqual(1, revised.input.countMatches('Clarify tradeoffs'));
+    Assert.areEqual(3, AIAgentNodeHandler.estimate('abcde'));
+    Assert.areEqual(3, AIAgentNodeHandler.estimate('界'));
+    c.maxTokens = c.totalTokens + 10;
+    AINodeResult denied = new AIAgentNodeHandler()
+      .execute(c, c.workflow.getNode('ba'));
+    Assert.areEqual('TOKEN_BUDGET', denied.metadata.get('errorCode'));
+    Assert.isTrue(denied.error.contains('Remaining: 10'));
+    c.revision.feedback = 'password=sample';
+    Assert.areEqual(
+      'PROMPT_POLICY',
+      new AIAgentNodeHandler()
+        .execute(c, c.workflow.getNode('ba'))
+        .metadata.get('errorCode')
+    );
+    Test.stopTest();
+  }
 }

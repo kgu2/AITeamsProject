@@ -200,11 +200,13 @@ public with sharing class AIRunMonitoringService {
       return value;
     String lower = value.toLowerCase();
     return AIExecutionContext.containsSecret(value) ||
-      Pattern.compile(
+      AIExecutionContext.matchesSensitive(
+        lower,
+        Pattern.compile(
           'authorization"?(?:\\s*=|\\s*:(?![*][*]\\s)|:[*][*]\\s+(?:basic|bearer)\\s)|(?:cookie|session[_-]?id|refresh[_-]?token)"?\\s*[:=]|authorization\\s+(?:basic|bearer)\\s'
-        )
-        .matcher(lower)
-        .find() ||
+        ),
+        false
+      ) ||
       lower.contains('set-cookie:') ||
       lower.contains('x-api-key')
       ? 'Sensitive content withheld'
