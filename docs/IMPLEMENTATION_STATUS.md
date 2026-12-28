@@ -1,5 +1,9 @@
 # AgentOps implementation status
 
+## Step 5.5 follow-up — December 28, 2026
+
+Creative deployment 0Afaj00000waCcLCAU passed 154/154 Apex tests, including the six-read batch observed in RUN-000017, excess-call correlation and final-only generation. AIToolLoop covered 338/353 locations and AIGitHubToolHandler 160/191. The recovery schedule was restored as 08eaj00001KIKYvAAP, WAITING under the original owner with the same hourly schedule and next fire time. No live workflow retry was started. See [batch limits and retry instructions](repository-tool-calling.md).
+
 ## Sprint 5, Step 5.5 — December 28, 2026
 
 Creative (00D4x000004zpcrEAA) validation 0Afaj00000wa5kYCAQ passed 79 selected tests. Deployment 0Afaj00000wa6yLCAQ deployed 24 components and passed 150/150 repository Apex tests, including ten AIToolLoopTest methods. Deployment coverage across 17 changed production Apex classes was 2376/2595 locations (91.6%). All 83 Jest tests passed and ESLint passed on the three affected bundles.

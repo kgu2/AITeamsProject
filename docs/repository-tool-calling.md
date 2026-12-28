@@ -33,12 +33,16 @@ The Run Monitoring detail refresh shows the latest agent phase, round count, com
 
 | Bound | Behavior |
 | --- | --- |
-| 8 model requests including final, 5 calls per response, 15 logical calls per step | Stop with MODEL_ROUND_LIMIT or TOOL_CALL_LIMIT. |
+| 8 model requests including final, 10 calls executed per response, 15 logical calls per step | Tell the model its remaining budget. Reserve the last model request for an answer with tools disabled. |
 | 2 transient read retries per step | Delay one then two minutes via Queueable. Exhausted tool failures return to the model. Snapshot failures stop the step. |
 | 8,000 file preview characters, 16,384 serialized tool output characters, 100,000 cumulative result characters | Existing tool limits apply first. Truncation flags are preserved. Excess cumulative output fails the step. |
 | 120,000 estimated context budget, 16,000 output tokens | Also respect the agent output setting and remaining workflow budget. Reserve UTF-8 input bytes plus 1,024 as a conservative estimate and reconcile actual reported usage. This is not a provider tokenizer. |
 | 450,000 request bytes, 300,000 response bytes, 230,000 conversation characters, 480,000 total checkpoint characters | Reject oversized conversations. The platform can exhaust heap before an HTTP response is processed. |
 | Duplicate request or call ID | Reject reused IDs and repeated calls with identical sorted arguments. No blocking retries. |
+
+For each model response, the executor accepts the first requests up to the smaller of ten or the remaining step allowance. For excess requests it records a skipped event and returns a matching TOOL_BUDGET_EXCEEDED output without executing the tool. When the step allowance is exhausted, tool_choice is none and the model must disclose missing evidence. More than 15 calls in one response, or any calls during a final-only request, still stop execution. Pinned workflow directory and tree results include path and type per entry to reduce truncation. Standalone tool callers retain full entry metadata.
+
+After a terminal failure open Requirements, select the failed requirement and choose **Start new attempt**. This starts a new run with fresh snapshots and may incur provider charges. It does not resume a failed model round. The old attempt remains available for inspection.
 
 AIRepositoryPolicy centralizes denied path components, extensions and text signatures. It blocks common environment, cloud, SSH, password-store, certificate and private-key files before a file GET. The full decoded file is scanned before clipping. Existing credential detection and additional provider token and private-key signatures also screen returned payloads. Update the Apex policy and tests when new secret formats are identified. These checks can miss unusual names or encodings and can suppress benign examples. Tool data is untrusted, never executed, and separated from developer instructions. Tools cannot change workflow routing, approvals, limits or permissions. Write operations remain unavailable.
 

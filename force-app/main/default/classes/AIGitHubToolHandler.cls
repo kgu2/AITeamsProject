@@ -159,7 +159,17 @@ public with sharing class AIGitHubToolHandler implements AIToolHandler {
             if (data.tree.sha != sha)
               return result.fail('INVALID_RESPONSE', 'Tree SHA mismatch.');
             for (AIGitHubService.TreeEntry entry : data.tree.tree) {
-              append(result, items, entry);
+              if (invocation.commitSha == null)
+                append(result, items, entry);
+              else
+                append(
+                  result,
+                  items,
+                  new Map<String, String>{
+                    'path' => entry.path,
+                    'type' => entry.type
+                  }
+                );
               if (result.truncated)
                 break;
             }
@@ -204,7 +214,17 @@ public with sharing class AIGitHubToolHandler implements AIToolHandler {
           );
           if (data.error == null) {
             for (AIGitHubService.DirectoryEntry entry : data.entries) {
-              append(result, items, entry);
+              if (invocation.commitSha == null)
+                append(result, items, entry);
+              else
+                append(
+                  result,
+                  items,
+                  new Map<String, String>{
+                    'path' => entry.path,
+                    'type' => entry.type
+                  }
+                );
               if (result.truncated)
                 break;
             }

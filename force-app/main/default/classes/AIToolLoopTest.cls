@@ -16,6 +16,14 @@ private class AIToolLoopTest {
         String payload = req.getBody();
         Assert.isTrue(payload.contains('github_read_file'));
         Assert.isTrue(payload.contains('"store":false'));
+        if (scenario == 'six' && models == 1)
+          Assert.isTrue(
+            payload.contains('11 calls left in this step. Request at most 10')
+          );
+        if (scenario == 'overflow' && models == 2) {
+          Assert.isTrue(payload.contains('"tool_choice":"none"'));
+          Assert.isTrue(payload.contains('TOOL_BUDGET_EXCEEDED'));
+        }
         if (scenario == 'api') {
           res.setStatusCode(500);
           res.setBody('private');
@@ -34,8 +42,32 @@ private class AIToolLoopTest {
               'summary' => new List<Object>()
             }
           );
-          Integer count = scenario == 'multi' ? 2 : scenario == 'many' ? 6 : 1;
+          Integer count = new Map<String, Integer>{
+              'multi' => 2,
+              'many' => 16,
+              'six' => 6,
+              'overflow' => 6,
+              'eleven' => 11
+            }
+            .get(scenario) ?? 1;
           for (Integer i = 0; i < count; i++) {
+            if (
+              scenario == 'six' ||
+              scenario == 'overflow' ||
+              scenario == 'eleven'
+            ) {
+              items.add(
+                new Map<String, Object>{
+                  'type' => 'function_call',
+                  'name' => 'github_read_file',
+                  'call_id' => 'file_' + i,
+                  'arguments' => JSON.serialize(
+                    new Map<String, String>{ 'path' => 'file' + i + '.cls' }
+                  )
+                }
+              );
+              continue;
+            }
             String name = i > 0
               ? 'github_get_repository_tree'
               : scenario == 'denied'
@@ -60,7 +92,20 @@ private class AIToolLoopTest {
             );
           }
         } else {
-          if (models > 1) {
+          if (models > 1 && (scenario == 'six' || scenario == 'overflow')) {
+            Map<String, Object> body = (Map<String, Object>) JSON.deserializeUntyped(
+              payload
+            );
+            Set<String> replied = new Set<String>();
+            for (Object raw : (List<Object>) body.get('input')) {
+              Map<String, Object> item = (Map<String, Object>) raw;
+              if (item.get('type') == 'function_call_output')
+                Assert.isTrue(replied.add((String) item.get('call_id')));
+            }
+            Assert.areEqual(6, replied.size());
+            for (Integer i = 0; i < 6; i++)
+              Assert.isTrue(replied.contains('file_' + i));
+          } else if (models > 1) {
             Assert.isTrue(
               payload.contains('"function_call_output"') &&
                 payload.contains('call_1_0') &&
@@ -111,6 +156,17 @@ private class AIToolLoopTest {
       else if (path.endsWith('/git/trees/' + TREE))
         res.setBody('{"sha":"' + TREE + '","tree":[],"truncated":false}');
       else {
+        if (scenario == 'six' || scenario == 'overflow') {
+          Assert.isTrue(path.endsWith('?ref=' + SHA));
+          String filename = path.substringAfter('/contents/')
+            .substringBefore('?');
+          res.setBody(
+            '{"path":"' +
+              filename +
+              '","type":"file","size":11,"encoding":"base64","sha":"abc","content":"c2FtcGxlIHRleHQ="}'
+          );
+          return res;
+        }
         Assert.isTrue(path.endsWith('/contents/README.md?ref=' + SHA), path);
         if (scenario == 'retry') {
           res.setStatusCode(503);
@@ -380,6 +436,47 @@ private class AIToolLoopTest {
       );
       Assert.areEqual('See README.md', next(c).output.text);
     }
+    Test.stopTest();
+  }
+  @IsTest
+  static void sixReadsAfterFourCalls() {
+    Test.startTest();
+    AIExecutionContext c = context('six');
+    expectPause(c);
+    c.conversation.calls = 4;
+    c.conversation.rounds = 3;
+    expectPause(c);
+    Assert.areEqual(6, c.conversation.pending.size());
+    for (Integer i = 0; i < 6; i++)
+      expectPause(c);
+    Assert.areEqual(10, c.conversation.calls);
+    Assert.areEqual('See README.md', next(c).output.text);
+    Assert.areEqual(9, Limits.getCallouts());
+    Test.stopTest();
+  }
+  @IsTest
+  static void overflowIsCorrelated() {
+    Test.startTest();
+    AIExecutionContext c = context('overflow');
+    expectPause(c);
+    c.conversation.calls = 14;
+    expectPause(c);
+    Assert.areEqual(1, c.conversation.pending.size());
+    expectPause(c);
+    Assert.areEqual(15, c.conversation.calls);
+    Assert.areEqual('See README.md', next(c).output.text);
+    Assert.areEqual(4, Limits.getCallouts());
+    Test.stopTest();
+  }
+  @IsTest
+  static void batchBound() {
+    Test.startTest();
+    AIExecutionContext c = context('eleven');
+    expectPause(c);
+    expectPause(c);
+    Assert.areEqual(10, c.conversation.pending.size());
+    Assert.areEqual('file_10', c.conversation.history[0].results[0].callId);
+    Assert.areEqual(0, c.conversation.calls);
     Test.stopTest();
   }
   @IsTest

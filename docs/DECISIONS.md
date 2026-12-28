@@ -1,5 +1,9 @@
 # AgentOps implementation decisions
 
+## Step 5.5 follow-up — bounded batches
+
+RUN-000017 stopped when a response requested six calls after four successful reads. Accept up to ten calls per model response within the original fifteen-call step budget. Return correlated refusals for excess calls within the bounded response and force final-only generation at exhaustion. Keep one tool invocation per Queueable. Compress workflow listings to paths and types to reduce replay overhead. Leave GitHub authorization, checkpoint ownership and standalone outputs unchanged.
+
 ## Sprint 5, Step 5.5
 
 - Bind the project on the requirement and freeze repository identity at launch. Resolve immutable commit and tree IDs in the first tool-enabled Queueable, after launch DML. Keep them for subsequent reads and revisions.
