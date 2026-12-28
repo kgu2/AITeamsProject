@@ -1,5 +1,9 @@
 # AgentOps implementation decisions
 
+## Sprint 5, Step 5.3
+
+The owner approved Option A to create the missing seventh object AI_Project__c as planned. Leave Creative's Project__c and its data untouched. Store an explicit target only when supplied. A blank target follows the verified default on each test. Require a saved configuration for GitHub checks and reject stale responses after callouts.
+
 ## Sprint 3, Step 3.8
 
 - Reserve the first three-digit attempt number for initial execution. Validate at most 998 retries in the editor and on the server. Existing records were not rewritten. Clone and correct any legacy version configured for 999 retries before a new launch.

@@ -1,5 +1,9 @@
 # AgentOps architecture
 
+## Sprint 5.3 project repository configuration
+
+The seventh planned private object, AI_Project__c, stores [optional repository settings](project-github.md). AIProjectGitHubController exposes only project-scoped operations. AIProjectGitHubService uses AIGitHubService, checks saved revisions under lock after callouts and resolves the effective branch. The AIProject trigger invalidates stale verification on all configuration writes. No workflow or agent execution path depends on a project.
+
 ## Sprint 5.2 GitHub REST service
 
 The [read-only GitHub service](github-service.md) sits between AIGitHubConnection and AIGitHubClient. The client owns Named Credential transport and safe HTTP errors. The service validates paths and references, bounds pagination and file decoding, and returns typed results. Existing verification methods remain available. No workflow node or tool registration invokes these reads. Repository data is untrusted and must stay out of logs and executable instructions.
@@ -8,7 +12,7 @@ The [read-only GitHub service](github-service.md) sits between AIGitHubConnectio
 
 `AIGitHubConnection` is a standalone, with-sharing Apex service. It performs only GET /user and GET /repos/{owner}/{repo} through `callout:AgentOps_GitHub`. It validates path segments and returns only statusCode, outcome and the verified identity. It does no DML, workflow dispatch, logging or retries.
 
-The secured endpoint delegates Authorization to the Custom external credential `AgentOps_GitHub_External`. Salesforce merges its Token parameter into a bearer header for the shared named principal `GitHub_Principal`. AgentOps_Access grants principal use. Review assignees before [populating the credential and verifying access](github-connectivity.md). The six implemented objects and the planned seventh object remain unchanged.
+The secured endpoint delegates Authorization to the Custom external credential `AgentOps_GitHub_External`. Salesforce merges its Token parameter into a bearer header for the shared named principal `GitHub_Principal`. AgentOps_Access grants principal use. Review assignees before [populating the credential and verifying access](github-connectivity.md).
 
 ## Sprint 4 approval execution
 

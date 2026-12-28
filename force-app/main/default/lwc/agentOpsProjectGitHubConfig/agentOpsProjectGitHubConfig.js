@@ -1,0 +1,162 @@
+import { LightningElement, api, wire } from "lwc";
+import load from "@salesforce/apex/AIProjectGitHubController.load";
+import save from "@salesforce/apex/AIProjectGitHubController.save";
+import verify from "@salesforce/apex/AIProjectGitHubController.verify";
+import branches from "@salesforce/apex/AIProjectGitHubController.branches";
+import { getRecord, notifyRecordUpdateAvailable } from "lightning/uiRecordApi";
+
+const watched = {
+  owner: "GitHub_Owner__c",
+  repo: "GitHub_Repository__c",
+  enabled: "GitHub_Enabled__c",
+  target: "GitHub_Target_Branch__c",
+  status: "GitHub_Connection_Status__c"
+};
+const fields = Object.values(watched).map((name) => "AI_Project__c." + name);
+
+export default class AgentOpsProjectGitHubConfig extends LightningElement {
+  idValue;
+  version = 0;
+  saved;
+  draft = {};
+  busy = false;
+  dirty = false;
+  options = [];
+  error;
+  notice;
+  @wire(getRecord, { recordId: "$recordId", fields })
+  onRecord({ data }) {
+    if (!data || this.busy || !this.saved || data.id !== this.recordId) return;
+    if (
+      Object.entries(watched).some(
+        ([key, name]) =>
+          (data.fields[name]?.value ?? "") !== (this.saved[key] ?? "")
+      )
+    ) {
+      this.saved = undefined;
+      if (this.dirty) {
+        this.error =
+          "Project changed. Reload saved settings to review the latest version.";
+      } else {
+        this.reload();
+      }
+    }
+  }
+  @api get recordId() {
+    return this.idValue;
+  }
+  set recordId(value) {
+    if (value === this.idValue) return;
+    this.idValue = value;
+    this.version++;
+    this.busy = false;
+    this.saved = undefined;
+    this.draft = {};
+    this.options = [];
+    this.dirty = false;
+    if (value) this.reload();
+  }
+  get locked() {
+    return this.busy || !this.saved?.canEdit;
+  }
+  get saveDisabled() {
+    return this.locked || !this.dirty;
+  }
+  get testDisabled() {
+    return this.locked || this.dirty || !this.saved?.enabled;
+  }
+  get hasBranches() {
+    return this.options.length > 0;
+  }
+  get status() {
+    return this.dirty ? "Unsaved changes" : this.saved?.status;
+  }
+  get showSaved() {
+    return this.saved && !this.dirty;
+  }
+  change(event) {
+    const field = event.target.name;
+    const value =
+      field === "enabled"
+        ? event.target.checked
+        : (event.detail?.value ?? event.target.value);
+    this.draft = { ...this.draft, [field]: value };
+    if (field !== "target") this.options = [];
+    this.dirty = true;
+    this.error = undefined;
+    this.notice = undefined;
+  }
+  reload() {
+    return this.run(load);
+  }
+  saveConfig() {
+    if (
+      !Array.from(this.template.querySelectorAll("lightning-input")).every(
+        (input) => input.reportValidity()
+      )
+    )
+      return;
+    this.run(save);
+  }
+  test() {
+    return this.run(verify);
+  }
+  refresh() {
+    return this.run(branches);
+  }
+  async run(action) {
+    if (this.busy || !this.recordId) return;
+    const seq = ++this.version;
+    const args = { recordId: this.recordId };
+    if (action !== load) args.expected = this.saved.version;
+    if (action === save) Object.assign(args, this.draft);
+    this.busy = true;
+    this.error = undefined;
+    this.notice = undefined;
+    try {
+      const result = await action(args);
+      if (seq !== this.version) return;
+      if (action === branches) {
+        this.options = (result.names || []).map((value) => ({
+          label: value,
+          value
+        }));
+        this.notice = result.more
+          ? "Showing up to 300 branches. Enter other branches manually."
+          : "Branches refreshed.";
+      } else {
+        this.saved = result;
+        this.draft = {
+          enabled: result.enabled,
+          owner: result.owner || "",
+          repo: result.repo || "",
+          target: result.target || ""
+        };
+        this.options = [];
+        this.dirty = false;
+        if (action === save || action === verify) {
+          this.notice =
+            action === save
+              ? "Configuration saved."
+              : "Repository and branch verified.";
+          notifyRecordUpdateAvailable([{ recordId: this.recordId }]).catch(
+            () => {}
+          );
+        }
+      }
+      if (result.error) {
+        this.notice = undefined;
+        this.error = result.error;
+      }
+    } catch (e) {
+      if (seq === this.version) {
+        this.error =
+          e.body?.message || "Request failed. Reload and check project access.";
+        if (action !== save) this.saved = undefined;
+        this.options = [];
+      }
+    } finally {
+      if (seq === this.version) this.busy = false;
+    }
+  }
+}

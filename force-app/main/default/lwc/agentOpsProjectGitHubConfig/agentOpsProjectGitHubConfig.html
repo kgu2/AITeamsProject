@@ -1,0 +1,115 @@
+<template>
+  <lightning-card
+    title="GitHub configuration"
+    icon-name="standard:connected_apps"
+  >
+    <div class="slds-p-horizontal_medium slds-is-relative">
+      <template lwc:if={busy}
+        ><lightning-spinner
+          alternative-text="Updating GitHub configuration"
+          size="small"
+        ></lightning-spinner
+      ></template>
+      <p lwc:if={error} role="alert" class="slds-text-color_error">{error}</p>
+      <p lwc:if={notice} role="status" class="slds-text-color_success">
+        {notice}
+      </p>
+      <template lwc:if={saved}>
+        <p class="slds-m-bottom_small">
+          Connection status <lightning-badge label={status}></lightning-badge>
+        </p>
+        <lightning-input
+          type="toggle"
+          name="enabled"
+          label="Enable GitHub"
+          checked={draft.enabled}
+          disabled={locked}
+          onchange={change}
+        ></lightning-input>
+        <lightning-input
+          name="owner"
+          label="Repository owner"
+          value={draft.owner}
+          maxlength="100"
+          required={draft.enabled}
+          disabled={locked}
+          onchange={change}
+        ></lightning-input>
+        <lightning-input
+          name="repo"
+          label="Repository name"
+          value={draft.repo}
+          maxlength="100"
+          required={draft.enabled}
+          disabled={locked}
+          onchange={change}
+        ></lightning-input>
+        <template lwc:if={showSaved}>
+          <div class="slds-m-top_small" lwc:if={saved.url}>
+            <lightning-formatted-url
+              value={saved.url}
+              target="_blank"
+            ></lightning-formatted-url>
+          </div>
+          <p>
+            Default branch (read only) <strong>{saved.defaultBranch}</strong>
+          </p>
+          <p>
+            Last connection check
+            <lightning-formatted-date-time
+              lwc:if={saved.checked}
+              value={saved.checked}
+              year="numeric"
+              month="short"
+              day="2-digit"
+              hour="2-digit"
+              minute="2-digit"
+            ></lightning-formatted-date-time>
+          </p>
+        </template>
+        <lightning-combobox
+          lwc:if={hasBranches}
+          name="target"
+          label="Choose an available branch"
+          options={options}
+          value={draft.target}
+          disabled={locked}
+          onchange={change}
+        ></lightning-combobox>
+        <lightning-input
+          name="target"
+          label="Target branch"
+          placeholder="Use verified default branch"
+          maxlength="255"
+          value={draft.target}
+          disabled={locked}
+          onchange={change}
+        ></lightning-input>
+        <p class="slds-text-body_small slds-m-vertical_small">
+          Enter a branch manually or leave blank for the default. Test
+          Connection and Refresh branches use saved settings only. Save changes
+          first.
+        </p>
+        <lightning-button
+          variant="brand"
+          label="Save configuration"
+          disabled={saveDisabled}
+          onclick={saveConfig}
+        ></lightning-button>
+        <lightning-button
+          label="Test Connection"
+          disabled={testDisabled}
+          onclick={test}
+        ></lightning-button>
+        <lightning-button
+          label="Refresh branches"
+          disabled={testDisabled}
+          onclick={refresh}
+        ></lightning-button>
+      </template>
+      <lightning-button
+        label="Reload saved settings"
+        disabled={busy}
+        onclick={reload}
+      ></lightning-button></div></lightning-card
+></template>
