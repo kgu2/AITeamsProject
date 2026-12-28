@@ -1,5 +1,11 @@
 # AgentOps architecture
 
+## Sprint 5.1 GitHub connection
+
+`AIGitHubConnection` is a standalone, with-sharing Apex service. It performs only GET /user and GET /repos/{owner}/{repo} through `callout:AgentOps_GitHub`. It validates path segments and returns only statusCode, outcome and the verified identity. It does no DML, workflow dispatch, logging or retries.
+
+The secured endpoint delegates Authorization to the Custom external credential `AgentOps_GitHub_External`. Salesforce merges its Token parameter into a bearer header for the shared named principal `GitHub_Principal`. AgentOps_Access grants principal use. Review assignees before [populating the credential and verifying access](github-connectivity.md). The six implemented objects and the planned seventh object remain unchanged.
+
 ## Sprint 4 approval execution
 
 The [Sprint 4 review](SPRINT_4_REVIEW.md) documents the six deployed objects, two permission sets and remaining acceptance checks. An approval node in the run's JSON snapshot pauses dispatch at a private Pending record. The initiator or a specified active user decides under lock. Approval follows the approved edge, rejection terminates the run and cancellation closes a waiting request. The [builder](workflow-builder-approvals.md) limits [revisions](revisions.md) to the immediate successful agent. Each replacement retains earlier steps and File versions and opens a new review. Only current outputs feed downstream work.

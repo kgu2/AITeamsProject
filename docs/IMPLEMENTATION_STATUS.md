@@ -1,5 +1,11 @@
 # AgentOps implementation status
 
+## Sprint 5, Step 5.1 — December 28, 2026
+
+Creative (agentops-dev, 00D4x000004zpcrEAA) deployment 0Afaj00000wZjnFCAS succeeded with five components and 112/112 tests across all 17 repository Apex test classes. The earlier RunLocalTests attempt 0Afaj00000wZib3CAC passed all five GitHub mocks but failed two of 167 tests outside this repository (DailyLeadProcessorTest scheduling and DataGenerationTest contact count). Neither was changed.
+
+Pending [manual token setup and live verification](github-connectivity.md). No authenticated GitHub response has been verified. No repository writes, new objects or new permission sets. Sprint 4 manual acceptance remains open.
+
 ## Sprint 4.8 follow-up — December 27, 2026
 
 Creative deployment 0Afaj00000wSHxNCAW corrected [workflow prompt duplication, budget estimates, credential scanning and diagnostics](orchestration.md). All 107 deployment tests passed after correcting test isolation. Post-deployment Apex run 707aj00001dVHyc passed 42/42 with no skips. All 75 Jest tests, ESLint and changed Apex formatting passed. The recovery job was restored after each pause. Job 08eaj00001K40bmAAB was WAITING hourly in America/New_York under the original owner.
