@@ -1,4 +1,11 @@
 public class LLMResponse {
+  public class ToolCall {
+    public String callId;
+    public String name;
+    public String arguments;
+  }
+  public List<ToolCall> calls = new List<ToolCall>();
+  public String continuation;
   public String provider;
   public String model;
   public String responseId;

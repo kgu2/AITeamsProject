@@ -134,6 +134,7 @@ public with sharing class AIWorkflowDispatcher {
         Attempt_Number__c,
         Execution_Key__c,
         Execution_Token__c,
+        Agent__c,
         Status__c,
         Async_Job_Id__c,
         Started_At__c,
@@ -151,7 +152,8 @@ public with sharing class AIWorkflowDispatcher {
     String token,
     Id job
   ) {
-    return row.Status__c == 'In Progress' &&
+    return job != null &&
+      row.Status__c == 'In Progress' &&
       step != null &&
       step.Run__c == row.Id &&
       step.Status__c == 'Queued' &&
@@ -160,6 +162,54 @@ public with sharing class AIWorkflowDispatcher {
       (Id) step.Async_Job_Id__c == job &&
       step.Sequence__c == row.Completed_Steps__c + 1 &&
       step.Node_Key__c.equals(row.Current_Node_Key__c);
+  }
+  public static void continueStep(AIExecutionContext c, Integer delay) {
+    if (!AIRunService.activeToolCheckpoint(c))
+      throw new AIExecutionContext.ExecutionException('Invalid checkpoint.');
+    handoff(c, delay, null);
+  }
+  private static void handoff(
+    AIExecutionContext c,
+    Integer delay,
+    String recovery
+  ) {
+    AIToolLoop.State s = c.conversation;
+    String token = EncodingUtil.convertToHex(Crypto.generateAesKey(128));
+    Id job;
+    Datetime due = clockNow().addMinutes(delay);
+    if (canChain()) {
+      AIWorkflowExecutionQueueable work = new AIWorkflowExecutionQueueable(
+        c.runId,
+        c.claim.Execution_Key__c,
+        token
+      );
+      job = delay > 0 && !simulate
+        ? System.enqueueJob(work, delay)
+        : enqueue(work, c.runId);
+    }
+    if (recovery != null)
+      s.events.add(recovery);
+    save(
+      new AI_Run__c(
+        Id = c.runId,
+        Context_JSON__c = AIExecutionContext.store(c.runId, c.encode()),
+        Input_Tokens__c = c.inputTokens,
+        Output_Tokens__c = c.outputTokens,
+        Total_Tokens__c = c.totalTokens,
+        Next_Execution_At__c = job == null ? due : null
+      ),
+      new AI_Step_Run__c(
+        Id = c.claim.Id,
+        Async_Job_Id__c = job == null ? null : String.valueOf(job),
+        Execution_Token__c = token,
+        Last_Activity__c = clockNow(),
+        Next_Retry_At__c = delay > 0 ? due : null,
+        Input_Tokens__c = s.input,
+        Output_Tokens__c = s.output,
+        Total_Tokens__c = s.total,
+        Tool_Trace__c = s.trace()
+      )
+    );
   }
   public static void claim(Id runId, Id job) {
     AI_Run__c row = locked(runId);
@@ -390,12 +440,42 @@ public with sharing class AIWorkflowDispatcher {
         start(runId);
       return;
     }
+    if (step != null && jobId == null && row.Next_Execution_At__c != null) {
+      if (row.Next_Execution_At__c <= clockNow() && canChain()) {
+        AIExecutionContext resume = AIExecutionContext.load(
+          AIRunService.state(runId)
+        );
+        if (resume.conversation?.stepId != step.Id) {
+          finish(row, 'STATE_MISMATCH', step);
+          return;
+        }
+        resume.claim = step;
+        handoff(resume, 0, 'Resumed saved checkpoint');
+      }
+      return;
+    }
     if (failedJob == null && AIRecoveryService.isLive(jobId)) {
       save(new AI_Run__c(Id = runId), null);
       return;
     }
     if (failedJob == null && row.Last_Activity__c > clockNow().addMinutes(-5))
       return;
+    // A lost read can be resumed. An uncertain model request must never be replayed.
+    if (step?.Node_Type__c == 'agent' && step.Status__c == 'Queued') {
+      AIExecutionContext resume = AIExecutionContext.load(
+        AIRunService.state(runId)
+      );
+      if (
+        resume.conversation?.stepId == step.Id &&
+        resume.conversation.phase == 'Tools' &&
+        resume.conversation.recoveries < 2
+      ) {
+        resume.claim = step;
+        resume.conversation.recoveries++;
+        handoff(resume, 1, 'Resuming interrupted read');
+        return;
+      }
+    }
     // Never replay an uncertain call. Dispatch jobs do no model work.
     if (dispatch && active.startsWith('dispatch:') && canChain()) {
       Savepoint sp = Database.setSavepoint();

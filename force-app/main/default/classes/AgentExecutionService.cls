@@ -1,4 +1,11 @@
 public with sharing class AgentExecutionService {
+  public static AINodeResult advanceTools(
+    AIExecutionContext c,
+    AI_Agent__c agent,
+    LLMRequest request
+  ) {
+    return AIToolLoop.advance(c, agent, request);
+  }
   // Match the Playground defaults. LLMService requires a resolved model.
   private static final String DEFAULT_MODEL = 'gpt-6-luna';
   private static final Integer DEFAULT_MAX_TOKENS = 2000;

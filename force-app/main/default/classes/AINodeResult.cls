@@ -1,4 +1,6 @@
 public class AINodeResult {
+  public Boolean checkpoint = false;
+  public Integer delayMinutes = 0;
   public String status = 'Completed', outcome, error, input, nextNode;
   public Boolean waiting = false, terminal = false, fatal = false;
   public Integer inputTokens = 0, outputTokens = 0, totalTokens = 0;

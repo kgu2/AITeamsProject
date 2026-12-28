@@ -142,6 +142,27 @@ afterEach(() => {
   if (el.isConnected) document.body.removeChild(el);
   jest.useRealTimers();
 });
+it("shows the sanitized tool round and call timeline", async () => {
+  detail.mockResolvedValue({
+    ...data,
+    toolNode: "ba",
+    toolStatus: "Queued",
+    toolTrace: JSON.stringify({
+      phase: "Tools",
+      rounds: 2,
+      calls: 1,
+      retries: 1,
+      tokens: 80,
+      events: ["github_read_file · README.md · truncated"]
+    })
+  });
+  await select();
+  const trace = [...root.querySelectorAll("lightning-formatted-text")].find(
+    (t) => t.value?.includes("README.md")
+  );
+  expect(trace.value).toContain("Model rounds 2");
+  expect(trace.value).toContain("Retries 1");
+});
 it("opens an older approval instead of a later waiting gate and handles revoked access", async () => {
   const gate = {
     ...step,

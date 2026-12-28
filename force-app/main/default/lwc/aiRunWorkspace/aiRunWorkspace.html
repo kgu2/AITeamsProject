@@ -172,6 +172,12 @@
             {run.balance}
           </p>
           <p class="slds-text-color_error">{run.Error_Details__c}</p>
+          <section lwc:if={run.toolTrace} class="slds-box slds-m-top_small">
+            <h3>Repository tools · {run.toolNode} · {run.toolStatus}</h3>
+            <lightning-formatted-text
+              value={run.toolTrace}
+            ></lightning-formatted-text>
+          </section>
         </div>
         <div class="panes">
           <div>
@@ -246,6 +252,10 @@
               <p>Async job {attempt.Async_Job_Id__c}</p>
               <p>{attempt.span}</p>
               <p>Tokens · {attempt.usage}</p>
+              <lightning-formatted-text
+                lwc:if={artifact.trace}
+                value={artifact.trace}
+              ></lightning-formatted-text>
               <p lwc:if={artifact.error} class="slds-text-color_error">
                 {attempt.Error_Code__c} · {artifact.error} · {attempt.category}
                 · Next retry {attempt.retryAt}

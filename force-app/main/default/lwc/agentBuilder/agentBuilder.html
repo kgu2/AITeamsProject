@@ -183,8 +183,8 @@
         <section lwc:if={showTools} class="group">
           <h3>Allowed tools</h3>
           <p>
-            Optional permissions for controlled tool execution. Agent tests and
-            workflows do not invoke tools.
+            Workflow agents may send selected repository data to the external
+            model provider. Test Agent remains prompt-only.
           </p>
           <p lwc:if={catalog.error} role="alert">
             Tool catalog unavailable. Saved assignments are preserved.

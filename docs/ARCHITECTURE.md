@@ -1,8 +1,12 @@
 # AgentOps architecture
 
+## Sprint 5.5 repository context
+
+[Native function calling and recovery](repository-tool-calling.md) link an optional requirement project to a run snapshot. Tool-enabled agents use the existing claimed Queueable to pin the commit and alternate provider rounds with individually authorized reads. Each checkpoint rotates the job token and leaves the node incomplete. A terminal response follows existing artifact, approval, revision and transition rules. Model continuation items and repository results stay in protected run state or Salesforce Files. Step traces contain only bounded summaries. Repository excerpts are transmitted to the configured model provider.
+
 ## Sprint 5.4 controlled agent tools
 
-The [tool registry and execution contract](agent-tools.md) use AI_Tool__mdt records and the existing AI_Agent__c.Tool_Configuration__c field. Agent Builder renders the catalog and saves through Lightning Data Service. AIAgentTools validates changed grants. AIToolExecutor authorizes each standalone request before passing it to an allowlisted handler. AIGitHubToolHandler resolves verified projects through AIProjectGitHubService and delegates reads to AIGitHubService. Function definitions remain separate from workflow dispatch and provider requests.
+The [tool registry and execution contract](agent-tools.md) use AI_Tool__mdt records and the existing AI_Agent__c.Tool_Configuration__c field. Agent Builder renders the catalog and saves through Lightning Data Service. AIAgentTools validates changed grants. AIToolExecutor authorizes each request before passing it to an allowlisted handler. AIGitHubToolHandler resolves verified projects through AIProjectGitHubService and delegates reads to AIGitHubService.
 
 ## Sprint 5.3 project repository configuration
 

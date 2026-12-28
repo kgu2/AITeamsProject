@@ -1,4 +1,35 @@
 public with sharing class AIRunService {
+  @TestVisible
+  private static AIExecutionContext active;
+  private static AIExecutionContext saving;
+  public static Boolean activeToolCheckpoint(AIExecutionContext c) {
+    return saving != null && saving === c;
+  }
+  public static Boolean activeToolStep(
+    AIExecutionContext c,
+    AI_Agent__c agent
+  ) {
+    return active != null &&
+      active === c &&
+      c.claim != null &&
+      c.claim.Agent__c == agent.Id &&
+      c.agents.get(c.workflow.getNode(c.currentNode).agentKey) === agent;
+  }
+  public static AIToolLoop.Snapshot toolSnapshot(AIToolTypes.Context ctx) {
+    if (
+      active == null ||
+      active.claim == null ||
+      active.repository == null ||
+      active.repository.commitSha == null ||
+      ctx.runId != active.runId ||
+      ctx.stepRunId != active.claim.Id ||
+      ctx.requirementId != active.requirement.Id ||
+      ctx.projectId != active.repository.projectId ||
+      ctx.agentId != active.claim.Agent__c
+    )
+      return null;
+    return active.repository;
+  }
   private static Boolean changing = false;
   public static Boolean changingRequirement() {
     return changing || AIApprovalService.isRouting();
@@ -28,6 +59,7 @@ public with sharing class AIRunService {
         Description__c,
         Acceptance_Criteria__c,
         Additional_Context__c,
+        Project__c,
         Priority__c,
         Workflow__c,
         Status__c,
@@ -128,6 +160,11 @@ public with sharing class AIRunService {
           'Remove embedded credentials from agent configuration.'
         );
       c.agents.put(a.Agent_Key__c, a);
+      if (
+        c.repository == null &&
+        !AIToolRegistry.parse(a.Tool_Configuration__c).isEmpty()
+      )
+        c.repository = AIToolLoop.bind(q.Project__c);
     }
     if (keys != c.agents.keySet())
       throw new AIExecutionContext.ExecutionException(
@@ -324,7 +361,7 @@ public with sharing class AIRunService {
     if (row.Status__c != 'In Progress')
       throw new AIExecutionContext.ExecutionException('Run is not active.');
     AI_Requirement__c accessible = [
-      SELECT Id
+      SELECT Id, Project__c, Workflow__c
       FROM AI_Requirement__c
       WHERE Id = :row.Requirement__c
       WITH USER_MODE
@@ -353,8 +390,24 @@ public with sharing class AIRunService {
       );
     Datetime started = System.now();
     AINodeResult r;
-    if (!row.Cancellation_Requested__c)
-      r = AIOrchestrationEngine.evaluate(c);
+    c.claim = claim;
+    if (!row.Cancellation_Requested__c) {
+      if (
+        c.repository != null &&
+        (accessible.Project__c != c.repository.projectId ||
+        accessible.Workflow__c != row.Workflow__c ||
+        c.requirement.Project__c != accessible.Project__c)
+      )
+        r = AIToolLoop.failure(c.conversation, 'PROJECT_CHANGED');
+      else {
+        active = c;
+        try {
+          r = AIOrchestrationEngine.evaluate(c);
+        } finally {
+          active = null;
+        }
+      }
+    }
     // No DML or row locks before the handler's possible HTTP call.
     AI_Run__c fresh = lockRun(runId);
     if (fresh.Status__c != 'In Progress')
@@ -377,6 +430,18 @@ public with sharing class AIRunService {
       throw new AIExecutionContext.ExecutionException('Stale step.');
     Savepoint sp = Database.setSavepoint();
     try {
+      if (r?.checkpoint == true) {
+        c.inputTokens += r.inputTokens;
+        c.outputTokens += r.outputTokens;
+        c.totalTokens += r.totalTokens;
+        saving = c;
+        try {
+          AIWorkflowDispatcher.continueStep(c, r.delayMinutes);
+        } finally {
+          saving = null;
+        }
+        return 'In Progress';
+      }
       if (r?.waiting == true) {
         if (n.type != 'approval')
           throw new AIExecutionContext.ExecutionException('Unsupported wait.');
@@ -451,6 +516,7 @@ public with sharing class AIRunService {
             r.fatal = true;
         }
         persistStep(c, n, r, started, claim, retryAt);
+        c.conversation = null;
         c.inputTokens += r.inputTokens;
         c.outputTokens += r.outputTokens;
         c.totalTokens += r.totalTokens;
@@ -555,11 +621,15 @@ public with sharing class AIRunService {
       ),
       Started_At__c = started,
       Completed_At__c = System.now(),
-      Input_Tokens__c = r.inputTokens,
-      Output_Tokens__c = r.outputTokens,
-      Total_Tokens__c = r.totalTokens,
+      Input_Tokens__c = c.conversation?.input ?? r.inputTokens,
+      Output_Tokens__c = c.conversation?.output ?? r.outputTokens,
+      Total_Tokens__c = c.conversation?.total ?? r.totalTokens,
       Error_Details__c = r.error
     );
+    if (c.conversation != null) {
+      step.Tool_Trace__c = c.conversation.trace();
+      step.Started_At__c = claim.Started_At__c;
+    }
     writing = true;
     try {
       if (claim == null)

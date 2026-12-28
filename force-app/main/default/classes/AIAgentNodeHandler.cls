@@ -121,6 +121,8 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
             ', minimum output: 16. No request sent.'
         );
       request.maxOutputTokens = Math.min(remaining, request.maxOutputTokens);
+      if (!AIToolRegistry.parse(agent.Tool_Configuration__c).isEmpty())
+        return AgentExecutionService.advanceTools(c, agent, request);
       LLMResponse response = AgentExecutionService.send(request);
       if (
         response.inputTokens == null ||

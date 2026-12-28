@@ -226,6 +226,7 @@ public with sharing class AIRunMonitoringService {
           'Workflow token budget exceeded.',
           'Insufficient workflow token budget.',
           'Provider usage unavailable.',
+          'Repository execution stopped. Review the tool trace and configuration.',
           'Model output rejected by artifact policy.'
         }
         .contains(value)
@@ -342,6 +343,19 @@ public with sharing class AIRunMonitoringService {
       );
     }
     result.putAll(attemptPage(runId, 1000000, 1000));
+    List<AI_Step_Run__c> latest = [
+      SELECT Tool_Trace__c, Status__c, Node_Key__c
+      FROM AI_Step_Run__c
+      WHERE Run__c = :runId AND Node_Type__c = 'agent'
+      WITH USER_MODE
+      ORDER BY Sequence__c DESC, Attempt_Number__c DESC
+      LIMIT 1
+    ];
+    if (!latest.isEmpty() && latest[0].Tool_Trace__c != null) {
+      result.put('toolTrace', latest[0].Tool_Trace__c);
+      result.put('toolNode', latest[0].Node_Key__c);
+      result.put('toolStatus', latest[0].Status__c);
+    }
     return result;
   }
   @TestVisible
@@ -423,13 +437,20 @@ public with sharing class AIRunMonitoringService {
   public static Map<String, Object> inspect(Id runId, Id stepId) {
     visible(runId);
     AI_Step_Run__c s = [
-      SELECT Agent__r.Name, Input__c, Output__c, Error_Details__c, Node_Key__c
+      SELECT
+        Agent__r.Name,
+        Input__c,
+        Output__c,
+        Error_Details__c,
+        Node_Key__c,
+        Tool_Trace__c
       FROM AI_Step_Run__c
       WHERE Id = :stepId AND Run__c = :runId
       WITH USER_MODE
     ];
     Map<String, Object> result = new Map<String, Object>{
       'error' => failure(s.Error_Details__c),
+      'toolTrace' => s.Tool_Trace__c,
       'agent' => s.Agent__r?.Name
     };
     AI_Run__c snap = [

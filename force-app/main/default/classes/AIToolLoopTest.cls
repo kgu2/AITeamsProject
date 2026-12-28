@@ -1,0 +1,424 @@
+@IsTest
+private class AIToolLoopTest {
+  private static final String SHA = 'a'.repeat(40), TREE = 'b'.repeat(40);
+  private class Mock implements HttpCalloutMock {
+    String scenario;
+    Integer models = 0;
+    Mock(String mode) {
+      scenario = mode;
+    }
+    public HttpResponse respond(HttpRequest req) {
+      HttpResponse res = new HttpResponse();
+      res.setStatusCode(200);
+      String path = req.getEndpoint();
+      if (path.startsWith('callout:OpenAI')) {
+        models++;
+        String payload = req.getBody();
+        Assert.isTrue(payload.contains('github_read_file'));
+        Assert.isTrue(payload.contains('"store":false'));
+        if (scenario == 'api') {
+          res.setStatusCode(500);
+          res.setBody('private');
+          return res;
+        }
+        if (scenario == 'incomplete') {
+          res.setBody('{"status":"incomplete"}');
+          return res;
+        }
+        List<Object> items = new List<Object>();
+        if ((models == 1 || scenario == 'repeat') && scenario != 'final') {
+          items.add(
+            new Map<String, Object>{
+              'type' => 'reasoning',
+              'encrypted_content' => 'opaque',
+              'summary' => new List<Object>()
+            }
+          );
+          Integer count = scenario == 'multi' ? 2 : scenario == 'many' ? 6 : 1;
+          for (Integer i = 0; i < count; i++) {
+            String name = i > 0
+              ? 'github_get_repository_tree'
+              : scenario == 'denied'
+                  ? 'github_get_repository'
+                  : 'github_read_file';
+            items.add(
+              new Map<String, Object>{
+                'type' => 'function_call',
+                'name' => name,
+                'call_id' => 'call_' +
+                models +
+                '_' +
+                i,
+                'arguments' => i > 0
+                  ? '{}'
+                  : scenario == 'invalid'
+                      ? 'bad'
+                      : scenario == 'secret'
+                          ? '{"path":".env"}'
+                          : '{"path":"README.md"}'
+              }
+            );
+          }
+        } else {
+          if (models > 1) {
+            Assert.isTrue(
+              payload.contains('"function_call_output"') &&
+                payload.contains('call_1_0') &&
+                payload.contains('opaque')
+            );
+            if (scenario == 'multi')
+              Assert.isTrue(
+                payload.contains('call_1_1') && payload.contains('sample text')
+              );
+          }
+          items.add(
+            new Map<String, Object>{
+              'type' => 'message',
+              'content' => new List<Object>{
+                new Map<String, Object>{
+                  'type' => 'output_text',
+                  'text' => 'See README.md'
+                }
+              }
+            }
+          );
+        }
+        res.setBody(
+          JSON.serialize(
+            new Map<String, Object>{
+              'status' => 'completed',
+              'id' => 'resp',
+              'model' => 'mock',
+              'output' => items,
+              'usage' => new Map<String, Integer>{
+                'input_tokens' => 50,
+                'output_tokens' => 10,
+                'total_tokens' => 60
+              }
+            }
+          )
+        );
+      } else if (path.endsWith('/repos/org/demo'))
+        res.setBody('{"full_name":"org/demo","default_branch":"main"}');
+      else if (path.endsWith('/branches/main'))
+        res.setBody(
+          '{"name":"main","commit":{"sha":"' +
+            SHA +
+            '","commit":{"tree":{"sha":"' +
+            TREE +
+            '"}}}}'
+        );
+      else if (path.endsWith('/git/trees/' + TREE))
+        res.setBody('{"sha":"' + TREE + '","tree":[],"truncated":false}');
+      else {
+        Assert.isTrue(path.endsWith('/contents/README.md?ref=' + SHA), path);
+        if (scenario == 'retry') {
+          res.setStatusCode(503);
+          res.setBody('private');
+        } else
+          res.setBody(
+            '{"path":"README.md","type":"file","size":11,"encoding":"base64","sha":"abc","content":"c2FtcGxlIHRleHQ="}'
+          );
+      }
+      return res;
+    }
+  }
+  @TestSetup
+  static void setup() {
+    AIWorkflowTest.grant();
+    System.runAs(new User(Id = UserInfo.getUserId())) {
+      for (
+        String key : new List<String>{
+          'business_analyst',
+          'solution_architect'
+        }
+      )
+        insert new AI_Agent__c(
+          Name = key,
+          Agent_Key__c = key,
+          Is_Active__c = true,
+          Provider__c = 'OpenAI',
+          System_Prompt__c = 'Test',
+          Tool_Configuration__c = key == 'business_analyst'
+            ? '["github_read_file","github_get_repository_tree"]'
+            : null
+        );
+      AI_Workflow__c w = AIWorkflowTest.draft();
+      insert w;
+      Assert.isTrue(AIWorkflowService.publish(w.Id).isValid);
+      AI_Project__c p = new AI_Project__c(
+        Name = 'Demo',
+        GitHub_Enabled__c = true,
+        GitHub_Owner__c = 'org',
+        GitHub_Repository__c = 'demo'
+      );
+      insert p;
+      Test.startTest();
+      Test.setMock(HttpCalloutMock.class, new Mock(''));
+      Assert.areEqual(
+        'Connected',
+        AIProjectGitHubService.verify(
+            p.Id,
+            (String) AIProjectGitHubService.load(p.Id).get('version')
+          )
+          .get('status')
+      );
+      Test.stopTest();
+      AI_Requirement__c q = new AI_Requirement__c(
+        Name = 'Demo',
+        Description__c = 'Explain README',
+        Project__c = p.Id,
+        Workflow__c = w.Id
+      );
+      insert q;
+      Id run = AIRunService.initialize(q.Id);
+      AIWorkflowDispatcher.simulate = true;
+      AIWorkflowDispatcher.start(run);
+      AIWorkflowDispatcher.claim(run, run);
+      execute(step(run));
+      AIWorkflowDispatcher.claim(run, run);
+    }
+  }
+  private static AI_Step_Run__c step(Id run) {
+    return AIWorkflowDispatcher.attempt(
+      AIRunService.state(run).Active_Execution_Key__c
+    );
+  }
+  private static void execute(AI_Step_Run__c claim) {
+    AIRunService.executeClaim(
+      claim.Run__c,
+      claim.Execution_Key__c,
+      claim.Execution_Token__c,
+      (Id) claim.Async_Job_Id__c
+    );
+  }
+  private static AIExecutionContext context(String scenario) {
+    AIWorkflowDispatcher.simulate = true;
+    Test.setMock(HttpCalloutMock.class, new Mock(scenario));
+    AIExecutionContext c = AIExecutionContext.load(
+      AIRunService.state([SELECT Id FROM AI_Run__c LIMIT 1].Id)
+    );
+    c.claim = step(c.runId);
+    AIRunService.active = c;
+    return c;
+  }
+  private static AINodeResult next(AIExecutionContext c) {
+    AINodeResult r = AIOrchestrationEngine.evaluate(c);
+    c.totalTokens += r.totalTokens;
+    return r;
+  }
+  private static void expectPause(AIExecutionContext c) {
+    AINodeResult r = next(c);
+    Assert.isTrue(r.checkpoint, JSON.serialize(r.metadata) + ' ' + r.error);
+  }
+  @IsTest
+  static void interruptedRead() {
+    Test.startTest();
+    AIExecutionContext c = context('one');
+    execute(c.claim);
+    requestRead(c.runId);
+    Test.stopTest();
+    AI_Step_Run__c previous = step(c.runId);
+    AIWorkflowDispatcher.reconcile(
+      c.runId,
+      previous.Execution_Key__c,
+      previous.Execution_Token__c,
+      (Id) previous.Async_Job_Id__c,
+      false
+    );
+    AI_Step_Run__c replacement = step(c.runId);
+    Assert.areNotEqual(
+      previous.Execution_Token__c,
+      replacement.Execution_Token__c
+    );
+    AIExecutionContext saved = AIExecutionContext.load(
+      AIRunService.state(c.runId)
+    );
+    Assert.areEqual(1, saved.conversation.recoveries);
+    Assert.areEqual('call_1_0', saved.conversation.pending[0].callId);
+    execute(previous);
+    Assert.areEqual(
+      replacement.Execution_Token__c,
+      step(c.runId).Execution_Token__c
+    );
+    AICancellationService.cancel(c.runId);
+    execute(replacement);
+    Assert.areEqual('Cancelled', AIRunService.state(c.runId).Status__c);
+  }
+  @future(callout=true)
+  private static void requestRead(Id run) {
+    AIWorkflowDispatcher.simulate = true;
+    Test.setMock(HttpCalloutMock.class, new Mock('one'));
+    execute(step(run));
+  }
+  @IsTest
+  static void revoked() {
+    Test.startTest();
+    AIExecutionContext c = context('one');
+    expectPause(c);
+    expectPause(c);
+    update new AI_Agent__c(Id = c.claim.Agent__c, Tool_Configuration__c = null);
+    Integer before = Limits.getCallouts();
+    Assert.areEqual('TOOL_AUTH_CHANGED', next(c).metadata.get('errorCode'));
+    Assert.areEqual(before, Limits.getCallouts());
+    Test.stopTest();
+  }
+  @IsTest
+  static void multiple() {
+    Test.startTest();
+    AIExecutionContext c = context('multi');
+    expectPause(c);
+    expectPause(c);
+    expectPause(c);
+    Assert.areEqual(1, c.conversation.cursor);
+    c.conversation = (AIToolLoop.State) JSON.deserialize(
+      JSON.serialize(c.conversation),
+      AIToolLoop.State.class
+    );
+    expectPause(c);
+    AINodeResult last = next(c);
+    Assert.areEqual(
+      'See README.md',
+      last.output.text,
+      last.error ?? 'expected output'
+    );
+    Assert.areEqual(120, c.totalTokens);
+    Assert.isFalse(c.conversation.trace().contains('sample text'));
+    Assert.isTrue(c.conversation.trace().contains('README.md'));
+    Test.stopTest();
+  }
+  @IsTest
+  static void checkpoint() {
+    Test.startTest();
+    AIExecutionContext c = context('final');
+    execute(c.claim);
+    AIExecutionContext restored = AIExecutionContext.load(
+      AIRunService.state(c.runId)
+    );
+    Assert.areEqual(SHA, restored.repository.commitSha);
+    Assert.areEqual('Model', restored.conversation.phase);
+    execute(c.claim);
+    Assert.areEqual(1, Limits.getCallouts());
+    Assert.isNotNull(
+      AIRunMonitoringService.inspect(c.runId, c.claim.Id).get('toolTrace')
+    );
+    finish(c.runId);
+    Test.stopTest();
+    Assert.areEqual(
+      'architect',
+      AIRunService.state(c.runId).Current_Node_Key__c
+    );
+    Assert.areEqual(60, AIRunService.state(c.runId).Total_Tokens__c);
+  }
+  @future(callout=true)
+  private static void finish(Id run) {
+    AIWorkflowDispatcher.simulate = true;
+    Test.setMock(HttpCalloutMock.class, new Mock('final'));
+    execute(step(run));
+  }
+  @IsTest
+  static void repeats() {
+    Test.startTest();
+    AIExecutionContext c = context('repeat');
+    expectPause(c);
+    expectPause(c);
+    expectPause(c);
+    expectPause(c);
+    Assert.areEqual('REPEATED_TOOL_CALL', next(c).metadata.get('errorCode'));
+    Test.stopTest();
+  }
+  @IsTest
+  static void errors() {
+    Test.startTest();
+    for (String mode : new List<String>{ 'denied', 'invalid', 'secret' }) {
+      AIExecutionContext c = context(mode);
+      expectPause(c);
+      expectPause(c);
+      expectPause(c);
+      String output = c.conversation.history[0].results[0].output;
+      Assert.isTrue(
+        output.contains(
+          mode == 'denied'
+            ? 'NOT_AUTHORIZED'
+            : mode == 'secret' ? 'SENSITIVE_FILE' : 'INVALID_ARGUMENTS'
+        ),
+        output
+      );
+      Assert.areEqual('See README.md', next(c).output.text);
+    }
+    Test.stopTest();
+  }
+  @IsTest
+  static void limits() {
+    Test.startTest();
+    AIExecutionContext c = context('many');
+    expectPause(c);
+    Assert.areEqual('TOOL_CALL_LIMIT', next(c).metadata.get('errorCode'));
+    c = context('one');
+    expectPause(c);
+    c.conversation.rounds = 8;
+    Assert.areEqual('MODEL_ROUND_LIMIT', next(c).metadata.get('errorCode'));
+    c = context('one');
+    expectPause(c);
+    c.conversation.calls = 15;
+    Assert.areEqual('TOOL_CALL_LIMIT', next(c).metadata.get('errorCode'));
+    c = context('one');
+    expectPause(c);
+    expectPause(c);
+    c.conversation.chars = 100000;
+    Assert.areEqual('TOOL_OUTPUT_LIMIT', next(c).metadata.get('errorCode'));
+    Test.stopTest();
+  }
+  @IsTest
+  static void transientRead() {
+    Test.startTest();
+    AIExecutionContext c = context('retry');
+    expectPause(c);
+    expectPause(c);
+    Assert.areEqual(1, next(c).delayMinutes);
+    Assert.areEqual(2, next(c).delayMinutes);
+    expectPause(c);
+    Assert.areEqual(2, c.conversation.retries);
+    Assert.isTrue(
+      c.conversation.history[0].results[0].output.contains('SERVER_ERROR')
+    );
+    Test.stopTest();
+  }
+  @IsTest
+  static void providerFailures() {
+    Test.startTest();
+    AIExecutionContext c = context('incomplete');
+    expectPause(c);
+    Assert.areEqual('MODEL_INCOMPLETE', next(c).metadata.get('errorCode'));
+    c = context('api');
+    expectPause(c);
+    Assert.areEqual('HTTP_500', next(c).metadata.get('errorCode'));
+    Test.stopTest();
+  }
+  @IsTest
+  static void configuration() {
+    try {
+      AIToolLoop.bind(null);
+      Assert.fail();
+    } catch (AIExecutionContext.ExecutionException e) {
+    }
+    Test.startTest();
+    AIExecutionContext c = context('one');
+    expectPause(c);
+    update new AI_Project__c(
+      Id = c.repository.projectId,
+      GitHub_Enabled__c = false
+    );
+    Assert.areEqual('PROJECT_CHANGED', next(c).metadata.get('errorCode'));
+    try {
+      AIToolLoop.bind(c.repository.projectId);
+      Assert.fail();
+    } catch (AIExecutionContext.ExecutionException e) {
+    }
+    Assert.isTrue(AIRepositoryPolicy.blocked('src/.ssh/id_rsa'));
+    Assert.isTrue(
+      AIRepositoryPolicy.sensitive('-----BEGIN RSA PRIVATE KEY-----')
+    );
+    Test.stopTest();
+  }
+}

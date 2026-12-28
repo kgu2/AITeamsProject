@@ -208,6 +208,10 @@ export default class AiRequirementWorkspace extends NavigationMixin(
     if (workflowId && this.workflows.some((w) => w.value === workflowId))
       this.flow = await preview({ workflowId });
   }
+  selectProject(event) {
+    this.record = { ...this.record, Project__c: event.detail.recordId || null };
+    this.dirty = true;
+  }
   edit(event) {
     const { name, value } = event.target;
     this.record = { ...this.record, [name]: value || null };
@@ -234,6 +238,7 @@ export default class AiRequirementWorkspace extends NavigationMixin(
       Acceptance_Criteria__c,
       Additional_Context__c,
       Priority__c,
+      Project__c,
       Workflow__c
     } = this.record;
     const data = await saveDraft({
@@ -244,6 +249,7 @@ export default class AiRequirementWorkspace extends NavigationMixin(
         Acceptance_Criteria__c,
         Additional_Context__c,
         Priority__c,
+        Project__c,
         Workflow__c
       },
       expected: this.revision

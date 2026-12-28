@@ -2,10 +2,12 @@ public with sharing class AIProjectGitHubService {
   public class InvalidRequestException extends Exception {
   }
   public class Context {
+    public String revision;
     public String owner;
     public String repo;
     public String branch;
     private Context(AI_Project__c p) {
+      revision = version(p);
       owner = p.GitHub_Owner__c;
       repo = p.GitHub_Repository__c;
       branch = p.GitHub_Target_Branch__c ?? p.GitHub_Default_Branch__c;

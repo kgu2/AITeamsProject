@@ -277,6 +277,9 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
     const r = d.run;
     this.phase = d.phase;
     this.run = {
+      toolTrace: this.traceText(d.toolTrace),
+      toolNode: d.toolNode,
+      toolStatus: d.toolStatus,
       ...r,
       workflow: version(r),
       requirement: r.Requirement__r?.Name,
@@ -425,6 +428,18 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
     this.cursors.pop();
     this.request(() => this.list());
   }
+  traceText(raw) {
+    if (!raw) return "";
+    try {
+      const t = JSON.parse(raw);
+      return [
+        `${t.phase} · Model rounds ${t.rounds} · Tool calls ${t.calls} · Retries ${t.retries} · Tokens ${t.tokens}`,
+        ...t.events
+      ].join("\n");
+    } catch {
+      return "Trace unavailable.";
+    }
+  }
   inspectStep(e) {
     if (this.busy) return undefined;
     this.linked = null;
@@ -442,7 +457,7 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
     if (runId !== this.runId || this.linked) return;
     this.attempt = item;
     this.reviewTarget = null;
-    this.artifact = data;
+    this.artifact = { ...data, trace: this.traceText(data.toolTrace) };
   }
   openFile(e) {
     this[NavigationMixin.Navigate]({

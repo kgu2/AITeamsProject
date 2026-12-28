@@ -106,6 +106,16 @@ afterEach(() => {
   document.body.removeChild(document.body.firstChild);
   jest.restoreAllMocks();
 });
+it("saves the selected project with the draft", async () => {
+  change("Name", "Repository review");
+  change("Description__c", "Review the README");
+  root
+    .querySelector("lightning-record-picker")
+    .dispatchEvent(new CustomEvent("change", { detail: { recordId: "p" } }));
+  button("Save Draft").click();
+  await flush();
+  expect(saveDraft.mock.calls[0][0].draft.Project__c).toBe("p");
+});
 it("requires both fields and saves without a workflow", async () => {
   button("Save Draft").click();
   await flush();

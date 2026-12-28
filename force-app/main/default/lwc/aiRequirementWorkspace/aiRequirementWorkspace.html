@@ -145,6 +145,17 @@
               onchange={edit}
               disabled={disableForm}
             ></lightning-combobox>
+            <lightning-record-picker
+              label="AI Project (optional)"
+              object-api-name="AI_Project__c"
+              value={record.Project__c}
+              onchange={selectProject}
+              disabled={disableForm}
+            ></lightning-record-picker>
+            <p class="slds-text-body_small">
+              Agents with tools can send selected repository content to the
+              external model provider.
+            </p>
             <lightning-combobox
               name="Workflow__c"
               label="Published workflow"

@@ -1,12 +1,21 @@
 public with sharing class AIToolExecutor {
   private static Integer attempts = 0;
   public class Invocation {
+    public String commitSha { get; private set; }
+    public String treeSha { get; private set; }
+    public String projectRevision { get; private set; }
     public String name { get; private set; }
     public Id projectId { get; private set; }
     public Map<String, Object> args { get; private set; }
     private Invocation(AIToolTypes.Request req, AIToolTypes.Context ctx) {
       name = req.name;
       projectId = ctx.projectId;
+      if (ctx.runId != null) {
+        AIToolLoop.Snapshot snap = AIRunService.toolSnapshot(ctx);
+        commitSha = snap.commitSha;
+        treeSha = snap.treeSha;
+        projectRevision = snap.revision;
+      }
       args = req.arguments;
     }
   }
@@ -62,7 +71,7 @@ public with sharing class AIToolExecutor {
             r.truncated = true;
             r.fail('OUTPUT_LIMIT', 'Output exceeds the tool budget.');
           } else if (
-            AIExecutionContext.containsSecret(payload) ||
+            AIRepositoryPolicy.sensitive(payload) ||
             Pattern.compile(
                 '(?i)github_pat_|gh[pousr]_[a-z0-9]{20,}|authorization[": ]+:?\\s*basic '
               )
@@ -101,8 +110,11 @@ public with sharing class AIToolExecutor {
       return r.fail('WRITE_DENIED', 'Only read-only tools are supported.');
     if (ctx == null || ctx.agentId == null)
       return r.fail('MISSING_AGENT', 'Agent context required.');
-    // No authenticated workflow-to-project binding exists in this release.
-    if (ctx.runId != null || ctx.stepRunId != null || ctx.requirementId != null)
+    if (
+      (ctx.runId != null ||
+      ctx.stepRunId != null ||
+      ctx.requirementId != null) && AIRunService.toolSnapshot(ctx) == null
+    )
       return r.fail('CONTEXT_MISMATCH', 'Workflow context cannot be verified.');
     if (!AIToolRegistry.assignments(ctx.agentId).contains(d.name))
       return r.fail('NOT_AUTHORIZED', 'Agent has no grant for this tool.');

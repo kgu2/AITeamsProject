@@ -24,7 +24,7 @@ public with sharing class AIRequirementService {
   }
   private static AI_Requirement__c readRow(Id recordId, Boolean lockRow) {
     String query =
-      'SELECT Id, Name, Description__c, Acceptance_Criteria__c, Additional_Context__c, Priority__c, Workflow__c, Workflow__r.Name, Status__c, Submitted_By__r.Name, Submitted_Date__c, LastModifiedDate FROM AI_Requirement__c WHERE Id = :recordId' +
+      'SELECT Id, Name, Description__c, Acceptance_Criteria__c, Additional_Context__c, Priority__c, Project__c, Workflow__c, Workflow__r.Name, Status__c, Submitted_By__r.Name, Submitted_Date__c, LastModifiedDate FROM AI_Requirement__c WHERE Id = :recordId' +
       (lockRow ? ' FOR UPDATE' : '');
     List<AI_Requirement__c> rows = Database.queryWithBinds(
       query,
@@ -50,6 +50,7 @@ public with sharing class AIRequirementService {
               q.Acceptance_Criteria__c,
               q.Additional_Context__c,
               q.Priority__c,
+              q.Project__c,
               q.Workflow__c
             }
           )
@@ -79,6 +80,7 @@ public with sharing class AIRequirementService {
       Acceptance_Criteria__c = draft.Acceptance_Criteria__c,
       Additional_Context__c = draft.Additional_Context__c,
       Priority__c = draft.Priority__c ?? 'Medium',
+      Project__c = draft.Project__c,
       Workflow__c = draft.Workflow__c
     );
     if (patch.Id == null) {

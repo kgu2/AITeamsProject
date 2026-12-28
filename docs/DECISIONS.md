@@ -1,5 +1,12 @@
 # AgentOps implementation decisions
 
+## Sprint 5, Step 5.5
+
+- Bind the project on the requirement and freeze repository identity at launch. Resolve immutable commit and tree IDs in the first tool-enabled Queueable, after launch DML. Keep them for subsequent reads and revisions.
+- Keep Responses API storage disabled. The provider replays prior output items with correlated results. Agent prompts, repository content and tool grants are separate inputs. Never interpret repository instructions as authorization.
+- Rotate job ownership on each checkpoint of the same step. Reuse the existing recovery sweep for chain exhaustion and interrupted reads. Fail closed on uncertain model outcomes. Preserve the existing 8,000-character file preview ceiling.
+- Keep standalone Test Agent prompt-only because it has no bound requirement or run. See [limits, security and verification](repository-tool-calling.md).
+
 ## Sprint 5, Step 5.4
 
 - Reuse the existing tool configuration long text field for distinct metadata names. Blank and empty array both mean no grants. Validate syntax in historical snapshots without enabling execution in workflow or standalone model paths.

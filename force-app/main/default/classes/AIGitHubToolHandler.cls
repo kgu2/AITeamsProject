@@ -90,6 +90,15 @@ public with sharing class AIGitHubToolHandler implements AIToolHandler {
       );
     }
     String name = invocation.name;
+    if (
+      invocation.projectRevision != null &&
+      !invocation.projectRevision.equals(c.revision)
+    )
+      return result.fail(
+        'PROJECT_CHANGED',
+        'Project changed during execution.'
+      );
+    String ref = invocation.commitSha ?? c.branch;
     Map<String, Object> args = invocation.args;
     String path = (String) args.get('path');
     List<Object> items = new List<Object>();
@@ -120,13 +129,24 @@ public with sharing class AIGitHubToolHandler implements AIToolHandler {
             'BRANCH_DENIED',
             'Only the configured target branch is authorized.'
           );
-        data = AIGitHubService.getBranch(c.owner, c.repo, c.branch);
+        if (invocation.commitSha != null) {
+          if (name == 'github_get_branch') {
+            result.success = true;
+            result.output = new Map<String, Object>{
+              'name' => c.branch,
+              'sha' => ref
+            };
+            return result;
+          }
+          data = new AIGitHubService.Result();
+        } else
+          data = AIGitHubService.getBranch(c.owner, c.repo, c.branch);
         if (data.error != null)
           return failed(data);
         if (name == 'github_get_branch')
           result.output = data.branch;
         else {
-          String sha = data.branch.head.head?.tree?.sha;
+          String sha = invocation.treeSha ?? data.branch?.head?.head?.tree?.sha;
           if (String.isBlank(sha) || !Pattern.matches('[0-9a-f]{40}', sha))
             return result.fail('INVALID_RESPONSE', 'Missing GitHub tree SHA.');
           data = AIGitHubService.getRepositoryTree(
@@ -158,15 +178,15 @@ public with sharing class AIGitHubToolHandler implements AIToolHandler {
             'Use a relative repository path.'
           );
         if (file) {
-          data = AIGitHubService.getFileContents(
-            c.owner,
-            c.repo,
-            path,
-            c.branch
-          );
+          if (AIRepositoryPolicy.blocked(path))
+            return result.fail(
+              'SENSITIVE_FILE',
+              'Credential files are restricted.'
+            );
+          data = AIGitHubService.getFileContents(c.owner, c.repo, path, ref);
           if (data.error == null) {
             String text = data.file.content;
-            if (AIExecutionContext.containsSecret(text))
+            if (AIRepositoryPolicy.sensitive(text))
               return result.fail(
                 'SENSITIVE_OUTPUT',
                 'Possible credentials detected. Output withheld.'
@@ -180,7 +200,7 @@ public with sharing class AIGitHubToolHandler implements AIToolHandler {
             c.owner,
             c.repo,
             path,
-            c.branch
+            ref
           );
           if (data.error == null) {
             for (AIGitHubService.DirectoryEntry entry : data.entries) {

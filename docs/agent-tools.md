@@ -4,7 +4,7 @@
 
 Open AgentOps → Agent Builder, select an agent, and use **Allowed tools**. Check the desired tools and save. The category, description and policy label come from the registry. An agent with no selection can still run. A change to selections also drops unavailable grants. The UI can remove stale assignments explicitly. Standard edits and API saves go through the same before trigger.
 
-AI_Agent__c.Tool_Configuration__c stores a JSON array of up to 32 distinct case-sensitive identifiers, maximum 4,096 characters. Blank and [] grant nothing. AIAgentTools validates changed assignments and does not block unrelated edits when a tool is retired. AgentExecutionService checks snapshot syntax. Standalone agent requests and workflows do not execute tools or send definitions or repository content to a model.
+AI_Agent__c.Tool_Configuration__c stores a JSON array of up to 32 distinct case-sensitive identifiers, maximum 4,096 characters. Blank and [] grant nothing. AIAgentTools validates changed assignments and does not block unrelated edits when a tool is retired. AgentExecutionService checks snapshot syntax. Standalone agent requests remain prompt-only. [Tool-enabled workflows](repository-tool-calling.md) can send repository data to the external model provider.
 
 ## Registry
 
@@ -31,7 +31,7 @@ AIToolRegistry reads up to 100 records with SOQL to retain full long text schema
 - `AIToolExecutor.execute(AIToolTypes.Context ctx, AIToolTypes.Request req)` returns a Result with toolName, success, output, errorCode, message, durationMs, truncated and retryable. Check both success and truncated before using output. Errors contain no raw external diagnostics.
 - `AIToolHandler.supports(Definition)` checks the operation and exact schema. `run(AIToolExecutor.Invocation)` receives the validated request. Only the executor constructs invocations. No reflection or executable class name from metadata is used.
 
-Trusted Apex supplies agent and project IDs separately from the function name and arguments. The caller selects accessible records for this standalone mode. There is no persisted agent-to-project or workflow-to-project binding. Any requirementId, runId or stepRunId is rejected until such a binding can be verified. Never construct the context from an LLM response. No generic execution controller is exposed.
+Trusted Apex supplies agent and project IDs separately from the function name and arguments. Standalone callers select accessible records. Workflow identifiers must match the active execution claim, requirement, project and agent snapshot. Never construct the context from an LLM response. No generic execution controller is exposed.
 
 ## GitHub tools
 
