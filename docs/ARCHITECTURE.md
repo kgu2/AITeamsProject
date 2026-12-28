@@ -1,5 +1,11 @@
 # AgentOps architecture
 
+## Sprint 4 approval execution
+
+The [Sprint 4 review](SPRINT_4_REVIEW.md) documents the six deployed objects, two permission sets and remaining acceptance checks. An approval node in the run's JSON snapshot pauses dispatch at a private Pending record. The initiator or a specified active user decides under lock. Approval follows the approved edge, rejection terminates the run and cancellation closes a waiting request. The [builder](workflow-builder-approvals.md) limits [revisions](revisions.md) to the immediate successful agent. Each replacement retains earlier steps and File versions and opens a new review. Only current outputs feed downstream work.
+
+[My Approvals](my-approvals.md) and native notifications link to the exact attempt in Run Monitoring. Assignment grants approval read access. Run, step and File sharing remain separate. The existing hourly scheduler picks up due cross-user work and excludes waiting gates.
+
 ## Execution boundaries verified in Step 3.8
 
 The [Sprint 3 review](SPRINT_3_REVIEW.md) records Creative evidence and remaining acceptance work. The root master plan describes future capabilities. Start, agent, decision, [approval](approvals.md) and end nodes can publish. The graph must be acyclic. AIWorkflowService locks visible family members and the workflow trigger consumes a one-use lifecycle authorization. Unique developer and active-family keys constrain concurrent writes across private records.

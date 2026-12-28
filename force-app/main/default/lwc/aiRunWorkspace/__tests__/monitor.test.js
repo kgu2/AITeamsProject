@@ -275,6 +275,24 @@ it("joins retries across history pages", async () => {
   expect(btn("Attempt 2 · Technical retry · Completed")).toBeTruthy();
   expect(btn("Load earlier attempts")).toBeUndefined();
 });
+it("clears the previous deliverable when a same-run review link is denied", async () => {
+  detail.mockResolvedValue(done);
+  await select();
+  btn("Attempt 1 · Failed").click();
+  await flush();
+  expect(root.querySelector("pre")).toBeTruthy();
+  linkedStep.mockRejectedValue({ body: { message: "Review unavailable" } });
+  CurrentPageReference.emit({
+    attributes: { apiName: "Run_Monitoring" },
+    state: { c__runId: "r", c__stepId: "denied" }
+  });
+  await flush();
+  expect(root.textContent).toContain("Review unavailable");
+  expect(root.querySelector("pre")).toBeNull();
+  btn("Attempt 1 · Failed").click();
+  await flush();
+  expect(root.querySelector("pre")).toBeTruthy();
+});
 it("retains failed attempts and renders plain text safely", async () => {
   detail.mockResolvedValue(done);
   await select();

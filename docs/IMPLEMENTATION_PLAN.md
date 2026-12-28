@@ -7,4 +7,10 @@ The [root master plan](../AgentOps%20%E2%80%94%20Master%20Implementation%20Plan.
 - [x] Verify the five current objects, immutable workflow versions, agent snapshots, sequential dispatch, failure routing, retries, cancellation and recovery in repository tests.
 - [x] Submit a bounded synthetic requirement in Creative, verify both agent outputs, historical access, token totals and scheduler restoration.
 - [ ] Complete the [Lightning acceptance checks](SPRINT_3_REVIEW.md#manual-verification) and reconcile the existing manager permission set with the requested baseline.
-- [ ] Complete Sprint 4 after the persisted approval gates. Review UI and bounded revision loops remain future scope.
+
+## Sprint 4 exit
+
+- [x] Implement Steps 4.1–4.7 including the builder, bounded revisions and inbox.
+- [x] Review source, deploy the Run Monitoring fix and run the [Step 4.8 regressions](SPRINT_4_REVIEW.md).
+- [ ] Record scenarios A–I including delivery, reviewer access and scheduler pickup.
+- [ ] Resolve architecture exceptions and obtain Sprint 4 acceptance.

@@ -110,6 +110,7 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
     const id = ref.state?.c__runId;
     this.linked = ref.state?.c__stepId;
     if (this.linked && id && this.runId === id) {
+      this.artifact = null;
       this.reviewTarget = null;
       this.attempt = null;
       if (this.busy) this.pending = true;
@@ -425,6 +426,8 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
     this.request(() => this.list());
   }
   inspectStep(e) {
+    if (this.busy) return undefined;
+    this.linked = null;
     const id = e.currentTarget.dataset.step;
     const item = this.groups.flatMap((g) => g.items).find((a) => a.Id === id);
     return this.request(() => this.loadAttempt(item));
@@ -436,7 +439,7 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
       return;
     }
     const data = await inspect({ runId, stepId: item.Id });
-    if (runId !== this.runId) return;
+    if (runId !== this.runId || this.linked) return;
     this.attempt = item;
     this.reviewTarget = null;
     this.artifact = data;
