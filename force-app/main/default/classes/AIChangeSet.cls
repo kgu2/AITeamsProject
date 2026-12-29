@@ -119,7 +119,8 @@ public with sharing class AIChangeSet {
         'tests' => textSchema('\\S'),
         'limitations' => textSchema('\\S'),
         'files' => new Map<String, Object>{
-          'type' => 'array',
+          'type' => new List<String>{ 'array', 'null' },
+          'minItems' => 1,
           'maxItems' => 5,
           'items' => fileSchema
         }
@@ -139,6 +140,8 @@ public with sharing class AIChangeSet {
     'MISSING_TESTS' => 'Describe the proposed tests in a nonblank string.',
     'MISSING_LIMITATIONS' => 'Describe limitations or state that none are known.',
     'INVALID_COMMIT_MESSAGE' => 'Use a single printable ASCII commit subject of 1-120 characters.',
+    'REPOSITORY_READ_REQUIRED' => 'The Developer must successfully read the repository tree, a directory or a file before proposing changes.',
+    'PROPOSAL_UNAVAILABLE' => 'The Developer could not propose the full change. Check the tool trace, requested paths and available repository context.',
     'INVALID_FILE_COUNT' => 'Propose 1-5 complete file changes. Check repository evidence and request scope.'
   };
   public void validate() {
@@ -198,6 +201,7 @@ public with sharing class AIChangeSet {
       raw.trim().startsWith('{') && raw.trim().endsWith('}'),
       'INVALID_JSON'
     );
+    Boolean hasFiles = false;
     JSONParser parser = JSON.createParser(raw);
     List<Set<String>> stack = new List<Set<String>>();
     while (parser.nextToken() != null) {
@@ -206,12 +210,14 @@ public with sharing class AIChangeSet {
         stack.add(new Set<String>());
       else if (t == JSONToken.END_OBJECT)
         stack.remove(stack.size() - 1);
-      else if (t == JSONToken.FIELD_NAME)
+      else if (t == JSONToken.FIELD_NAME) {
+        if (stack.size() == 1 && parser.getText() == 'files')
+          hasFiles = true;
         check(
           stack[stack.size() - 1].add(parser.getText().toLowerCase()),
           'DUPLICATE_KEY'
         );
-      else
+      } else
         check(
           t == JSONToken.START_ARRAY ||
             t == JSONToken.END_ARRAY ||
@@ -228,6 +234,7 @@ public with sharing class AIChangeSet {
       raw,
       AIChangeSet.class
     );
+    check(!hasFiles || proposal.files != null, 'PROPOSAL_UNAVAILABLE');
     proposal.validate();
     check(
       !AIRepositoryPolicy.sensitive(JSON.serialize(proposal)),

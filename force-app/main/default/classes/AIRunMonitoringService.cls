@@ -212,10 +212,12 @@ public with sharing class AIRunMonitoringService {
       ? 'Sensitive content withheld'
       : value;
   }
+  @TestVisible
   private static String failure(String value) {
     if (String.isBlank(value))
       return null;
     if (
+      AIChangeSet.guidance.values().contains(value) ||
       new Set<String>{
           'CANCELLED',
           'DEADLINE',

@@ -268,6 +268,25 @@ private class AIToolLoopTest {
     Assert.isTrue(r.checkpoint, JSON.serialize(r.metadata) + ' ' + r.error);
   }
   @IsTest
+  static void proposalMustInspectFirst() {
+    Test.startTest();
+    AIExecutionContext c = context('final');
+    AI_Agent__c agent = c.agents.get(
+      c.workflow.getNode(c.currentNode).agentKey
+    );
+    agent.Agent_Role__c = 'Developer';
+    agent.Output_Format__c = 'GitHub Change Set';
+    expectPause(c);
+    AINodeResult blocked = next(c);
+    Assert.areEqual(
+      'REPOSITORY_READ_REQUIRED',
+      blocked.metadata.get('errorCode')
+    );
+    Assert.isNull(blocked.output.proposalHash);
+    Assert.areEqual(0, c.conversation.calls);
+    Test.stopTest();
+  }
+  @IsTest
   static void interruptedRead() {
     Test.startTest();
     AIExecutionContext c = context('one');

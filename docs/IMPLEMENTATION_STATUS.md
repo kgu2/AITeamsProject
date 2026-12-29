@@ -1,5 +1,9 @@
 # AgentOps implementation status
 
+## Step 5.6.4 · Required repository inspection
+
+Creative deployment 0Afaj00000wgv6xCAA passed all 176 AgentOps Apex tests. RUN-000022 stopped after a model response with zero tool calls. New proposal attempts require a successful tree, directory or file read before requesting structured output. Tests cover zero-call rejection, empty and unavailable proposals, safe diagnostic display, and mocked generation through publication. A live rerun remains outstanding.
+
 ## Step 5.6.3 · Structured proposal generation
 
 Creative deployment 0Afaj00000wbK81CAE passed 174/174 AgentOps Apex tests. The proposal tool loop requests a strict response schema and accounts for it in the request budget. The validator now identifies which top-level field failed without retaining rejected file bodies. RUN-000021 failed after four successful GitHub reads. Its exact rejected field is unknown. Live provider verification requires a fresh attempt.

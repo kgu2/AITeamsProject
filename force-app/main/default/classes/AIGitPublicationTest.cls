@@ -26,7 +26,17 @@ private class AIGitPublicationTest {
         );
         if (req.getBody().contains('Review the proposal'))
           Assert.isFalse(payload.containsKey('text'));
-        else {
+        else if (payload.get('tool_choice') == 'required') {
+          Assert.isFalse(payload.containsKey('text'));
+          Assert.isTrue(req.getBody().contains('github_get_repository_tree'));
+          res.setBody(
+            '{"id":"read","model":"resolved","status":"completed","usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15},"output":[{"type":"function_call","name":"github_get_repository_tree","call_id":"tree_read","arguments":"{}"}]}'
+          );
+          return res;
+        } else {
+          Assert.isTrue(req.getBody().contains('function_call_output'));
+          Assert.isTrue(req.getBody().contains('edit.md'));
+          Assert.isTrue(req.getBody().contains('"minItems":1'));
           Map<String, Object> fmt = (Map<String, Object>) ((Map<String, Object>) payload.get(
               'text'
             ))
@@ -156,7 +166,7 @@ private class AIGitPublicationTest {
     );
   }
   @future(callout=true)
-  private static void pin(Id run) {
+  private static void advanceCheckpoint(Id run) {
     AIWorkflowDispatcher.simulate = true;
     Test.setMock(HttpCalloutMock.class, new Mock());
     Assert.areEqual('In Progress', step(run));
@@ -182,7 +192,7 @@ private class AIGitPublicationTest {
         Is_Active__c = true,
         System_Prompt__c = 'Propose changes',
         Output_Format__c = 'GitHub Change Set',
-        Tool_Configuration__c = '["github_read_file"]'
+        Tool_Configuration__c = '["github_read_file","github_get_repository_tree"]'
       );
       for (String key : new List<String>{ 'qa', 'reviewer' })
         insert new AI_Agent__c(
@@ -227,7 +237,9 @@ private class AIGitPublicationTest {
       AIWorkflowDispatcher.claim(run, run);
       step(run);
       AIWorkflowDispatcher.claim(run, run);
-      pin(run);
+      advanceCheckpoint(run);
+      advanceCheckpoint(run);
+      advanceCheckpoint(run);
       generate(run, false);
       generate(run, false);
       generate(run, true);
@@ -325,6 +337,8 @@ private class AIGitPublicationTest {
     );
     AIWorkflowDispatcher.claim(original.run, original.run);
     Test.startTest();
+    advanceCheckpoint(original.run);
+    advanceCheckpoint(original.run);
     generate(original.run, false);
     generate(original.run, false);
     generate(original.run, true);

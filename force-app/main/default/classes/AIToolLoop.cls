@@ -8,6 +8,7 @@ public with sharing class AIToolLoop {
   }
   public class State {
     public Id stepId;
+    public Boolean inspected = false;
     public String phase = 'Snapshot';
     public Integer rounds = 0,
       calls = 0,
@@ -139,8 +140,14 @@ public with sharing class AIToolLoop {
           agent.System_Prompt__c?.startsWith('[AgentOps ChangeSet v1]') == true;
         if (propose) {
           require(agent.Agent_Role__c == 'Developer', 'DEVELOPER_REQUIRED');
-          request.responseFormat = AIChangeSet.responseFormat();
-          request.instructions += '\nPropose only the complete files explicitly requested. Use the supplied change-set schema. Publication is handled separately after approval. Read existing files before changing them and use verified original blob SHAs for UPDATE and DELETE. For CREATE include complete content and set originalSha to null. For DELETE set content to null. Do not invent hashes or new tasks. Use a short ID such as docs-01, a printable ASCII commit subject, and nonblank summary, tests and limitations strings. Describe manual checks in tests. If there are no known limitations say so. Do not add test files unless requested. Return 1-5 changes. If you cannot safely propose the entire request, return an empty files array for rejection. On revision return only the replacement proposal without prior evidence.';
+          if (s.inspected != true) {
+            // Do not ask for a final proposal until the tool loop has real evidence.
+            request.toolChoice = 'required';
+            request.instructions += '\nFirst inspect the pinned repository using an authorized read tool. Start with github_get_repository_tree if available, otherwise read a relevant known file. Do not propose changes in this round.';
+          } else {
+            request.responseFormat = AIChangeSet.responseFormat();
+            request.instructions += '\nPropose only the complete files explicitly requested. Use the supplied change-set schema. Publication is handled separately after approval. Read existing files before changing them and use verified original blob SHAs for UPDATE and DELETE. For CREATE include complete content and set originalSha to null. For DELETE set content to null. Do not invent hashes or new tasks. Use a short ID such as docs-01, a printable ASCII commit subject, and nonblank summary, tests and limitations strings. Describe manual checks in tests. If there are no known limitations say so. Do not add test files unless requested. Return 1-5 changes. If evidence is missing, request the relevant authorized reads. For CREATE, a missing destination is expected. If the entire request cannot safely be fulfilled, set files to null and describe the limitation. On revision return only the replacement proposal without prior evidence.';
+          }
         }
         r = model(c, request, definitions);
         if (propose && r.output?.text != null) {
@@ -233,7 +240,11 @@ public with sharing class AIToolLoop {
     Boolean finalOnly = remaining == 0 || s.rounds == MAX_ROUNDS - 1;
     request.tools = defs;
     request.history = s.history;
-    request.toolChoice = finalOnly ? 'none' : 'auto';
+    Boolean inspection = request.toolChoice == 'required';
+    require(!inspection || !finalOnly, 'REPOSITORY_READ_REQUIRED');
+    request.toolChoice = finalOnly
+      ? 'none'
+      : (inspection ? 'required' : 'auto');
     request.instructions += finalOnly
       ? '\nThis is the final response. No more tools are available. Answer using verified evidence only. Clearly identify any missing evidence or incomplete work.'
       : '\nTool budget: ' +
@@ -307,6 +318,7 @@ public with sharing class AIToolLoop {
       'SENSITIVE_MODEL_OUTPUT'
     );
     if (response.calls.isEmpty()) {
+      require(!inspection, 'REPOSITORY_READ_REQUIRED');
       require(
         String.isNotBlank(response.outputText) &&
         response.outputText.length() <= 200000,
@@ -463,6 +475,16 @@ public with sharing class AIToolLoop {
     output.output = payload;
     s.history[s.history.size() - 1].results.add(output);
     s.seen.add(fingerprint);
+    if (
+      result.success &&
+      new Set<String>{
+          'github_get_repository_tree',
+          'github_list_directory',
+          'github_read_file'
+        }
+        .contains(call.name)
+    )
+      s.inspected = true;
     s.calls++;
     s.cursor++;
     if (s.cursor == s.pending.size()) {

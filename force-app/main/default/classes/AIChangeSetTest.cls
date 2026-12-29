@@ -24,6 +24,30 @@ private class AIChangeSetTest {
     Assert.isTrue(failed, raw.left(150));
   }
   @IsTest
+  static void emptyProposal() {
+    for (String value : new List<String>{ '[]', 'null' }) {
+      String raw = proposal('').replace('[]', value);
+      try {
+        AIChangeSet.parse(raw);
+        Assert.fail('No proposal can be approved');
+      } catch (AIChangeSet.InvalidException e) {
+        Assert.areEqual(
+          value == '[]' ? 'INVALID_FILE_COUNT' : 'PROPOSAL_UNAVAILABLE',
+          e.getMessage()
+        );
+        String guidanceText = AIChangeSet.guidance.get(e.getMessage());
+        Assert.areEqual(
+          guidanceText,
+          AIRunMonitoringService.failure(guidanceText)
+        );
+      }
+    }
+    Assert.isFalse(
+      AIRunMonitoringService.failure('untrusted diagnostics')
+        .contains('untrusted')
+    );
+  }
+  @IsTest
   static void fieldDiagnostics() {
     String raw = proposal(file('docs/agentops-integration.md', 'Test message'));
     Assert.areEqual(1, AIChangeSet.parse(raw).files.size());
