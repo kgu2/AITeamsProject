@@ -1,3 +1,9 @@
+import pullStatus from "@salesforce/apex/AIRunController.pullStatus";
+jest.mock(
+  "@salesforce/apex/AIRunController.pullStatus",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
 import { createElement } from "lwc";
 import linkedStep from "@salesforce/apex/AIApprovalController.linkedStep";
 import { MessageContext, publish } from "lightning/messageService";
@@ -409,4 +415,33 @@ it("requires confirmation and waits for persisted cancellation", async () => {
   await flush();
   expect(btn("Cancel run")).toBeUndefined();
   expect(cancel).toHaveBeenCalledTimes(1);
+});
+
+it("retrieves the tracked PR and refreshes its independent status", async () => {
+  detail.mockResolvedValue({
+    ...done,
+    attempts: [{ ...done.attempts[0], Node_Type__c: "createPullRequest" }]
+  });
+  const pull = {
+    prNumber: 7,
+    url: "https://github.com/org/demo/pull/7",
+    status: "Draft"
+  };
+  pullStatus
+    .mockResolvedValueOnce(JSON.stringify(pull))
+    .mockResolvedValueOnce(JSON.stringify({ ...pull, status: "Out of Sync" }));
+  await select();
+  root.querySelector('[data-step="second"]').click();
+  await flush();
+  expect(
+    root.querySelector('a[href="https://github.com/org/demo/pull/7"]')
+  ).toBeTruthy();
+  btn("Refresh Pull Request Status").click();
+  await flush();
+  expect(pullStatus).toHaveBeenLastCalledWith({
+    runId: "r",
+    stepId: "second",
+    refresh: true
+  });
+  expect(root.textContent).toContain("Out of Sync");
 });

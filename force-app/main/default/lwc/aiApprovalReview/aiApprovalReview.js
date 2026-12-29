@@ -49,6 +49,7 @@ export default class AiApprovalReview extends LightningElement {
         count: files.length,
         open:
           this.row.Status__c === "Approved" &&
+          !data.state.workflowNotice &&
           !data.state.cancelled &&
           data.state.phase !== "Verified",
         verified: data.state.phase === "Verified"
@@ -278,7 +279,7 @@ export default class AiApprovalReview extends LightningElement {
           : reject
             ? "Rejection terminates workflow execution. No downstream steps will run."
             : this.publicationData
-              ? `Approve version ${this.publicationData.state.version} for ${this.publicationData.state.branch}? Publishing requires a separate action.`
+              ? `Approve version ${this.publicationData.state.version} for ${this.publicationData.state.branch}? ${this.publicationData.state.workflowNotice || "Publishing requires a separate action."}`
               : "Approval resumes workflow execution. Downstream steps may take time and incur provider charges."
       });
       if (!confirmed || connection !== this.connection) return;

@@ -1,4 +1,5 @@
 public class AINodeResult {
+  public AIGitPublication.State publication;
   public Boolean checkpoint = false;
   public Integer delayMinutes = 0;
   public String status = 'Completed', outcome, error, input, nextNode;

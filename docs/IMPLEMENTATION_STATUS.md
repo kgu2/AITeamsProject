@@ -1,5 +1,11 @@
 # AgentOps implementation status
 
+## Step 5.7 GitHub pull request creation and tracking
+
+The builder supports optional Publish Approved Changes and Create Pull Request steps. The run workspace shows the PR link, publication identity and status refresh. Existing definitions keep their prior execution path. See the [credential, configuration and verification guide](github-pull-requests.md). The Step 5.6 sandbox user reported successful branch and commit creation. No live PR was created during implementation.
+
+Creative validation 0Afaj00000whXKHCA2 passed all 188 tests across 24 AgentOps Apex test classes. Covered locations included AIGitAction 84/87, AIGitPull 322/333, AIGitPublication 472/490, AIRunController 44/55 and AIStepRunTrigger 8/8. Quick deployment 0Afaj00000whWHmCAM succeeded using that validation. Jest passed 88/88 across ten suites and ESLint passed for all four changed bundles. The existing hourly recovery job, credentials and business records were left in place. Live PR verification remains outstanding.
+
 ## Step 5.6.4 · Required repository inspection
 
 Creative deployment 0Afaj00000wgv6xCAA passed all 176 AgentOps Apex tests. RUN-000022 stopped after a model response with zero tool calls. New proposal attempts require a successful tree, directory or file read before requesting structured output. Tests cover zero-call rejection, empty and unavailable proposals, safe diagnostic display, and mocked generation through publication. A live rerun remains outstanding.

@@ -1,21 +1,21 @@
 @IsTest
-private class AIGitPublicationTest {
+public class AIGitPublicationTest {
   static final String BASE = 'a'.repeat(40),
     TREE = 'b'.repeat(40),
     NEW_TREE = 'c'.repeat(40),
     REV = 'd'.repeat(40),
     OLD = 'e'.repeat(40);
-  static String proposal() {
+  public static String proposal() {
     return '{"schemaVersion":"1","changeSetId":"demo","summary":"Example","tests":"Inspect","limitations":"None","commitMessage":"Update docs","files":[{"operation":"CREATE","path":"new.md","content":"new"},{"operation":"UPDATE","path":"edit.md","content":"updated","originalSha":"' +
       OLD +
       '"},{"operation":"DELETE","path":"remove.md","originalSha":"' +
       OLD +
       '"}]}';
   }
-  private class Mock implements HttpCalloutMock {
+  public virtual class Mock implements HttpCalloutMock {
     String current, scenario;
     Integer patches = 0, commits = 0;
-    public HttpResponse respond(HttpRequest req) {
+    public virtual HttpResponse respond(HttpRequest req) {
       String path = req.getEndpoint(), verb = req.getMethod();
       HttpResponse res = new HttpResponse();
       res.setStatusCode(verb == 'POST' ? 201 : 200);
@@ -87,7 +87,7 @@ private class AIGitPublicationTest {
           current = scenario == 'unexpected' ? REV : BASE;
         if (phase == 'Publish')
           current = scenario == 'reconcile' ? REV : BASE;
-        if (phase == 'Verify')
+        if (phase == 'Verify' || phase == 'Verified')
           current = REV;
         if (scenario == 'rate') {
           res.setStatusCode(429);
@@ -154,7 +154,7 @@ private class AIGitPublicationTest {
       return res;
     }
   }
-  private static String step(Id run) {
+  public static String step(Id run) {
     AI_Step_Run__c claim = AIWorkflowDispatcher.attempt(
       AIRunService.state(run).Active_Execution_Key__c
     );
@@ -182,6 +182,9 @@ private class AIGitPublicationTest {
   }
   @TestSetup
   static void seed() {
+    setupWorkflow(false);
+  }
+  public static void setupWorkflow(Boolean actions) {
     AIWorkflowTest.grant();
     System.runAs(new User(Id = UserInfo.getUserId())) {
       insert new AI_Agent__c(
@@ -204,6 +207,15 @@ private class AIGitPublicationTest {
         );
       AI_Workflow__c w = AIWorkflowTest.draft();
       w.Definition_JSON__c = '{"schemaVersion":1,"startNode":"start","nodes":[{"id":"start","type":"start","transitions":{"success":"dev"}},{"id":"dev","type":"agent","agentKey":"developer","transitions":{"success":"qa","failure":"failed"}},{"id":"qa","type":"agent","agentKey":"qa","transitions":{"success":"reviewer","failure":"failed"}},{"id":"reviewer","type":"agent","agentKey":"reviewer","transitions":{"success":"review","failure":"failed"}},{"id":"review","type":"approval","label":"Code review","config":{"assignment":"runInitiator","instructions":"Check code","allowRevision":true,"revisionTargetNodeId":"dev","changeSetSourceNodeId":"dev"},"transitions":{"approved":"done"}},{"id":"done","type":"end","outcome":"Completed"},{"id":"failed","type":"end","outcome":"Failed"}]}';
+      if (actions)
+        w.Definition_JSON__c = w.Definition_JSON__c.replace(
+            '"approved":"done"',
+            '"approved":"pub"'
+          )
+          .replace(
+            '{"id":"done"',
+            '{"id":"pub","type":"publishChanges","config":{"sourceNodeId":"review"},"transitions":{"success":"pr"}},{"id":"pr","type":"createPullRequest","config":{"sourceNodeId":"pub","contextNodeIds":["qa"]},"transitions":{"success":"done"}},{"id":"done"'
+          );
       insert w;
       Assert.isTrue(AIWorkflowService.publish(w.Id).isValid);
       AI_Project__c p = new AI_Project__c(
@@ -286,7 +298,7 @@ private class AIGitPublicationTest {
       LIMIT 1
     ];
   }
-  private static AIGitPublication.State saved() {
+  public static AIGitPublication.State saved() {
     return (AIGitPublication.State) JSON.deserialize(
       gate().Git_State__c,
       AIGitPublication.State.class

@@ -1,3 +1,4 @@
+import pullStatus from "@salesforce/apex/AIRunController.pullStatus";
 import { LightningElement, wire } from "lwc";
 import { MessageContext, publish } from "lightning/messageService";
 import changed from "@salesforce/messageChannel/AIApprovalChanged__c";
@@ -454,10 +455,28 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
       return;
     }
     const data = await inspect({ runId, stepId: item.Id });
+    const pull =
+      item.Node_Type__c === "createPullRequest" &&
+      item.Status__c === "Completed"
+        ? JSON.parse(
+            await pullStatus({ runId, stepId: item.Id, refresh: false })
+          )
+        : null;
     if (runId !== this.runId || this.linked) return;
     this.attempt = item;
     this.reviewTarget = null;
-    this.artifact = { ...data, trace: this.traceText(data.toolTrace) };
+    this.artifact = { ...data, pull, trace: this.traceText(data.toolTrace) };
+  }
+  refreshPull() {
+    const runId = this.runId,
+      stepId = this.attempt.Id;
+    return this.request(async () => {
+      const pull = JSON.parse(
+        await pullStatus({ runId, stepId, refresh: true })
+      );
+      if (this.runId === runId && this.attempt?.Id === stepId)
+        this.artifact = { ...this.artifact, pull };
+    });
   }
   openFile(e) {
     this[NavigationMixin.Navigate]({

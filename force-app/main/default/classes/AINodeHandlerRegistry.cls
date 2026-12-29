@@ -1,6 +1,9 @@
 public class AINodeHandlerRegistry {
   public static AINodeHandler resolve(String kind) {
     switch on kind {
+      when 'publishChanges', 'createPullRequest' {
+        return new AIGitAction();
+      }
       when 'start' {
         return new AIStartNodeHandler();
       }

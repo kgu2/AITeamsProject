@@ -2,6 +2,12 @@ public with sharing class AIRunService {
   @TestVisible
   private static AIExecutionContext active;
   private static AIExecutionContext saving;
+  public static Boolean activeAction(AIExecutionContext c) {
+    return active != null &&
+      active === c &&
+      c.claim != null &&
+      AIGitAction.supports(c.claim.Node_Type__c);
+  }
   public static Boolean activeToolCheckpoint(AIExecutionContext c) {
     return saving != null && saving === c;
   }
@@ -431,6 +437,14 @@ public with sharing class AIRunService {
       throw new AIExecutionContext.ExecutionException('Stale step.');
     Savepoint sp = Database.setSavepoint();
     try {
+      if (r?.publication != null) {
+        saving = c;
+        try {
+          AIGitPublication.checkpoint(c, r.publication);
+        } finally {
+          saving = null;
+        }
+      }
       if (r?.checkpoint == true) {
         c.inputTokens += r.inputTokens;
         c.outputTokens += r.outputTokens;
@@ -512,6 +526,12 @@ public with sharing class AIRunService {
           : null;
         if (retryAt >= fresh.Execution_Deadline__c)
           retryAt = null;
+        if (
+          AIGitAction.supports(n?.type) &&
+          r.status == 'Failed' &&
+          retryAt == null
+        )
+          r.fatal = true;
         if (c.revision != null) {
           r.metadata.put('revisionNumber', String.valueOf(c.revision.ordinal));
           r.metadata.put(
@@ -586,7 +606,8 @@ public with sharing class AIRunService {
   ) {
     if (
       r.output.text != null &&
-      (r.output.proposalHash != null ||
+      (AIGitAction.supports(n?.type) ||
+      r.output.proposalHash != null ||
       r.output.text.length() > 32000)
     ) {
       r.output.versionId = AIExecutionContext.saveVersion(
@@ -647,7 +668,7 @@ public with sharing class AIRunService {
         insert as user step;
       else
         update as user step;
-      if (n?.type == 'agent')
+      if (n?.type == 'agent' || AIGitAction.supports(n?.type))
         r.output.stepId = step.Id;
     } finally {
       writing = false;

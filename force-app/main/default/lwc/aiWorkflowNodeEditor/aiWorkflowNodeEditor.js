@@ -18,6 +18,46 @@ export default class AiWorkflowNodeEditor extends LightningElement {
   activeFilter = {
     criteria: [{ fieldPath: "IsActive", operator: "eq", value: true }]
   };
+  get isPull() {
+    return this.node.type === "createPullRequest";
+  }
+  get gitAction() {
+    return this.isPull || this.node.type === "publishChanges";
+  }
+  get sourceLabel() {
+    return this.isPull ? "Publication source step" : "Change-set approval step";
+  }
+  get sources() {
+    return this.nodes
+      .filter((n) => {
+        return this.isPull
+          ? n.type === "publishChanges"
+          : n.type === "approval" && n.config?.changeSetSourceNodeId;
+      })
+      .map((n) => ({ id: n.id, label: (n.label || n.id) + " (" + n.id + ")" }));
+  }
+  get draftPull() {
+    return this.cfg.draft !== false;
+  }
+  get contexts() {
+    return this.nodes
+      .filter((n) => n.type === "agent")
+      .map((n) => ({
+        id: n.id,
+        checked: this.cfg.contextNodeIds?.includes(n.id) || false
+      }));
+  }
+  togglePull(e) {
+    const config = { ...this.cfg };
+    if (e.target.name === "draft") config.draft = e.target.checked;
+    else {
+      const ids = new Set(config.contextNodeIds || []);
+      if (e.target.checked) ids.add(e.target.value);
+      else ids.delete(e.target.value);
+      config.contextNodeIds = [...ids];
+    }
+    this.emit({ ...this.node, config });
+  }
   get isApproval() {
     return this.node.type === "approval";
   }
@@ -154,7 +194,14 @@ export default class AiWorkflowNodeEditor extends LightningElement {
   get options() {
     return this.types.map((value) => ({
       value,
-      label: value === "approval" ? "Human Approval" : value,
+      label:
+        value === "publishChanges"
+          ? "Publish Approved Changes"
+          : value === "createPullRequest"
+            ? "Create Pull Request"
+            : value === "approval"
+              ? "Human Approval"
+              : value,
       selected: value === this.node.type
     }));
   }
@@ -285,6 +332,7 @@ export default class AiWorkflowNodeEditor extends LightningElement {
       delete updated.agentKey;
       delete updated.config;
       delete updated.outcome;
+      if (type === "createPullRequest") updated.config = { draft: true };
       if (type === "approval")
         updated.config = { assignment: "runInitiator", instructions: "" };
       if (type === "end") updated.outcome = "Completed";
@@ -306,6 +354,7 @@ export default class AiWorkflowNodeEditor extends LightningElement {
               "path",
               "operator",
               "assignment",
+              "sourceNodeId",
               "revisionTargetNodeId",
               "changeSetSourceNodeId"
             ].includes(name)

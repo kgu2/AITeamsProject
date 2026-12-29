@@ -21,7 +21,12 @@ public with sharing class AIOrchestrationEngine {
     try {
       AIWorkflowDefinition.Node n = AITransitionService.current(c);
       r = AINodeHandlerRegistry.resolve(n.type).execute(c, n);
-      if (!r.fatal && !r.waiting && !r.checkpoint)
+      if (
+        !r.fatal &&
+        !r.waiting &&
+        !r.checkpoint &&
+        !(AIGitAction.supports(n.type) && r.status == 'Failed')
+      )
         r.nextNode = AITransitionService.resolve(c, n, r);
       return r;
     } catch (Exception e) {

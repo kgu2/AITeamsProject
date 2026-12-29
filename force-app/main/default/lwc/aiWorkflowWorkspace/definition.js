@@ -3,6 +3,8 @@ export const names = {
   agent: ["success", "failure"],
   decision: ["match", "otherwise"],
   approval: ["approved"],
+  publishChanges: ["success"],
+  createPullRequest: ["success"],
   end: []
 };
 export const blank = () => ({ schemaVersion: 1, startNode: "", nodes: [] });
@@ -64,6 +66,14 @@ export function createNode(type, nodes) {
     label: type[0].toUpperCase() + type.slice(1),
     transitions: {}
   };
+  if (type === "publishChanges") {
+    node.label = "Publish Approved Changes";
+    node.config = {};
+  }
+  if (type === "createPullRequest") {
+    node.label = "Create Pull Request";
+    node.config = { draft: true };
+  }
   if (type === "end") node.outcome = "Completed";
   if (type === "decision")
     node.config = {
@@ -81,7 +91,9 @@ export function references(graph, id) {
   return graph.nodes.filter(
     (n) =>
       n.id !== id &&
-      (Object.values(n.transitions || {}).includes(id) ||
+      (n.config?.sourceNodeId === id ||
+        n.config?.contextNodeIds?.includes(id) ||
+        Object.values(n.transitions || {}).includes(id) ||
         (n.type === "approval" &&
           (n.config?.revisionTargetNodeId === id ||
             n.config?.changeSetSourceNodeId === id)) ||
@@ -109,6 +121,15 @@ export function replaceNode(graph, index, next) {
     const n = i === index ? next : item;
     if (!renamed) return n;
     const copy = { ...n };
+    if (n.config?.sourceNodeId === old.id)
+      copy.config = { ...n.config, sourceNodeId: next.id };
+    if (n.config?.contextNodeIds?.includes(old.id))
+      copy.config = {
+        ...copy.config,
+        contextNodeIds: n.config.contextNodeIds.map((k) => {
+          return k === old.id ? next.id : k;
+        })
+      };
     if (n.transitions)
       copy.transitions = Object.fromEntries(
         Object.entries(n.transitions).map(([name, target]) => [

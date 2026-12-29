@@ -243,6 +243,53 @@
             </template>
             <h2 lwc:else>Attempt details</h2>
             <section lwc:if={artifact} class="inspect">
+              <section
+                lwc:if={artifact.pull}
+                class="slds-box slds-m-bottom_medium slds-hyphenate"
+              >
+                <h3 class="slds-text-heading_small">
+                  #{artifact.pull.prNumber} {artifact.pull.title}
+                </h3>
+                <p>
+                  {artifact.pull.owner}/{artifact.pull.repo} ?
+                  {artifact.pull.status} ? Draft {artifact.pull.draft}
+                </p>
+                <p>{artifact.pull.branch} &rarr; {artifact.pull.target}</p>
+                <p>Published commit {artifact.pull.revision}</p>
+                <p>
+                  Publication {artifact.pull.publicationNode} ?
+                  {artifact.pull.publicationStep}
+                </p>
+                <p>
+                  Approval {artifact.pull.approval} ? Version
+                  {artifact.pull.version}
+                </p>
+                <p>SHA-256 {artifact.pull.digest}</p>
+                <p>
+                  Created {artifact.pull.created} ? Last synchronized
+                  {artifact.pull.synced}
+                </p>
+                <p
+                  role="alert"
+                  class="slds-text-color_error"
+                  lwc:if={artifact.pull.error}
+                >
+                  {artifact.pull.error}
+                </p>
+                <a
+                  href={artifact.pull.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >{artifact.pull.url}</a
+                >
+                <div>
+                  <lightning-button
+                    label="Refresh Pull Request Status"
+                    onclick={refreshPull}
+                    disabled={busy}
+                  ></lightning-button>
+                </div>
+              </section>
               <h3>{attempt.Node_Key__c} · {attempt.title}</h3>
               <p>
                 {artifact.agent} {artifact.key} {artifact.provider}

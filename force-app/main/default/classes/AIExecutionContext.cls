@@ -42,6 +42,9 @@ public with sharing class AIExecutionContext {
       );
   }
   public Id runId;
+  public Integer gitRecoveries;
+  public String pullNonce;
+  public Boolean reconcileOnly;
   public AIToolLoop.Snapshot repository;
   public AIToolLoop.State conversation;
   public transient AI_Step_Run__c claim;

@@ -39,7 +39,14 @@ export default class AiWorkflowWorkspace extends LightningElement {
   types = Object.keys(names);
   typeOptions = this.types.map((value) => ({
     value,
-    label: value === "approval" ? "Human Approval" : value
+    label:
+      value === "publishChanges"
+        ? "Publish Approved Changes"
+        : value === "createPullRequest"
+          ? "Create Pull Request"
+          : value === "approval"
+            ? "Human Approval"
+            : value
   }));
   renderedCallback() {
     // Native textareas and selects use their live value, not a value attribute.
@@ -186,7 +193,8 @@ export default class AiWorkflowWorkspace extends LightningElement {
     return this.graph.nodes.map((n, i) => ({
       ...n,
       approval: n.type === "approval",
-      typeLabel: n.type === "approval" ? "Human Approval" : n.type,
+      typeLabel:
+        this.typeOptions.find((o) => o.value === n.type)?.label || n.type,
       selected: i === this.index,
       idx: i,
       entry: n.id === this.graph.startNode,

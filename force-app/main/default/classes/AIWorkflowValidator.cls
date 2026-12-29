@@ -91,6 +91,8 @@ public with sharing class AIWorkflowValidator {
         } catch (AIExecutionContext.ExecutionException e) {
           r.fail(n.id, e.getMessage());
         }
+      } else if (AIGitAction.supports(n.type)) {
+        required.add('success');
       } else if (n.type == 'approval') {
         required.add('approved');
         try {
@@ -191,7 +193,43 @@ public with sharing class AIWorkflowValidator {
         degree.put(target, degree.get(target) + 1);
       }
     }
+    Set<String> gitKinds = new Set<String>();
     for (AIWorkflowDefinition.Node node : d.nodes) {
+      if (AIGitAction.supports(node.type) && !gitKinds.add(node.type))
+        r.fail(
+          node.id,
+          'Only one publication and one pull request are supported per workflow.'
+        );
+      if (AIGitAction.supports(node.type)) {
+        try {
+          for (String key : AIGitAction.sources(d, node)) {
+            AIWorkflowDefinition.Node src = d.getNode(key);
+            Map<String, List<String>> bypass = new Map<String, List<String>>(
+              edges
+            );
+            String fail = src.transitions.get('failure');
+            bypass.put(
+              key,
+              edges.containsKey(fail)
+                ? new List<String>{ fail }
+                : new List<String>()
+            );
+            if (
+              walk(new List<String>{ d.startNode }, bypass).contains(node.id) ||
+              !walk(new List<String>{ d.startNode }, edges).contains(key)
+            )
+              r.fail(
+                node.id,
+                'All routes must include successful source ' + key
+              );
+          }
+        } catch (Exception e) {
+          r.fail(
+            node.id,
+            'Select compatible upstream GitHub sources and check templates and draft settings.'
+          );
+        }
+      }
       if (node.type != 'approval')
         continue;
       try {

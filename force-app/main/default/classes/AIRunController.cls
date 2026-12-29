@@ -1,5 +1,15 @@
 public with sharing class AIRunController {
   @AuraEnabled
+  public static String pullStatus(Id runId, Id stepId, Boolean refresh) {
+    try {
+      return AIGitPull.status(runId, stepId, refresh);
+    } catch (Exception e) {
+      throw new AuraHandledException(
+        'Cannot load pull request. Check access and reload the attempt.'
+      );
+    }
+  }
+  @AuraEnabled
   public static Map<String, Object> dashboard() {
     try {
       return AIRunMonitoringService.dashboard();

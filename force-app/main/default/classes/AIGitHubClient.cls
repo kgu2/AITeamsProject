@@ -55,6 +55,15 @@ public with sharing class AIGitHubClient {
       throw new AIChangeSet.InvalidException('PUBLICATION_REQUIRED');
     return send(parts, null, Map<String, Object>.class, result, verb, payload);
   }
+  public static Object createPull(
+    List<String> parts,
+    AIGitPull.Request payload,
+    Response result
+  ) {
+    if (!AIGitPull.authorized() || parts.size() != 4 || parts[3] != 'pulls')
+      throw new AIChangeSet.InvalidException('ACTION_REQUIRED');
+    return send(parts, null, AIGitPull.Pull.class, result, 'POST', payload);
+  }
   private static Object send(
     List<String> parts,
     Map<String, String> params,
@@ -70,7 +79,7 @@ public with sharing class AIGitHubClient {
       !new Set<String>{ 'repos', 'user', 'rate_limit' }.contains(parts[0]) ||
       model == null ||
       (params != null &&
-      params.size() > 2)
+      params.size() > 5)
     ) {
       result.fail('INVALID_INPUT', 'Invalid resource.');
       return null;
@@ -96,7 +105,15 @@ public with sharing class AIGitHubClient {
       for (String key : params.keySet()) {
         String value = params.get(key);
         if (
-          !new Set<String>{ 'ref', 'recursive', 'page', 'per_page' }
+          !new Set<String>{
+              'head',
+              'base',
+              'state',
+              'ref',
+              'recursive',
+              'page',
+              'per_page'
+            }
             .contains(key) ||
           String.isBlank(value) ||
           value.length() > 1024
@@ -172,6 +189,8 @@ public with sharing class AIGitHubClient {
       // Apex reserves "commit". Map the branch JSON key to Branch.head.
       if (parts.size() >= 4 && parts[3] == 'branches')
         body = body.replaceAll('"commit"\\s*:', '"head":');
+      if (parts.size() >= 4 && parts[3] == 'pulls')
+        body = body.replaceAll('"number"\\s*:', '"prNumber":');
       Object parsed = model == Map<String, Object>.class
         ? JSON.deserializeUntyped(body)
         : JSON.deserialize(body, model);

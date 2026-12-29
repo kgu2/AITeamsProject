@@ -3,7 +3,7 @@ trigger AIStepRunTrigger on AI_Step_Run__c(
   before update,
   before delete
 ) {
-  if (!AIRunService.isWriting()) {
+  if (!AIRunService.isWriting() && !AIGitPull.refreshing()) {
     for (AI_Step_Run__c step : Trigger.isDelete ? Trigger.old : Trigger.new)
       if (
         step.Status__c != null ||

@@ -23,6 +23,12 @@
           {publicationData.state.snap.owner}/{publicationData.state.snap.repo} ·
           {publicationData.state.snap.branch}
         </p>
+        <p
+          lwc:if={publicationData.state.workflowNotice}
+          class="slds-text-title_bold"
+        >
+          {publicationData.state.workflowNotice}
+        </p>
         <p>Base {publicationData.state.snap.commitSha}</p>
         <p>Feature branch {publicationData.state.branch}</p>
         <p>

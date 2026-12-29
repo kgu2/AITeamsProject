@@ -7,6 +7,8 @@ public class AIWorkflowParser {
     'agent',
     'decision',
     'approval',
+    'publishChanges',
+    'createPullRequest',
     'action',
     'external_job',
     'end'

@@ -53,3 +53,7 @@ Require an explicit action by the approving project editor after successful work
 ## Step 5.6.1 · Separate the source of code from the revision target
 
 Select an upstream GitHub Change Set node on the final approval. This allows QA and code review before the human decision. Step 5.6.2 extends revision routing to an upstream agent along a single success path. Select Developer to regenerate code and rerun subsequent reviewers. Selecting Code Reviewer repeats only the review. Retain marker-based direct approvals for existing Step 5.6 configurations. Changing an agent affects every new workflow run that uses it. Existing snapshots stay unchanged.
+
+## Step 5.7 GitHub pull requests
+
+Require a successful upstream publication on every path. Block target advancement and require fresh review. Default to draft. Retain the original approval identity and validate the publication File, repository, refs and comparison. After an uncertain write, prefer a missed creation to a duplicate. Keep PR lifecycle separate from run completion and use explicit refresh. Workflows without these actions retain manual publication. See [configuration, recovery and verification](github-pull-requests.md).

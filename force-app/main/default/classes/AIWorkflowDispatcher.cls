@@ -187,7 +187,7 @@ public with sharing class AIWorkflowDispatcher {
         ? System.enqueueJob(work, delay)
         : enqueue(work, c.runId);
     }
-    if (recovery != null)
+    if (recovery != null && s != null)
       s.events.add(recovery);
     save(
       new AI_Run__c(
@@ -204,10 +204,10 @@ public with sharing class AIWorkflowDispatcher {
         Execution_Token__c = token,
         Last_Activity__c = clockNow(),
         Next_Retry_At__c = delay > 0 ? due : null,
-        Input_Tokens__c = s.input,
-        Output_Tokens__c = s.output,
-        Total_Tokens__c = s.total,
-        Tool_Trace__c = s.trace()
+        Input_Tokens__c = s?.input ?? 0,
+        Output_Tokens__c = s?.output ?? 0,
+        Total_Tokens__c = s?.total ?? 0,
+        Tool_Trace__c = s?.trace()
       )
     );
   }
@@ -445,7 +445,10 @@ public with sharing class AIWorkflowDispatcher {
         AIExecutionContext resume = AIExecutionContext.load(
           AIRunService.state(runId)
         );
-        if (resume.conversation?.stepId != step.Id) {
+        if (
+          !AIGitAction.supports(step.Node_Type__c) &&
+          resume.conversation?.stepId != step.Id
+        ) {
           finish(row, 'STATE_MISMATCH', step);
           return;
         }
@@ -473,6 +476,21 @@ public with sharing class AIWorkflowDispatcher {
         resume.claim = step;
         resume.conversation.recoveries++;
         handoff(resume, 1, 'Resuming interrupted read');
+        return;
+      }
+    }
+    if (
+      step?.Node_Type__c == 'createPullRequest' &&
+      step.Status__c == 'Queued'
+    ) {
+      AIExecutionContext resume = AIExecutionContext.load(
+        AIRunService.state(runId)
+      );
+      if ((resume.gitRecoveries ?? 0) < 2) {
+        resume.gitRecoveries = (resume.gitRecoveries ?? 0) + 1;
+        resume.reconcileOnly = resume.pullNonce != null;
+        resume.claim = step;
+        handoff(resume, 1, null);
         return;
       }
     }

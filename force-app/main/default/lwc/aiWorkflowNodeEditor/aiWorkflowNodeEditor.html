@@ -31,6 +31,59 @@
         </option>
       </select></label
     >
+    <template lwc:if={gitAction}>
+      <label
+        >{sourceLabel}<select
+          name="sourceNodeId"
+          class="slds-select"
+          onchange={config}
+          required
+        >
+          <option value="">Choose upstream step</option>
+          <option for:each={sources} for:item="s" key={s.id} value={s.id}>
+            {s.label}
+          </option>
+        </select></label
+      >
+      <template lwc:if={isPull}>
+        <label
+          ><input
+            type="checkbox"
+            name="draft"
+            checked={draftPull}
+            onchange={togglePull}
+          />
+          Create as draft</label
+        >
+        <label
+          >Title template<input
+            name="titleTemplate"
+            class="slds-input"
+            value={cfg.titleTemplate}
+            maxlength="200"
+            onchange={config}
+        /></label>
+        <label
+          >Description introduction<input
+            name="descriptionTemplate"
+            class="slds-input"
+            maxlength="1500"
+            value={cfg.descriptionTemplate}
+            onchange={config}
+        /></label>
+        <p>Optional placeholders &#123;requirement&#125; and &#123;run&#125;</p>
+        <p>Additional upstream context (up to six agents)</p>
+        <label for:each={contexts} for:item="ctx" key={ctx.id}
+          ><input
+            type="checkbox"
+            value={ctx.id}
+            checked={ctx.checked}
+            onchange={togglePull}
+          />
+          {ctx.id}</label
+        >
+      </template>
+    </template>
     <template lwc:if={isApproval}>
       <label
         >Approver assignment<select
