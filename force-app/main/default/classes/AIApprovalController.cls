@@ -1,5 +1,21 @@
 public with sharing class AIApprovalController {
   @AuraEnabled
+  public static String publication(Id approvalId) {
+    AIApprovalService.getApproval(approvalId);
+    return AIGitPublication.review(approvalId);
+  }
+  @AuraEnabled
+  public static void publishChanges(Id approvalId, Boolean cancel) {
+    try {
+      AIApprovalService.getApproval(approvalId);
+      AIGitPublication.start(approvalId, cancel);
+    } catch (AIChangeSet.InvalidException e) {
+      throw new AuraHandledException(e.getMessage());
+    } catch (Exception e) {
+      throw problem(e);
+    }
+  }
+  @AuraEnabled
   public static AIApprovalPage inbox(
     String status,
     String search,

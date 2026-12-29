@@ -132,8 +132,27 @@ public with sharing class AIToolLoop {
         r = pin(c.repository, s);
       else if (s.cursor < s.pending.size())
         r = invoke(c, agent, grants);
-      else
+      else {
+        Boolean propose =
+          agent.System_Prompt__c?.startsWith('[AgentOps ChangeSet v1]') == true;
+        if (propose) {
+          require(agent.Agent_Role__c == 'Developer', 'DEVELOPER_REQUIRED');
+          request.instructions += '\nFinal answer must be one JSON object, no markdown. Required string fields schemaVersion "1", changeSetId (slug), summary, commitMessage (ASCII, max 120), tests, limitations and files array of 1-5 objects with operation CREATE, UPDATE or DELETE, path, complete content except DELETE, originalSha (verified original blob SHA except CREATE). No other fields. On revisions return only the proposal, omit evidence. Never invent hashes.';
+        }
         r = model(c, request, definitions);
+        if (propose && r.output?.text != null) {
+          try {
+            r.output.text = AIChangeSet.parse(r.output.text)
+              .capture(c.repository);
+            r.output.proposalHash = AIChangeSet.hash(r.output.text);
+            s.events.add('Validated change set');
+          } catch (AIChangeSet.InvalidException ex) {
+            require(false, ex.getMessage());
+          } catch (Exception ex) {
+            require(false, 'INVALID_CHANGE_JSON');
+          }
+        }
+      }
       // Re-read permissions after external work before accepting its result.
       require(current(c.repository), 'PROJECT_CHANGED');
       require(

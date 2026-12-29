@@ -15,6 +15,73 @@
         <h3>{data.approvalName}</h3>
         <lightning-badge label={row.Status__c}></lightning-badge>
       </header>
+      <p role="alert" class="slds-text-color_error">{gitError}</p>
+      <article lwc:if={publicationData} class="slds-box slds-m-vertical_small">
+        <h3 lwc:if={publicationData.verified}>Committed and verified</h3>
+        <h3 lwc:else>Validated proposal · publication unverified</h3>
+        <p>
+          {publicationData.state.snap.owner}/{publicationData.state.snap.repo} ·
+          {publicationData.state.snap.branch}
+        </p>
+        <p>Base {publicationData.state.snap.commitSha}</p>
+        <p>Feature branch {publicationData.state.branch}</p>
+        <p>
+          Phase {publicationData.state.phase} · Retries
+          {publicationData.state.retries}
+        </p>
+        <p>Version {publicationData.state.version}</p>
+        <p class="slds-hyphenate">SHA-256 {publicationData.state.digest}</p>
+        <lightning-formatted-url
+          lwc:if={publicationData.state.url}
+          value={publicationData.state.url}
+          label={publicationData.state.revision}
+          target="_blank"
+        ></lightning-formatted-url>
+        <p role="alert" class="slds-text-color_error">
+          {publicationData.state.error} {publicationData.problem}
+        </p>
+        <template lwc:if={publicationData.proposal}>
+          <p>{publicationData.proposal.summary}</p>
+          <p>Commit message · {publicationData.proposal.commitMessage}</p>
+          <p>Tests · {publicationData.proposal.tests}</p>
+          <p>Limitations · {publicationData.proposal.limitations}</p>
+          <p>{publicationData.count} changed files</p>
+          <details
+            for:each={publicationData.files}
+            for:item="file"
+            key={file.path}
+          >
+            <summary>{file.operation} · {file.path}</summary>
+            <div class="slds-grid slds-gutters_small">
+              <div class="slds-col slds-size_1-of-2">
+                Original
+                <pre>{file.original}</pre>
+              </div>
+              <div class="slds-col slds-size_1-of-2">
+                Proposed
+                <pre>{file.content}</pre>
+              </div>
+            </div>
+          </details>
+        </template>
+        <lightning-button
+          label="Refresh publication"
+          onclick={refreshGit}
+        ></lightning-button>
+        <template lwc:if={publicationData.open}>
+          <lightning-button
+            label="Publish or retry"
+            disabled={saving}
+            onclick={publish}
+          ></lightning-button>
+          <lightning-button
+            label="Stop publication"
+            data-action="stop"
+            disabled={saving}
+            onclick={publish}
+          ></lightning-button>
+        </template>
+      </article>
       <p>{data.runName} · {data.stepName}</p>
       <dl>
         <div>
@@ -104,7 +171,7 @@
             label="Approve"
             data-action="approve"
             onclick={submit}
-            disabled={disabled}
+            disabled={approveDisabled}
           ></lightning-button>
           <lightning-button
             lwc:if={canRevise}

@@ -43,3 +43,9 @@ The owner approved Option A to create the missing seventh object AI_Project__c a
 - Retry preserves original submission attribution and the workflow reference. An unavailable version cannot start a new attempt. Create a new draft to change the requirement or choose another version. Check provider usage before retrying an uncertain outcome.
 - Search returns the newest 50 matching records. The selector loads up to 500 active published workflows. History shows the latest 25 visible runs. Refresh to update status and elapsed duration. Unsaved edits retained in page memory do not survive closing the browser.
 - Step 3.6 originally linked to standard AI Run records. Step 3.7 redirects those links to the monitoring tab.
+
+## Step 5.6 · Bind a reviewed File to one feature branch
+
+Use an opt-in Developer system prompt marker and existing revision target to identify publishable output. The existing Text provider contract stays compatible. Strict Apex parsing and snapshot checks precede review. A Salesforce File holds the complete evidence even for small changes. Protect binding and checkpoints together on the approval so ordinary edits cannot redirect an approved job.
+
+Require an explicit action by the approving project editor after successful workflow completion. Separate Git object construction from publishing so a lost response can be reconciled against a persisted commit. Never adopt an unconfirmed branch, including one that merely points at the expected base. Reduce limits to five text files and 50,000 proposed bytes to reserve space for original text and serialization. Accept manual retry and occasional orphaned objects instead of promising exactly-once external effects. Defer configurable write nodes to Step 5.8. See [limits and verification](github-publication.md).

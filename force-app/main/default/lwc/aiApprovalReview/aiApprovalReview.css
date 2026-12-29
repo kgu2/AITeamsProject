@@ -54,3 +54,9 @@ pre {
 .loading {
   min-height: 4rem;
 }
+article pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 28rem;
+  overflow: auto;
+}

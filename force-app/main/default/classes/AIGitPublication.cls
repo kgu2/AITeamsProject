@@ -1,0 +1,508 @@
+public with sharing class AIGitPublication implements Queueable, Database.AllowsCallouts, Finalizer {
+  private Id approvalId;
+  @TestVisible
+  private AIGitPublication(Id key) {
+    approvalId = key;
+  }
+  private static Boolean sending = false;
+  public static Boolean authorized() {
+    return sending;
+  }
+  private static Boolean saving = false;
+  public static Boolean internalWrite() {
+    return saving;
+  }
+  public class State {
+    public Id approval, run, requirement, source, version, reviewer, job;
+    public String digest,
+      branch,
+      phase = 'Validated',
+      tree,
+      revision,
+      url,
+      error,
+      repositoryId,
+      stamp;
+    public Boolean cancelled = false;
+    public Integer retries = 0;
+    public AIToolLoop.Snapshot snap;
+  }
+  private static void check(Boolean valid, String reason) {
+    AIChangeSet.check(valid, reason);
+  }
+  public static String branch(Id requirement, Id run) {
+    String value = 'agentops/' + requirement + '/' + run;
+    check(
+      Pattern.matches('agentops/[a-zA-Z0-9]{18}/[a-zA-Z0-9]{18}', value),
+      'INVALID_BRANCH'
+    );
+    return value;
+  }
+  private static AI_Approval__c read(Id key, Boolean locked) {
+    if (locked) {
+      AI_Approval__c mutex = [
+        SELECT Id
+        FROM AI_Approval__c
+        WHERE Id = :key
+        WITH SYSTEM_MODE
+        FOR UPDATE
+      ];
+    }
+    return [
+      SELECT
+        Id,
+        Step_Run__r.Sequence__c,
+        Status__c,
+        Decision_By__c,
+        Decision_At__c,
+        Assigned_To__c,
+        Run__c,
+        Run__r.Status__c,
+        Run__r.Requirement__c,
+        Run__r.Requirement__r.Project__c,
+        Run__r.Cancellation_Requested__c,
+        Git_State__c
+      FROM AI_Approval__c
+      WHERE Id = :key
+      WITH SYSTEM_MODE
+    ];
+  }
+  private static State state(AI_Approval__c row) {
+    check(row.Git_State__c != null, 'NO_CHANGE_SET');
+    State s = (State) JSON.deserialize(row.Git_State__c, State.class);
+    check(
+      s.approval == row.Id &&
+        s.run == row.Run__c &&
+        s.requirement == row.Run__r.Requirement__c &&
+        branch(s.requirement, s.run).equals(s.branch),
+      'INVALID_BINDING'
+    );
+    return s;
+  }
+  private static void save(State s) {
+    saving = true;
+    try {
+      update as system new AI_Approval__c(
+        Id = s.approval,
+        Git_State__c = JSON.serialize(s)
+      );
+    } finally {
+      saving = false;
+    }
+  }
+  private static AIChangeSet.Artifact artifact(State s) {
+    List<ContentVersion> data = [
+      SELECT VersionData
+      FROM ContentVersion
+      WHERE Id = :s.version AND IsLatest = TRUE
+      WITH USER_MODE
+    ];
+    check(data.size() == 1, 'ARTIFACT_REPLACED');
+    String raw = data[0].VersionData.toString();
+    check(AIChangeSet.hash(raw).equals(s.digest), 'ARTIFACT_CHANGED');
+    AIChangeSet.Artifact a = (AIChangeSet.Artifact) JSON.deserializeStrict(
+      raw,
+      AIChangeSet.Artifact.class
+    );
+    a.proposal.validate();
+    return a;
+  }
+  public static void bind(
+    Id key,
+    AIExecutionContext c,
+    AIExecutionContext.NodeOutput source
+  ) {
+    check(
+      AIRunService.activeToolCheckpoint(c) &&
+      read(key, true).Git_State__c == null,
+      'INVALID_GATE'
+    );
+    State s = new State();
+    s.approval = key;
+    s.run = c.runId;
+    s.requirement = c.requirement.Id;
+    s.source = source.stepId;
+    s.version = source.versionId;
+    s.digest = source.proposalHash;
+    s.snap = c.repository;
+    s.branch = branch(s.requirement, s.run);
+    s.repositoryId = artifact(s).evidence.repositoryId;
+    save(s);
+  }
+  public static void seal(Id key) {
+    check(AIApprovalService.decidingApproval(key), 'HUMAN_DECISION_REQUIRED');
+    AI_Approval__c row = read(key, false);
+    if (row.Git_State__c == null)
+      return;
+    State s = state(row);
+    check(s.reviewer == null && s.phase == 'Validated', 'ALREADY_SEALED');
+    check(
+      row.Status__c == 'Pending' &&
+        row.Assigned_To__c == UserInfo.getUserId() &&
+        AIToolLoop.current(s.snap),
+      'INVALID_APPROVAL'
+    );
+    artifact(s);
+    s.reviewer = UserInfo.getUserId();
+    s.phase = 'Approved';
+    save(s);
+  }
+  private static void permission(AI_Approval__c row, State s) {
+    check(
+      row.Status__c == 'Approved' &&
+        row.Decision_At__c != null &&
+        s.reviewer == UserInfo.getUserId() &&
+        row.Decision_By__c == s.reviewer &&
+        row.Assigned_To__c == s.reviewer,
+      'ASSIGNED_APPROVER_REQUIRED'
+    );
+    check(
+      row.Run__r.Status__c == 'Completed' &&
+        !row.Run__r.Cancellation_Requested__c &&
+        !s.cancelled,
+      'COMPLETED_RUN_REQUIRED'
+    );
+    check(
+      row.Run__r.Requirement__r.Project__c == s.snap.projectId &&
+        AIToolLoop.current(s.snap) &&
+        AIProjectGitHubService.editable(s.snap.projectId),
+      'PROJECT_CHANGED_OR_DENIED'
+    );
+    check(
+      [
+        SELECT COUNT()
+        FROM AI_Approval__c
+        WHERE
+          Run__c = :s.run
+          AND Id != :s.approval
+          AND Step_Run__r.Sequence__c > :row.Step_Run__r.Sequence__c
+        WITH SYSTEM_MODE
+      ] == 0,
+      'SUPERSEDED_GATE'
+    );
+  }
+  public static String review(Id key) {
+    AI_Approval__c row = read(key, false);
+    if (row.Git_State__c == null)
+      return null;
+    State s = state(row);
+    Map<String, Object> data = new Map<String, Object>{ 'state' => s };
+    try {
+      data.put('artifact', artifact(s));
+    } catch (Exception e) {
+      data.put(
+        'problem',
+        'Artifact unavailable or replaced. Request a new proposal.'
+      );
+    }
+    return JSON.serialize(data);
+  }
+  private static void enqueue(State s) {
+    s.job = System.enqueueJob(new AIGitPublication(s.approval));
+  }
+  public static void start(Id key, Boolean cancel) {
+    AI_Approval__c row = read(key, true);
+    State s = state(row);
+    check(
+      s.reviewer == UserInfo.getUserId() &&
+        !s.cancelled &&
+        s.phase != 'Verified',
+      'PUBLICATION_CLOSED'
+    );
+    if (cancel) {
+      s.cancelled = true;
+      s.error = 'Stopped. Inspect GitHub for any in-flight update.';
+      save(s);
+      return;
+    }
+    permission(row, s);
+    artifact(s);
+    if (s.job != null) {
+      AsyncApexJob job = [
+        SELECT Status
+        FROM AsyncApexJob
+        WHERE Id = :s.job
+        WITH SYSTEM_MODE
+      ];
+      check(
+        new Set<String>{ 'Failed', 'Aborted', 'Completed' }
+          .contains(job.Status),
+        'JOB_ACTIVE'
+      );
+    }
+    if (s.phase == 'Approved') {
+      s.phase = 'Branch';
+      s.stamp = System.now().formatGMT('yyyy-MM-dd\'T\'HH:mm:ss\'Z\'');
+    } else {
+      s.retries++;
+      check(s.retries <= 3, 'RETRY_LIMIT');
+    }
+    s.error = null;
+    enqueue(s);
+    save(s);
+  }
+  private State work;
+  private Map<String, Object> api(String verb, String resource, Object body) {
+    List<String> parts = new List<String>{
+      'repos',
+      work.snap.owner,
+      work.snap.repo
+    };
+    parts.addAll(resource.split('/'));
+    AIGitHubClient.Response r = new AIGitHubClient.Response();
+    if (verb != 'GET') {
+      AI_Approval__c fresh = read(work.approval, false);
+      State latest = state(fresh);
+      check(
+        latest.job == work.job &&
+          !latest.cancelled &&
+          fresh.Status__c == 'Approved' &&
+          fresh.Run__r.Requirement__r.Project__c == work.snap.projectId &&
+          AIToolLoop.current(work.snap) &&
+          !fresh.Run__r.Cancellation_Requested__c,
+        'STOPPED'
+      );
+      check(
+        [
+          SELECT COUNT()
+          FROM ContentVersion
+          WHERE Id = :work.version AND IsLatest = TRUE
+          WITH USER_MODE
+        ] == 1,
+        'ARTIFACT_REPLACED'
+      );
+    }
+    sending = true;
+    Map<String, Object> result;
+    try {
+      result = (Map<String, Object>) AIGitHubClient.git(parts, verb, body, r);
+    } finally {
+      sending = false;
+    }
+    if (r.statusCode == 404 && resource.startsWith('git/ref/'))
+      return null;
+    check(r.error == null, r.error?.code);
+    return result;
+  }
+  private String head() {
+    Map<String, Object> ref = api('GET', 'git/ref/heads/' + work.branch, null);
+    if (ref == null)
+      return null;
+    check(
+      ('refs/heads/' + work.branch).equals((String) ref.get('ref')),
+      'REF_MISMATCH'
+    );
+    return objectSha(ref.get('object'));
+  }
+  private String objectSha(Object item) {
+    return AIChangeSet.sha((String) ((Map<String, Object>) item).get('sha'));
+  }
+  private void base() {
+    AIToolLoop.Snapshot snap = work.snap;
+    AIGitHubService.Repository repo = AIChangeSet.repository(snap);
+    check(
+      work.repositoryId == String.valueOf(repo.id) &&
+        work.branch != snap.branch &&
+        work.branch != repo.default_branch,
+      'PROTECTED_OR_CHANGED_REPOSITORY'
+    );
+    AIGitHubService.Result r = AIGitHubService.getBranch(
+      snap.owner,
+      snap.repo,
+      snap.branch
+    );
+    check(r.error == null, r.error?.code);
+    check(
+      snap.commitSha.equals(r.branch.head.sha) &&
+      snap.treeSha.equals(r.branch.head.head?.tree?.sha),
+      'BASE_ADVANCED_REFRESH_PROPOSAL'
+    );
+  }
+  private void verifyCommit() {
+    Map<String, Object> data = api('GET', 'git/commits/' + work.revision, null);
+    List<Object> parents = (List<Object>) data.get('parents');
+    check(
+      objectSha(data) == work.revision &&
+        objectSha(data.get('tree')) == work.tree &&
+        parents.size() == 1 &&
+        objectSha(parents[0]) == work.snap.commitSha,
+      'COMMIT_MISMATCH'
+    );
+  }
+  private void advance(AIChangeSet proposal) {
+    String parent = work.snap.commitSha;
+    String current = head();
+    if (work.phase == 'Publish' && current != null && current == work.revision)
+      work.phase = 'Verify';
+    if (work.phase == 'Verify') {
+      check(
+        work.repositoryId ==
+        String.valueOf(AIChangeSet.repository(work.snap).id),
+        'REPOSITORY_CHANGED'
+      );
+      check(current == work.revision, 'REF_MISMATCH');
+      verifyCommit();
+      Map<String, Object> diff = api(
+        'GET',
+        'compare/' + parent + '...' + work.revision,
+        null
+      );
+      List<Object> files = (List<Object>) diff.get('files');
+      check(
+        String.valueOf(diff.get('ahead_by')) == '1' &&
+          files.size() == proposal.files.size(),
+        'COMPARE_MISMATCH'
+      );
+      Set<String> paths = new Set<String>();
+      for (Object item : files)
+        paths.add((String) ((Map<String, Object>) item).get('filename'));
+      for (AIChangeSet.Change f : proposal.files)
+        check(paths.contains(f.path), 'COMPARE_MISMATCH');
+      work.phase = 'Verified';
+      return;
+    }
+    base();
+    if (work.phase == 'Branch') {
+      check(current == null, 'BRANCH_EXISTS_START_NEW_RUN');
+      Map<String, Object> ref = api(
+        'POST',
+        'git/refs',
+        new Map<String, Object>{
+          'ref' => 'refs/heads/' + work.branch,
+          'sha' => parent
+        }
+      );
+      check(
+        objectSha(ref.get('object')) == parent &&
+        ('refs/heads/' + work.branch).equals((String) ref.get('ref')),
+        'REF_MISMATCH'
+      );
+      work.phase = 'Build';
+      return;
+    }
+    check(current == parent, 'UNEXPECTED_BRANCH_HEAD');
+    if (work.phase == 'Build') {
+      // Content-addressed blobs and tree can be rebuilt from the approved version.
+      // Both commit identities and their timestamp are fixed across attempts.
+      List<Object> entries = new List<Object>();
+      for (AIChangeSet.Change f : proposal.files) {
+        String blobId;
+        if (f.operation != 'DELETE')
+          blobId = objectSha(
+            api(
+              'POST',
+              'git/blobs',
+              new Map<String, Object>{
+                'encoding' => 'base64',
+                'content' => EncodingUtil.base64Encode(Blob.valueOf(f.content))
+              }
+            )
+          );
+        entries.add(
+          new Map<String, Object>{
+            'mode' => '100644',
+            'type' => 'blob',
+            'path' => f.path,
+            'sha' => blobId
+          }
+        );
+      }
+      work.tree = objectSha(
+        api(
+          'POST',
+          'git/trees',
+          new Map<String, Object>{
+            'base_tree' => work.snap.treeSha,
+            'tree' => entries
+          }
+        )
+      );
+      check(work.tree != work.snap.treeSha, 'EMPTY_COMMIT');
+      Map<String, String> actor = new Map<String, String>{
+        'name' => 'AgentOps',
+        'email' => 'agentops@users.noreply.github.com',
+        'date' => work.stamp
+      };
+      work.revision = objectSha(
+        api(
+          'POST',
+          'git/commits',
+          new Map<String, Object>{
+            'message' => proposal.commitMessage,
+            'tree' => work.tree,
+            'parents' => new List<String>{ parent },
+            'author' => actor,
+            'committer' => actor
+          }
+        )
+      );
+      work.url =
+        'https://github.com/' +
+        work.snap.owner +
+        '/' +
+        work.snap.repo +
+        '/commit/' +
+        work.revision;
+      work.phase = 'Publish';
+      return;
+    }
+    check(work.phase == 'Publish', 'INVALID_PHASE');
+    verifyCommit();
+    check(head() == parent, 'UNEXPECTED_BRANCH_HEAD');
+    api(
+      'PATCH',
+      'git/refs/heads/' + work.branch,
+      new Map<String, Object>{ 'sha' => work.revision, 'force' => false }
+    );
+    work.phase = 'Verify';
+  }
+  public void execute(QueueableContext context) {
+    System.attachFinalizer(new AIGitPublication(approvalId));
+    runJob(context.getJobId());
+  }
+  public void execute(FinalizerContext context) {
+    if (context.getResult() == ParentJobResult.SUCCESS)
+      return;
+    State interrupted = state(read(approvalId, true));
+    if (interrupted.job != context.getAsyncApexJobId() || interrupted.cancelled)
+      return;
+    interrupted.job = null;
+    interrupted.error = 'Job interrupted. Inspect the feature branch before retrying.';
+    save(interrupted);
+  }
+  @TestVisible
+  private void runJob(Id jobId) {
+    AI_Approval__c row = read(approvalId, false);
+    work = state(row);
+    if (
+      jobId == null ||
+      work.job != jobId ||
+      work.cancelled ||
+      work.phase == 'Verified'
+    )
+      return;
+    try {
+      permission(row, work);
+      AIChangeSet.Artifact a = artifact(work);
+      advance(a.proposal);
+    } catch (AIChangeSet.InvalidException e) {
+      work.error = e.getMessage();
+    } catch (Exception e) {
+      work.error = 'Publication failed. Check permissions and branch state.';
+    }
+    State fresh = state(read(approvalId, true));
+    if (fresh.job != work.job)
+      return;
+    work.cancelled = fresh.cancelled;
+    work.job = null;
+    if (work.cancelled)
+      work.error = 'Stopped. Last phase recorded. Check GitHub for any in-flight update.';
+    else if (work.error == null && work.phase != 'Verified') {
+      if (AIWorkflowDispatcher.canChain())
+        enqueue(work);
+      else
+        work.error = 'Queue limit reached. Resume with Publish or retry.';
+    }
+    save(work);
+  }
+}

@@ -1,6 +1,8 @@
 import { LightningElement, api } from "lwc";
 import Confirm from "lightning/confirm";
 import { ShowToastEvent } from "lightning/platformShowToastEvent";
+import publication from "@salesforce/apex/AIApprovalController.publication";
+import publishChanges from "@salesforce/apex/AIApprovalController.publishChanges";
 import review from "@salesforce/apex/AIApprovalController.review";
 import deliverable from "@salesforce/apex/AIApprovalController.deliverable";
 import decide from "@salesforce/apex/AIApprovalController.decide";
@@ -15,6 +17,72 @@ function display(value) {
 }
 
 export default class AiApprovalReview extends LightningElement {
+  checkingPublication = false;
+  get approveDisabled() {
+    return (
+      this.disabled ||
+      this.checkingPublication ||
+      !!this.gitError ||
+      !!this.publicationData?.problem
+    );
+  }
+  publicationData;
+  gitError;
+  async refreshGit() {
+    const approvalId = this.row?.Id;
+    if (!approvalId) return;
+    this.gitError = "";
+    this.checkingPublication = true;
+    try {
+      const raw = await publication({ approvalId });
+      if (approvalId !== this.row?.Id || !raw) return;
+      const data = JSON.parse(raw);
+      const proposal = data.artifact?.proposal;
+      const files = (proposal?.files || []).map((f) => ({
+        ...f,
+        original: data.artifact.evidence.originals[f.path]
+      }));
+      this.publicationData = {
+        ...data,
+        proposal,
+        files,
+        count: files.length,
+        open:
+          this.row.Status__c === "Approved" &&
+          !data.state.cancelled &&
+          data.state.phase !== "Verified",
+        verified: data.state.phase === "Verified"
+      };
+    } catch {
+      if (approvalId === this.row?.Id)
+        this.gitError = "Publication details unavailable. Refresh the review.";
+    } finally {
+      if (approvalId === this.row?.Id) this.checkingPublication = false;
+    }
+  }
+  async publish(event) {
+    const cancel = event.target.dataset.action === "stop";
+    const approvalId = this.row.Id;
+    if (
+      !(await Confirm.open({
+        label: "GitHub",
+        message: cancel
+          ? "Stop future writes? In-flight requests may finish."
+          : "Publish this exact approved version to its feature branch?"
+      })) ||
+      approvalId !== this.row?.Id
+    )
+      return;
+    this.saving = true;
+    try {
+      await publishChanges({ approvalId, cancel });
+      await this.refreshGit();
+    } catch (e) {
+      this.gitError = e.body?.message || "Publication unavailable.";
+    } finally {
+      this.saving = false;
+    }
+  }
   selection;
   data;
   sources = [];
@@ -103,6 +171,9 @@ export default class AiApprovalReview extends LightningElement {
       const response = await review({ stepId });
       if (generation !== this.generation) return;
       this.data = response;
+      this.publicationData = null;
+      this.gitError = "";
+      this.refreshGit();
       this.sources = (response?.sources || []).map((s) => ({
         value: s.Id,
         label:
@@ -206,7 +277,9 @@ export default class AiApprovalReview extends LightningElement {
           ? `The workflow will run ${this.data.targetAgent} again with your feedback and return for another approval. This may incur provider charges.`
           : reject
             ? "Rejection terminates workflow execution. No downstream steps will run."
-            : "Approval resumes workflow execution. Downstream steps may take time and incur provider charges."
+            : this.publicationData
+              ? `Approve version ${this.publicationData.state.version} for ${this.publicationData.state.branch}? Publishing requires a separate action.`
+              : "Approval resumes workflow execution. Downstream steps may take time and incur provider charges."
       });
       if (!confirmed || connection !== this.connection) return;
       if (generation !== this.generation || !this.allowed) {

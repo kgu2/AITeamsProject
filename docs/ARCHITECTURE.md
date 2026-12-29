@@ -67,3 +67,9 @@ The Lightning component calls `AIRequirementController` imperatively. The contro
 5. Existing workers coordinate through run locks, ownership checks and a unique active requirement key. Only active runs can settle the requirement. Repeating a terminal cancellation cannot change a newer attempt. Provider calls happen in asynchronous agent workers.
 
 See [orchestration](orchestration.md), [workflow definitions](workflow-definitions.md), [workflow configuration](workflow-workspace.md) and [implementation decisions](DECISIONS.md).
+
+## Step 5.6 · Change proposals and controlled GitHub publication
+
+The Developer tool loop captures validated proposals as Salesforce Files with the original file text and numeric repository identity. A revision-enabled approval binds the exact version and SHA-256 to the trusted run snapshot. AI_Approval__c.Git_State__c is the sole new field. AIGitBinding protects it and AIApprovalService records the assigned reviewer's decision. AIApprovalController exposes review and publication by approval ID. The same review component appears on the run approval attempt.
+
+AIGitPublication is a separate Queueable with a finalizer. Approved publication checks access and the pinned target, creates a run-specific branch and builds Git objects before a non-force ref update. Job identity, phase and remote IDs persist between transactions. Only the publication worker may invoke the write transport. The seven objects, existing permission set, scheduler, read tools and credential configuration remain in place. See [publication, authorization and recovery](github-publication.md).

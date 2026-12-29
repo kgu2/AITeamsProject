@@ -2,6 +2,18 @@ import { createElement } from "lwc";
 import Review from "c/aiApprovalReview";
 import Confirm from "lightning/confirm";
 jest.mock("lightning/confirm", () => ({ open: jest.fn() }), { virtual: true });
+import publication from "@salesforce/apex/AIApprovalController.publication";
+import publishChanges from "@salesforce/apex/AIApprovalController.publishChanges";
+jest.mock(
+  "@salesforce/apex/AIApprovalController.publication",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+jest.mock(
+  "@salesforce/apex/AIApprovalController.publishChanges",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
 import review from "@salesforce/apex/AIApprovalController.review";
 jest.mock(
   "@salesforce/apex/AIApprovalController.review",
@@ -311,4 +323,37 @@ it("drops stale responses when another gate is selected", async () => {
   await flush();
   expect(button("approve")).toBeNull();
   expect(root.textContent).toContain("Revise scope");
+});
+it("shows the exact pair and submits only an approved record id", async () => {
+  review.mockResolvedValue({
+    ...closed,
+    approval: { Id: "a", Status__c: "Approved" }
+  });
+  publication.mockResolvedValue(
+    JSON.stringify({
+      state: {
+        phase: "Approved",
+        snap: { owner: "org", repo: "demo", branch: "main" }
+      },
+      artifact: {
+        proposal: {
+          files: [{ operation: "UPDATE", path: "doc.md", content: "new text" }]
+        },
+        evidence: { originals: { "doc.md": "old text" } }
+      }
+    })
+  );
+  mount();
+  await flush();
+  expect(root.textContent).toContain("old text");
+  expect(root.textContent).toContain("new text");
+  expect(publishChanges).not.toHaveBeenCalled();
+  Array.from(root.querySelectorAll("lightning-button"))
+    .find((b) => b.label === "Publish or retry")
+    .click();
+  await flush();
+  expect(publishChanges).toHaveBeenCalledWith({
+    approvalId: "a",
+    cancel: false
+  });
 });

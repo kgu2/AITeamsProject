@@ -40,6 +40,29 @@ public with sharing class AIGitHubClient {
     Type model,
     Response result
   ) {
+    return send(parts, params, model, result, 'GET', null);
+  }
+  public static Object git(
+    List<String> parts,
+    String verb,
+    Object payload,
+    Response result
+  ) {
+    if (
+      !AIGitPublication.authorized() ||
+      !new Set<String>{ 'POST', 'PATCH', 'GET' }.contains(verb)
+    )
+      throw new AIChangeSet.InvalidException('PUBLICATION_REQUIRED');
+    return send(parts, null, Map<String, Object>.class, result, verb, payload);
+  }
+  private static Object send(
+    List<String> parts,
+    Map<String, String> params,
+    Type model,
+    Response result,
+    String verb,
+    Object payload
+  ) {
     if (
       parts == null ||
       parts.isEmpty() ||
@@ -98,7 +121,11 @@ public with sharing class AIGitHubClient {
     }
     HttpRequest request = new HttpRequest();
     request.setEndpoint(endpoint);
-    request.setMethod('GET');
+    request.setMethod(verb);
+    if (payload != null) {
+      request.setHeader('Content-Type', 'application/json');
+      request.setBody(JSON.serialize(payload));
+    }
     request.setTimeout(10000);
     request.setHeader('Accept', 'application/vnd.github+json');
     request.setHeader('User-Agent', 'Salesforce-AgentOps');
@@ -137,7 +164,7 @@ public with sharing class AIGitHubClient {
       return null;
     }
     String body = res.getBody();
-    if (status != 200) {
+    if (status != 200 && !(verb == 'POST' && status == 201)) {
       handleError(result, body);
       return null;
     }
@@ -145,7 +172,9 @@ public with sharing class AIGitHubClient {
       // Apex reserves "commit". Map the branch JSON key to Branch.head.
       if (parts.size() >= 4 && parts[3] == 'branches')
         body = body.replaceAll('"commit"\\s*:', '"head":');
-      Object parsed = JSON.deserialize(body, model);
+      Object parsed = model == Map<String, Object>.class
+        ? JSON.deserializeUntyped(body)
+        : JSON.deserialize(body, model);
       if (parsed == null)
         result.fail('INVALID_RESPONSE', 'Empty GitHub response.');
       return parsed;

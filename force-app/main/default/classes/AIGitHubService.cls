@@ -6,6 +6,7 @@ public with sharing class AIGitHubService {
     public String login;
   }
   public class Repository {
+    public Long id;
     public String full_name;
     public String default_branch;
   }

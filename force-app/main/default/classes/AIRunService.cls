@@ -141,6 +141,7 @@ public with sharing class AIRunService {
         Id,
         Agent_Key__c,
         Is_Active__c,
+        Agent_Role__c,
         System_Prompt__c,
         User_Prompt_Template__c,
         Provider__c,
@@ -473,7 +474,13 @@ public with sharing class AIRunService {
         } finally {
           writing = false;
         }
-        Id approvalId = AIApprovalNodeHandler.open(c, n, step);
+        Id approvalId;
+        saving = c;
+        try {
+          approvalId = AIApprovalNodeHandler.open(c, n, step);
+        } finally {
+          saving = null;
+        }
         writeRun(
           new AI_Run__c(
             Id = runId,
@@ -577,7 +584,11 @@ public with sharing class AIRunService {
     AI_Step_Run__c claim,
     Datetime retryAt
   ) {
-    if (r.output.text != null && r.output.text.length() > 32000) {
+    if (
+      r.output.text != null &&
+      (r.output.proposalHash != null ||
+      r.output.text.length() > 32000)
+    ) {
       r.output.versionId = AIExecutionContext.saveVersion(
         c.runId,
         r.output.text

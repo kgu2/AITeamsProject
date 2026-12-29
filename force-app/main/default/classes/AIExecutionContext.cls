@@ -66,6 +66,7 @@ public with sharing class AIExecutionContext {
     public Integer revisionNumber;
     public String text;
     public String outcome;
+    public String proposalHash;
     public Id versionId;
   }
   public void addOutput(String key, NodeOutput value) {

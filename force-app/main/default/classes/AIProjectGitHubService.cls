@@ -129,7 +129,7 @@ public with sharing class AIProjectGitHubService {
       );
     return rows[0];
   }
-  private static Boolean editable(Id recordId) {
+  public static Boolean editable(Id recordId) {
     if (
       !AI_Project__c.SObjectType.getDescribe().isUpdateable() ||
       !AI_Project__c.GitHub_Owner__c.getDescribe().isUpdateable() ||

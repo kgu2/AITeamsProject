@@ -1,5 +1,9 @@
 # AgentOps implementation status
 
+## Step 5.6 · December 28, 2026
+
+Local implementation covers Developer proposals, File and approval binding, side-by-side review and Queueable Git Data publication. [Configuration and verification guide](github-publication.md). Direct Jest passed 85 tests in 9 suites. Creative deployment 0Afaj00000wajrdCAA submitted with RunLocalTests. Salesforce validation, Apex coverage and deployment remain unconfirmed. No live GitHub write, token change, scheduled job modification or pull request.
+
 ## Step 5.5 follow-up — December 28, 2026
 
 Creative deployment 0Afaj00000waCcLCAU passed 154/154 Apex tests, including the six-read batch observed in RUN-000017, excess-call correlation and final-only generation. AIToolLoop covered 338/353 locations and AIGitHubToolHandler 160/191. The recovery schedule was restored as 08eaj00001KIKYvAAP, WAITING under the original owner with the same hourly schedule and next fire time. No live workflow retry was started. See [batch limits and retry instructions](repository-tool-calling.md).

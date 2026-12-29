@@ -1,0 +1,246 @@
+public with sharing class AIChangeSet {
+  public class InvalidException extends Exception {
+  }
+  public class Change {
+    public String operation, path, content, originalSha;
+  }
+  public String schemaVersion,
+    changeSetId,
+    summary,
+    commitMessage,
+    tests,
+    limitations;
+  public List<Change> files;
+  public class Evidence {
+    public String repositoryId;
+    public Map<String, String> originals = new Map<String, String>();
+  }
+  public class Artifact {
+    public AIChangeSet proposal;
+    public Evidence evidence;
+  }
+  public static void check(Boolean ok, String reason) {
+    if (ok != true)
+      throw new InvalidException(reason);
+  }
+  public static String hash(String value) {
+    return EncodingUtil.convertToHex(
+      Crypto.generateDigest('SHA-256', Blob.valueOf(value))
+    );
+  }
+  public static String sha(String value) {
+    check(
+      value != null && Pattern.matches('[a-f0-9]{40}', value),
+      'INVALID_SHA'
+    );
+    return value;
+  }
+  private static void path(String value) {
+    check(
+      value != null &&
+        value.length() <= 200 &&
+        !AIRepositoryPolicy.blocked(value) &&
+        !value.endsWith('/') &&
+        !Pattern.compile(
+            '(?i)(credential|password|secret|token|private[-_]?key)'
+          )
+          .matcher(value)
+          .find(),
+      'RESTRICTED_PATH'
+    );
+    check(!value.startsWith('/') && !value.contains('//'), 'INVALID_PATH');
+    for (String part : value.split('/'))
+      check(
+        Pattern.matches('[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}', part) &&
+        !part.endsWith('.'),
+        'INVALID_PATH'
+      );
+    check(
+      Pattern.matches(
+        '(?i).+\\.(cls|trigger|js|ts|css|html|xml|json|md|txt|java|py|csv|yaml|yml)',
+        value
+      ),
+      'TEXT_FILES_ONLY'
+    );
+  }
+  private static Integer bytes(String content) {
+    check(
+      content != null &&
+        !Pattern.compile('[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F\\x7F]')
+          .matcher(content)
+          .find() &&
+        !AIRepositoryPolicy.sensitive(content),
+      'INVALID_CONTENT'
+    );
+    Integer n = Blob.valueOf(content).size();
+    check(n <= 20000, 'FILE_TOO_LARGE');
+    return n;
+  }
+  public void validate() {
+    check(
+      '1'.equals(schemaVersion) &&
+        changeSetId != null &&
+        Pattern.matches('[A-Za-z0-9_-]{1,64}', changeSetId) &&
+        String.isNotBlank(summary) &&
+        String.isNotBlank(tests) &&
+        String.isNotBlank(limitations) &&
+        String.isNotBlank(commitMessage) &&
+        Pattern.matches('[ -~]{1,120}', commitMessage) &&
+        files != null &&
+        files.size() > 0 &&
+        files.size() <= 5,
+      'INVALID_CHANGE_SET'
+    );
+    Set<String> paths = new Set<String>();
+    Integer total = 0;
+    for (Change f : files) {
+      check(
+        f != null &&
+        new Set<String>{ 'CREATE', 'UPDATE', 'DELETE' }.contains(f.operation),
+        'INVALID_OPERATION'
+      );
+      path(f.path);
+      String key = f.path.toLowerCase();
+      for (String prior : paths)
+        check(
+          !prior.startsWith(key + '/') && !key.startsWith(prior + '/'),
+          'PATH_CONFLICT'
+        );
+      check(paths.add(key), 'DUPLICATE_PATH');
+      if (f.operation == 'CREATE')
+        check(f.originalSha == null, 'UNEXPECTED_ORIGINAL');
+      else
+        sha(f.originalSha);
+      if (f.operation == 'DELETE')
+        check(f.content == null, 'DELETE_CONTENT');
+      else
+        total += bytes(f.content);
+    }
+    check(total <= 50000, 'CHANGE_SET_TOO_LARGE');
+  }
+  public static AIChangeSet parse(String raw) {
+    check(
+      raw != null &&
+        Blob.valueOf(raw).size() <= 65000 &&
+        !AIRepositoryPolicy.sensitive(raw),
+      'INVALID_PROPOSAL'
+    );
+    check(
+      raw.trim().startsWith('{') && raw.trim().endsWith('}'),
+      'INVALID_JSON'
+    );
+    JSONParser parser = JSON.createParser(raw);
+    List<Set<String>> stack = new List<Set<String>>();
+    while (parser.nextToken() != null) {
+      JSONToken t = parser.getCurrentToken();
+      if (t == JSONToken.START_OBJECT)
+        stack.add(new Set<String>());
+      else if (t == JSONToken.END_OBJECT)
+        stack.remove(stack.size() - 1);
+      else if (t == JSONToken.FIELD_NAME)
+        check(
+          stack[stack.size() - 1].add(parser.getText().toLowerCase()),
+          'DUPLICATE_KEY'
+        );
+      else
+        check(
+          t == JSONToken.START_ARRAY ||
+            t == JSONToken.END_ARRAY ||
+            t == JSONToken.VALUE_STRING ||
+            t == JSONToken.VALUE_NULL,
+          'INVALID_TYPE'
+        );
+      if (stack.isEmpty() && t == JSONToken.END_OBJECT) {
+        check(parser.nextToken() == null, 'TRAILING_DATA');
+        break;
+      }
+    }
+    AIChangeSet proposal = (AIChangeSet) JSON.deserializeStrict(
+      raw,
+      AIChangeSet.class
+    );
+    proposal.validate();
+    check(
+      !AIRepositoryPolicy.sensitive(JSON.serialize(proposal)),
+      'SENSITIVE_PROPOSAL'
+    );
+    return proposal;
+  }
+  public static AIGitHubService.Repository repository(
+    AIToolLoop.Snapshot snap
+  ) {
+    AIGitHubService.Result r = AIGitHubService.getRepository(
+      snap.owner,
+      snap.repo
+    );
+    check(r.error == null, r.error?.code);
+    check(
+      r.repository.id != null &&
+        (snap.owner +
+          '/' +
+          snap.repo)
+          .equalsIgnoreCase(r.repository.full_name) &&
+        String.isNotBlank(r.repository.default_branch),
+      'REPOSITORY_CHANGED'
+    );
+    return r.repository;
+  }
+  public String capture(AIToolLoop.Snapshot snap) {
+    Artifact a = new Artifact();
+    a.proposal = this;
+    a.evidence = new Evidence();
+    a.evidence.repositoryId = String.valueOf(repository(snap).id);
+    AIGitHubService.Result tree = AIGitHubService.getRepositoryTree(
+      snap.owner,
+      snap.repo,
+      sha(snap.treeSha),
+      true
+    );
+    check(tree.error == null, tree.error?.code);
+    check(snap.treeSha.equals(tree.tree.sha), 'TREE_CHANGED');
+    Integer total = 0;
+    for (Change f : files) {
+      AIGitHubService.TreeEntry found;
+      for (AIGitHubService.TreeEntry item : tree.tree.tree) {
+        if (item.path == f.path)
+          found = item;
+        if (f.path.toLowerCase().startsWith(item.path.toLowerCase() + '/'))
+          check(
+            item.type == 'tree' && f.path.startsWith(item.path + '/'),
+            'UNSAFE_PARENT'
+          );
+      }
+      if (f.operation == 'CREATE') {
+        check(found == null, 'FILE_EXISTS');
+        continue;
+      }
+      check(
+        found != null &&
+          found.path.equals(f.path) &&
+          found.type == 'blob' &&
+          found.mode == '100644' &&
+          f.originalSha.equals(found.sha) &&
+          found.size <= 20000,
+        'ORIGINAL_MISMATCH'
+      );
+      AIGitHubService.Result prior = AIGitHubService.getFileContents(
+        snap.owner,
+        snap.repo,
+        f.path,
+        sha(snap.commitSha)
+      );
+      check(prior.error == null, prior.error?.code);
+      check(
+        f.originalSha.equals(prior.file.sha) &&
+        (f.operation == 'DELETE' || !prior.file.content.equals(f.content)),
+        'UNCHANGED_OR_STALE'
+      );
+      total += bytes(prior.file.content);
+      check(total <= 50000, 'ORIGINALS_TOO_LARGE');
+      a.evidence.originals.put(f.path, prior.file.content);
+    }
+    String body = JSON.serialize(a);
+    check(Blob.valueOf(body).size() <= 125000, 'ARTIFACT_TOO_LARGE');
+    return body;
+  }
+}

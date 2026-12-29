@@ -179,6 +179,14 @@ public with sharing class AIApprovalNodeHandler implements AINodeHandler {
         String.join(sources, ', ').left(2500)
     );
     req.contextJson = JSON.serialize(context);
-    return AIApprovalService.createApproval(req);
+    Id approvalId = AIApprovalService.createApproval(req);
+    if (cap > 0) {
+      AIExecutionContext.NodeOutput source = c.outputs.get(
+        revisionTarget(c.workflow, node).id
+      );
+      if (source.proposalHash != null)
+        AIGitPublication.bind(approvalId, c, source);
+    }
+    return approvalId;
   }
 }

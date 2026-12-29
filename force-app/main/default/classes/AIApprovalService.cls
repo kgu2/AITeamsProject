@@ -42,6 +42,10 @@ public with sharing class AIApprovalService {
   // Read-only reviewers cannot take edit locks in user mode. Only lock IDs
   // already checked in user mode, then re-read all decision inputs as the caller.
   private static Boolean routing = false;
+  private static Id deciding;
+  public static Boolean decidingApproval(Id key) {
+    return key != null && deciding == key;
+  }
   public static Boolean isRouting() {
     return routing;
   }
@@ -767,7 +771,14 @@ public with sharing class AIApprovalService {
       }
       Savepoint beforeDecision = Database.setSavepoint();
       try {
-        writer.finish(row.Id, outcome, feedback, patch.Decision_At__c);
+        deciding = row.Id;
+        try {
+          if (gate && outcome == 'Approved')
+            AIGitPublication.seal(row.Id);
+          writer.finish(row.Id, outcome, feedback, patch.Decision_At__c);
+        } finally {
+          deciding = null;
+        }
         if (gate)
           writer.route(row, outcome, feedback);
       } catch (Exception e) {
