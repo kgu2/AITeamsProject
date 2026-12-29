@@ -1,3 +1,4 @@
+import retryPull from "@salesforce/apex/AIRunController.retryPull";
 import pullStatus from "@salesforce/apex/AIRunController.pullStatus";
 import { LightningElement, wire } from "lwc";
 import { MessageContext, publish } from "lightning/messageService";
@@ -466,6 +467,27 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
     this.attempt = item;
     this.reviewTarget = null;
     this.artifact = { ...data, pull, trace: this.traceText(data.toolTrace) };
+  }
+  retryPublicationPull() {
+    const runId = this.runId,
+      stepId = this.attempt.Id;
+    return this.request(async () => {
+      if (
+        !(await Confirm.open({
+          label: "Retry pull request",
+          message:
+            "Recheck GitHub and reuse the approved publication? This may open a pull request if the previous request was denied."
+        }))
+      )
+        return;
+      if (this.runId !== runId || this.attempt?.Id !== stepId) return;
+      await retryPull({ runId, stepId });
+      if (this.runId === runId) {
+        this.artifact = null;
+        this.attempt = null;
+        await this.read();
+      }
+    });
   }
   refreshPull() {
     const runId = this.runId,

@@ -251,22 +251,22 @@
                   #{artifact.pull.prNumber} {artifact.pull.title}
                 </h3>
                 <p>
-                  {artifact.pull.owner}/{artifact.pull.repo} ?
-                  {artifact.pull.status} ? Draft {artifact.pull.draft}
+                  {artifact.pull.owner}/{artifact.pull.repo} &middot;
+                  {artifact.pull.status} &middot; Draft {artifact.pull.draft}
                 </p>
                 <p>{artifact.pull.branch} &rarr; {artifact.pull.target}</p>
                 <p>Published commit {artifact.pull.revision}</p>
                 <p>
-                  Publication {artifact.pull.publicationNode} ?
+                  Publication {artifact.pull.publicationNode} &middot;
                   {artifact.pull.publicationStep}
                 </p>
                 <p>
-                  Approval {artifact.pull.approval} ? Version
+                  Approval {artifact.pull.approval} &middot; Version
                   {artifact.pull.version}
                 </p>
                 <p>SHA-256 {artifact.pull.digest}</p>
                 <p>
-                  Created {artifact.pull.created} ? Last synchronized
+                  Created {artifact.pull.created} &middot; Last synchronized
                   {artifact.pull.synced}
                 </p>
                 <p
@@ -290,6 +290,36 @@
                   ></lightning-button>
                 </div>
               </section>
+              <p lwc:if={artifact.superseded} class="slds-text-color_error">
+                Superseded by a revision. Historical output only.
+              </p>
+              <p lwc:if={artifact.versionId}>
+                Artifact version {artifact.versionId}
+              </p>
+              <p lwc:if={artifact.previousApproval}>
+                Revision {artifact.revision} requested at approval
+                {artifact.previousApproval}
+              </p>
+              <template lwc:if={artifact.reviewed}
+                ><p>Change-set versions supplied to this agent</p>
+                <pre>{artifact.reviewed}</pre>
+              </template>
+              <p lwc:if={artifact.sourceNode}>
+                Source step {artifact.sourceNode} &middot; GitHub recoveries
+                {artifact.recoveryCount}
+              </p>
+              <p lwc:if={artifact.publicationRetries}>
+                Publication retries {artifact.publicationRetries}
+              </p>
+              <p lwc:if={artifact.receipt} class="slds-hyphenate">
+                {artifact.receipt}
+              </p>
+              <lightning-button
+                lwc:if={artifact.canRetryPull}
+                label="Retry Pull Request"
+                onclick={retryPublicationPull}
+                disabled={busy}
+              ></lightning-button>
               <h3>{attempt.Node_Key__c} · {attempt.title}</h3>
               <p>
                 {artifact.agent} {artifact.key} {artifact.provider}

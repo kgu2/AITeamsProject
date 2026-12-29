@@ -137,6 +137,21 @@ public with sharing class AIRunService {
       c.maxTokens = Math.min(c.maxTokens, tokenCeiling);
     }
     c.metadata.put('version', w.Developer_Key__c);
+    for (AIWorkflowDefinition.Node action : c.workflow.nodes)
+      if (action.type == 'publishChanges') {
+        try {
+          AIProjectGitHubService.resolve(q.Project__c);
+          if (!AIProjectGitHubService.editable(q.Project__c))
+            throw new AIExecutionContext.ExecutionException(
+              'Project editor required.'
+            );
+        } catch (Exception e) {
+          throw new AIExecutionContext.ExecutionException(
+            'Choose an editable project with a verified GitHub connection before publication.'
+          );
+        }
+        c.metadata.put('traceInputs', 'true');
+      }
     Set<String> keys = new Set<String>();
     for (AIWorkflowDefinition.Node n : c.workflow.nodes)
       if (n.type == 'agent')
@@ -281,6 +296,90 @@ public with sharing class AIRunService {
     ];
     return row;
   }
+  public static Boolean repairable(String code) {
+    return new Set<String>{
+        'FORBIDDEN',
+        'UNAUTHORIZED',
+        'NOT_FOUND_OR_HIDDEN',
+        'PR_UNCONFIRMED_CHECK_GITHUB'
+      }
+      .contains(code);
+  }
+  public static void retryPull(Id runId, Id stepId) {
+    AI_Run__c row = lockRun(runId);
+    requireWrite(row);
+    AIChangeSet.check(
+      row.Status__c == 'Failed' &&
+        !row.Cancellation_Requested__c &&
+        row.Execution_Deadline__c > System.now() &&
+        row.Active_Execution_Key__c == null,
+      'RETRY_CLOSED'
+    );
+    AI_Requirement__c q = requirement(row.Requirement__c);
+    AI_Run__c latest = [
+      SELECT Id
+      FROM AI_Run__c
+      WHERE Requirement__c = :q.Id
+      WITH USER_MODE
+      ORDER BY CreatedDate DESC, Id DESC
+      LIMIT 1
+    ];
+    AIChangeSet.check(
+      q.Status__c == 'Failed' && latest.Id == runId,
+      'RUN_SUPERSEDED'
+    );
+    AI_Step_Run__c step = [
+      SELECT Id, Node_Key__c, Attempt_Number__c, Error_Code__c
+      FROM AI_Step_Run__c
+      WHERE
+        Id = :stepId
+        AND Run__c = :runId
+        AND Sequence__c = :row.Completed_Steps__c
+        AND Node_Type__c = 'createPullRequest'
+        AND Status__c = 'Failed'
+      WITH USER_MODE
+    ];
+    AIExecutionContext c = AIExecutionContext.load(state(runId));
+    AIWorkflowDefinition.Node action = c.workflow.getNode(step.Node_Key__c);
+    AIChangeSet.check(
+      c.runId == runId &&
+        c.sequence == row.Completed_Steps__c &&
+        c.currentNode == null &&
+        action?.type == 'createPullRequest' &&
+        repairable(step.Error_Code__c) &&
+        c.outputs.get(action.id)?.stepId == stepId &&
+        step.Attempt_Number__c <= c.maxRetries &&
+        step.Attempt_Number__c < 999,
+      'INVALID_RETRY'
+    );
+    AIGitPublication.authorizeRetry(c, action);
+    c.outputs.remove(action.id);
+    c.metadata.remove('errorCode');
+    c.metadata.put('retryPullStep', String.valueOf(stepId));
+    c.sequence--;
+    c.currentNode = action.id;
+    Savepoint sp = Database.setSavepoint();
+    try {
+      writeRun(
+        new AI_Run__c(
+          Id = runId,
+          Status__c = 'In Progress',
+          Current_Node_Key__c = action.id,
+          Completed_Steps__c = c.sequence,
+          Completed_At__c = null,
+          Error_Details__c = null,
+          Context_JSON__c = AIExecutionContext.store(runId, c.encode())
+        )
+      );
+      sync(q.Id, 'In Progress');
+      AIWorkflowDispatcher.start(runId);
+    } catch (Exception e) {
+      Database.rollback(sp);
+      throw e;
+    } finally {
+      Database.releaseSavepoint(sp);
+    }
+  }
   public static void requestCancellation(Id runId) {
     AI_Run__c row = lockRun(runId);
     if (row.Status__c == 'Waiting for Approval') {
@@ -417,8 +516,11 @@ public with sharing class AIRunService {
     }
     // No DML or row locks before the handler's possible HTTP call.
     AI_Run__c fresh = lockRun(runId);
-    if (fresh.Status__c != 'In Progress')
+    if (fresh.Status__c != 'In Progress') {
+      if (fresh.Status__c == 'Cancelled')
+        recordLateResult(c, token, job);
       return fresh.Status__c;
+    }
     if (asyncClaim) {
       claim = AIWorkflowDispatcher.attempt(executionKey);
       if (!AIWorkflowDispatcher.owns(fresh, claim, token, job))
@@ -428,8 +530,10 @@ public with sharing class AIRunService {
       fresh.Next_Execution_At__c != null
     )
       throw new AIExecutionContext.ExecutionException('Run already scheduled.');
-    if (AIWorkflowDispatcher.stopIfNeeded(fresh))
+    if (AIWorkflowDispatcher.stopIfNeeded(fresh)) {
+      recordLateResult(c, token, job);
       return state(runId).Status__c;
+    }
     if (
       fresh.Completed_Steps__c != c.sequence ||
       fresh.Current_Node_Key__c != c.currentNode
@@ -517,6 +621,16 @@ public with sharing class AIRunService {
       if (fresh.Cancellation_Requested__c)
         patch.Status__c = 'Cancelled';
       if (r != null) {
+        if (c.externalReceipt != null)
+          r.metadata.put('receipt', c.externalReceipt);
+        if (
+          n?.type == 'publishChanges' &&
+          c.metadata.containsKey('publicationRetries')
+        )
+          r.metadata.put(
+            'publicationRetries',
+            c.metadata.get('publicationRetries')
+          );
         Datetime retryAt = asyncClaim
           ? AIRetryService.eligible(
               r,
@@ -542,6 +656,8 @@ public with sharing class AIRunService {
           if (retryAt == null && r.status != 'Completed')
             r.fatal = true;
         }
+        if (n?.type == 'agent' && r.status == 'Completed')
+          r.output.reviewed = c.proposalInputs();
         persistStep(c, n, r, started, claim, retryAt);
         c.conversation = null;
         c.inputTokens += r.inputTokens;
@@ -594,6 +710,38 @@ public with sharing class AIRunService {
       throw e;
     } finally {
       Database.releaseSavepoint(sp);
+    }
+  }
+  // Store only observed results on the exact stopped job. Never advance its run.
+  private static void recordLateResult(
+    AIExecutionContext c,
+    String token,
+    Id job
+  ) {
+    if (c.externalReceipt == null || c.claim == null)
+      return;
+    AI_Step_Run__c stopped = AIWorkflowDispatcher.attempt(
+      c.claim.Execution_Key__c
+    );
+    if (
+      stopped?.Id != c.claim.Id ||
+      (Id) stopped.Async_Job_Id__c != job ||
+      !stopped.Execution_Token__c.equals(token) ||
+      !new Set<String>{ 'Cancelled', 'Failed' }.contains(stopped.Status__c)
+    )
+      return;
+    writing = true;
+    try {
+      update as user new AI_Step_Run__c(
+        Id = stopped.Id,
+        Output__c = JSON.serialize(
+          new Map<String, Object>{
+            'result' => new Map<String, String>{ 'text' => c.externalReceipt }
+          }
+        )
+      );
+    } finally {
+      writing = false;
     }
   }
   private static void persistStep(

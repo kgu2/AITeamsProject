@@ -78,7 +78,7 @@ public class AIWorkflowParser {
           throw new ParseException(
             'Provide a nonblank node ID up to 100 characters without surrounding spaces.'
           );
-        if (!ids.add(n.id))
+        if (!ids.add(n.id.toLowerCase()))
           throw new ParseException('Duplicate node ID.');
         n.type = optionalText(data.get('type'));
         if (!TYPES.contains(n.type))

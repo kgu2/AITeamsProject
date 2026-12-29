@@ -48,6 +48,7 @@ public with sharing class AIExecutionContext {
   public AIToolLoop.Snapshot repository;
   public AIToolLoop.State conversation;
   public transient AI_Step_Run__c claim;
+  public transient String externalReceipt;
   public AI_Requirement__c requirement;
   public transient AIWorkflowDefinition workflow;
   public transient Map<String, AI_Agent__c> agents;
@@ -65,12 +66,27 @@ public with sharing class AIExecutionContext {
     public NodeOutput prior;
   }
   public class NodeOutput {
+    public Map<String, Id> reviewed;
     public Id stepId;
     public Integer revisionNumber;
     public String text;
     public String outcome;
     public String proposalHash;
     public Id versionId;
+  }
+  public Map<String, Id> proposalInputs() {
+    Map<String, Id> versions = new Map<String, Id>();
+    for (String key : outputs.keySet()) {
+      NodeOutput o = outputs.get(key);
+      if (
+        o.proposalHash != null &&
+        o.versionId != null &&
+        o.outcome == 'success' &&
+        workflow.getNode(key)?.type == 'agent'
+      )
+        versions.put(key, o.versionId);
+    }
+    return versions.isEmpty() ? null : versions;
   }
   public void addOutput(String key, NodeOutput value) {
     if (outputs.containsKey(key))
@@ -79,9 +95,15 @@ public with sharing class AIExecutionContext {
   }
   public String getOutput(String key) {
     NodeOutput result = outputs.get(key);
-    return result?.versionId == null
-      ? result?.text
-      : readVersion(result.versionId);
+    if (result?.versionId == null)
+      return result?.text;
+    String data = readVersion(result.versionId);
+    if (
+      result.proposalHash != null &&
+      !result.proposalHash.equals(AIChangeSet.hash(data))
+    )
+      throw new ExecutionException('Artifact hash mismatch.');
+    return data;
   }
   public String previousDeliverable() {
     return revision.prior.versionId == null

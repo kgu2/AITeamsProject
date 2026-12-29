@@ -1,5 +1,11 @@
 # AgentOps implementation status
 
+## Step 5.8 workflow safeguards
+
+Creative validation 0Afaj00000wh2pyCAA passed 191/191 AgentOps Apex tests across 24 classes. Quick deployment 0Afaj00000whFVSCA2 succeeded using that validation. Coverage included 232/246 locations for AIWorkflowValidator, 533/551 for AIGitPublication, 336/347 for AIGitPull, 512/565 for AIRunService and 303/368 for AIWorkflowDispatcher. Jest passed 91/91 tests across ten suites and ESLint passed. The original hourly job 08eaj00001KJ1XRAA1 remained WAITING with a next fire time. No live GitHub mutations or live end-to-end run were performed.
+
+[Gap analysis and ten verification scenarios](workflow-safeguards.md) cover the approval and assessment chain, PR-only retry, interrupted publication, cancellation and external testing prerequisites. Existing step history and configuration were preserved.
+
 ## Step 5.7 GitHub pull request creation and tracking
 
 The builder supports optional Publish Approved Changes and Create Pull Request steps. The run workspace shows the PR link, publication identity and status refresh. Existing definitions keep their prior execution path. See the [credential, configuration and verification guide](github-pull-requests.md). The Step 5.6 sandbox user reported successful branch and commit creation. No live PR was created during implementation.

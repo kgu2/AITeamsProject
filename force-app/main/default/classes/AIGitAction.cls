@@ -74,12 +74,13 @@ public with sharing class AIGitAction implements AINodeHandler {
     AI_Run__c row = AIRunService.state(c.runId);
     AIChangeSet.check(
       !row.Cancellation_Requested__c &&
-      AIWorkflowDispatcher.owns(
-        row,
-        AIWorkflowDispatcher.attempt(c.claim.Execution_Key__c),
-        c.claim.Execution_Token__c,
-        (Id) c.claim.Async_Job_Id__c
-      ),
+        row.Execution_Deadline__c > System.now() &&
+        AIWorkflowDispatcher.owns(
+          row,
+          AIWorkflowDispatcher.attempt(c.claim.Execution_Key__c),
+          c.claim.Execution_Token__c,
+          (Id) c.claim.Async_Job_Id__c
+        ),
       'STALE_ACTION'
     );
   }
@@ -113,6 +114,33 @@ public with sharing class AIGitAction implements AINodeHandler {
       return AIGitPublication.action(c, rows[0].Id, pub, pr);
     } catch (AIChangeSet.InvalidException e) {
       String code = e.getMessage();
+      if (
+        new Set<String>{
+            'TIMEOUT',
+            'CALLOUT_FAILED',
+            'SERVER_ERROR',
+            'RATE_LIMITED'
+          }
+          .contains(code)
+      ) {
+        if (n.type == 'publishChanges') {
+          // Hold the same publication attempt. Its protected state identifies the next phase.
+          Integer count = Integer.valueOf(
+            c.metadata.get('publicationRetries') ?? '0'
+          );
+          if (count < Math.min(c.maxRetries, 3)) {
+            c.metadata.put('publicationRetries', String.valueOf(count + 1));
+            c.metadata.put('publicationIssue', code);
+            AINodeResult pause = new AINodeResult('success');
+            pause.checkpoint = true;
+            pause.delayMinutes = count + 1;
+            return pause;
+          }
+        } else
+          code = code == 'RATE_LIMITED'
+            ? 'HTTP_429'
+            : code == 'SERVER_ERROR' ? 'HTTP_503' : 'CONNECT_FAILED';
+      }
       AINodeResult r = AINodeResult.failure(code, false);
       r.metadata.put('errorCode', code);
       if (AIGitPull.retryDelay != null)

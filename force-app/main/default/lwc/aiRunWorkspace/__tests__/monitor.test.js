@@ -1,3 +1,9 @@
+import retryPull from "@salesforce/apex/AIRunController.retryPull";
+jest.mock(
+  "@salesforce/apex/AIRunController.retryPull",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
 import pullStatus from "@salesforce/apex/AIRunController.pullStatus";
 jest.mock(
   "@salesforce/apex/AIRunController.pullStatus",
@@ -444,4 +450,42 @@ it("retrieves the tracked PR and refreshes its independent status", async () => 
     refresh: true
   });
   expect(root.textContent).toContain("Out of Sync");
+});
+
+it("marks historical assessments and shows the input version", async () => {
+  inspect.mockResolvedValue({
+    superseded: true,
+    reviewed: '{"developer":"068old"}',
+    output: "old report"
+  });
+  await select();
+  root.querySelector('[data-step="step"]').click();
+  await flush();
+  expect(root.textContent).toContain("Superseded");
+  expect(root.textContent).toContain("068old");
+  expect(btn("Retry Pull Request")).toBeUndefined();
+});
+it("confirms a PR-only retry and sends only the failed attempt and run", async () => {
+  detail.mockResolvedValue({
+    ...done,
+    run: { ...row, Status__c: "Failed" },
+    attempts: [
+      { ...step, Node_Type__c: "createPullRequest", Next_Retry_At__c: null }
+    ]
+  });
+  inspect.mockResolvedValue({
+    canRetryPull: true,
+    sourceNode: "publish",
+    error: "Check access"
+  });
+  await select();
+  root.querySelector('[data-step="step"]').click();
+  await flush();
+  Confirm.open.mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+  btn("Retry Pull Request").click();
+  await flush();
+  expect(retryPull).not.toHaveBeenCalled();
+  btn("Retry Pull Request").click();
+  await flush();
+  expect(retryPull).toHaveBeenCalledWith({ runId: "r", stepId: "step" });
 });

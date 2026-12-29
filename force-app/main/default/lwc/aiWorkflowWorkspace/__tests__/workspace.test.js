@@ -77,10 +77,10 @@ const edit = async (el, value, event = "change") => {
   await flush();
 };
 const child = () => find("c-ai-workflow-node-editor").shadowRoot;
-async function mount(status = "Draft", definition = graph) {
+async function mount(status = "Draft", definition = graph, agents = []) {
   workspace.mockResolvedValue({
     workflows: [row, { ...row, Id: "two", Name: "Second" }],
-    agents: [],
+    agents,
     createable: true,
     manager: true
   });
@@ -475,4 +475,32 @@ it("filters list and handles a failed refresh", async () => {
   workspace.mockRejectedValueOnce({ body: { message: "Refresh failed" } });
   await click("lightning-button-icon");
   expect(find("[role=alert]").textContent).toContain("Refresh failed");
+});
+
+it("filters source formats independently from revision targets", async () => {
+  const nodes = [
+    ...design.nodes,
+    {
+      id: "approval",
+      type: "approval",
+      label: "Final",
+      config: {
+        assignment: "runInitiator",
+        instructions: "Review",
+        allowRevision: true
+      },
+      transitions: { approved: "end" }
+    }
+  ];
+  await mount("Draft", { ...design, nodes }, [
+    { Agent_Key__c: "solution_architect", Output_Format__c: "Text" }
+  ]);
+  await click("[data-view=nodes]");
+  await selectNode(4);
+  expect(
+    Array.from(field("changeSetSourceNodeId").options, (o) => o.value)
+  ).toEqual([""]);
+  expect(
+    Array.from(field("revisionTargetNodeId").options, (o) => o.value)
+  ).toContain("arch");
 });

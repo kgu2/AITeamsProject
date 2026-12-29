@@ -207,6 +207,13 @@ public with sharing class AIWorkflowValidator {
             Map<String, List<String>> bypass = new Map<String, List<String>>(
               edges
             );
+            if (src.type == 'agent' && producers.contains(src.agentKey))
+              r.fail(
+                node.id,
+                'Remove ' +
+                  key +
+                  ' from additional context. The approved change set supplies the implementation summary.'
+              );
             String fail = src.transitions.get('failure');
             bypass.put(
               key,
@@ -226,7 +233,9 @@ public with sharing class AIWorkflowValidator {
         } catch (Exception e) {
           r.fail(
             node.id,
-            'Select compatible upstream GitHub sources and check templates and draft settings.'
+            node.type == 'publishChanges'
+              ? 'Select an upstream human approval with a GitHub Change Set source.'
+              : 'Select an upstream Publish Approved Changes step, up to six distinct agent summaries, valid templates and a Boolean draft setting.'
           );
         }
       }

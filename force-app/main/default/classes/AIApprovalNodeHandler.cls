@@ -216,6 +216,38 @@ public with sharing class AIApprovalNodeHandler implements AINodeHandler {
       if (version != null)
         versions.add(version);
     }
+    if (proposal != null && c.metadata.get('traceInputs') == 'true') {
+      Map<Id, AI_Step_Run__c> manifest = new Map<Id, AI_Step_Run__c>(
+        [
+          SELECT Id, Node_Key__c, Sequence__c
+          FROM AI_Step_Run__c
+          WHERE
+            Run__c = :c.runId
+            AND Id IN :sourceSteps
+            AND Status__c = 'Completed'
+          WITH USER_MODE
+        ]
+      );
+      AI_Step_Run__c origin = manifest.get(proposal.stepId);
+      if (
+        origin == null ||
+        !completeManifest ||
+        manifest.size() != sourceSteps.size()
+      )
+        throw new AIExecutionContext.ExecutionException(
+          'Incomplete review history.'
+        );
+      for (AI_Step_Run__c item : manifest.values()) {
+        if (
+          item.Sequence__c > origin.Sequence__c &&
+          c.outputs.get(item.Node_Key__c)?.reviewed?.get(sourceKey) !=
+          proposal.versionId
+        )
+          throw new AIExecutionContext.ExecutionException(
+            'An assessment used a superseded proposal. Request a new review.'
+          );
+      }
+    }
     req.artifactIds = new List<Id>();
     if (!versions.isEmpty()) {
       for (ContentVersion v : [

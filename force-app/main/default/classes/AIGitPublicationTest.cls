@@ -336,7 +336,23 @@ public class AIGitPublicationTest {
   static void reviseDeveloperThroughReviewers() {
     AIGitPublication.State original = saved();
     AIWorkflowDispatcher.simulate = true;
+    AIExecutionContext initial = AIExecutionContext.load(
+      AIRunService.state(original.run)
+    );
+    Id priorQA = initial.outputs.get('qa').stepId;
+    Assert.areEqual(
+      original.version,
+      initial.outputs.get('qa').reviewed.get('dev')
+    );
+    Assert.areEqual(
+      original.version,
+      initial.outputs.get('reviewer').reviewed.get('dev')
+    );
     AIApprovalService.requestChanges(original.approval, 'Clarify docs');
+    Assert.areEqual(
+      true,
+      AIRunMonitoringService.inspect(original.run, priorQA).get('superseded')
+    );
     AIExecutionContext c = AIExecutionContext.load(
       AIRunService.state(original.run)
     );
@@ -368,6 +384,18 @@ public class AIGitPublicationTest {
     Assert.areNotEqual(original.approval, revised.approval);
     Assert.areNotEqual(original.version, revised.version);
     Assert.areNotEqual(original.digest, revised.digest);
+    AIExecutionContext afterRevision = AIExecutionContext.load(
+      AIRunService.state(original.run)
+    );
+    Assert.areEqual(
+      revised.version,
+      afterRevision.outputs.get('qa').reviewed.get('dev')
+    );
+    Assert.areEqual(
+      revised.version,
+      afterRevision.outputs.get('reviewer').reviewed.get('dev')
+    );
+    Assert.areNotEqual(priorQA, afterRevision.outputs.get('qa').stepId);
     Assert.areEqual(original.snap.commitSha, revised.snap.commitSha);
     Assert.areEqual(null, revised.reviewer);
     AIApprovalReview dto = AIApprovalController.review(fresh.Step_Run__c);

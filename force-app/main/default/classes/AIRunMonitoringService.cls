@@ -441,6 +441,10 @@ public with sharing class AIRunMonitoringService {
     AI_Step_Run__c s = [
       SELECT
         Agent__r.Name,
+        Node_Type__c,
+        Status__c,
+        Attempt_Number__c,
+        Error_Code__c,
         Input__c,
         Output__c,
         Error_Details__c,
@@ -456,14 +460,68 @@ public with sharing class AIRunMonitoringService {
       'agent' => s.Agent__r?.Name
     };
     AI_Run__c snap = [
-      SELECT Agent_Config_Snapshot__c, Workflow_Snapshot__c
+      SELECT
+        Agent_Config_Snapshot__c,
+        Workflow_Snapshot__c,
+        Context_JSON__c,
+        Status__c,
+        CreatedById,
+        Execution_Deadline__c
       FROM AI_Run__c
       WHERE Id = :runId
       WITH USER_MODE
     ];
-    String agentKey = AIWorkflowParser.parse(snap.Workflow_Snapshot__c)
-      .getNode(s.Node_Key__c)
-      ?.agentKey;
+    AIWorkflowDefinition.Node node = AIWorkflowParser.parse(
+        snap.Workflow_Snapshot__c
+      )
+      .getNode(s.Node_Key__c);
+    String agentKey = node?.agentKey;
+    AIExecutionContext context = String.isBlank(snap.Context_JSON__c)
+      ? null
+      : AIExecutionContext.decode(
+          AIExecutionContext.restore(snap.Context_JSON__c)
+        );
+    AIExecutionContext.NodeOutput latest = context?.outputs?.get(s.Node_Key__c);
+    if (
+      s.Node_Type__c == 'agent' &&
+      s.Status__c == 'Completed' &&
+      context?.outputs != null &&
+      (latest == null || (latest.stepId != null && latest.stepId != stepId))
+    )
+      result.put('superseded', true);
+    if (AIGitAction.supports(s.Node_Type__c)) {
+      result.put('sourceNode', node.config.get('sourceNodeId'));
+      result.put('recoveryCount', context.gitRecoveries ?? 0);
+      result.put(
+        'publicationRetries',
+        context.metadata.get('publicationRetries')
+      );
+      if (
+        s.Node_Type__c == 'createPullRequest' &&
+        snap.Status__c == 'Failed' &&
+        snap.CreatedById == UserInfo.getUserId() &&
+        latest?.stepId == stepId &&
+        AIRunService.repairable(s.Error_Code__c) &&
+        s.Attempt_Number__c <= context.maxRetries &&
+        snap.Execution_Deadline__c > System.now()
+      )
+        result.put('canRetryPull', true);
+      if (s.Status__c == 'Failed' || s.Status__c == 'Cancelled') {
+        String code = s.Error_Code__c;
+        result.put(
+          'error',
+          code == 'BASE_ADVANCED_REFRESH_PROPOSAL'
+            ? 'Target advanced. Start a new run and review the new base.'
+            : code == 'FORBIDDEN' ||
+                code == 'UNAUTHORIZED'
+                ? 'Check repository access and token permissions. A PR retry reuses the published commit.'
+                : code == 'PR_UNCONFIRMED_CHECK_GITHUB'
+                    ? 'Inspect GitHub. Retry will only search for the existing PR.'
+                    : 'Inspect the feature branch and any existing PR before resubmitting. No rollback was attempted.'
+        );
+      }
+    }
+
     if (agentKey != null) {
       Map<String, AI_Agent__c> agents = (Map<String, AI_Agent__c>) JSON.deserialize(
         AIExecutionContext.restore(snap.Agent_Config_Snapshot__c),
@@ -493,7 +551,21 @@ public with sharing class AIRunMonitoringService {
         Map<String, Object> payload = (Map<String, Object>) envelope.get(
           'result'
         );
+        Map<String, Object> meta = (Map<String, Object>) envelope.get(
+          'metadata'
+        );
+        if (meta != null) {
+          result.put('receipt', meta.get('receipt'));
+          result.put('previousApproval', meta.get('previousApprovalId'));
+        }
         if (payload != null) {
+          result.put('revision', payload.get('revisionNumber'));
+          result.put('versionId', payload.get('versionId'));
+          if (payload.get('reviewed') != null)
+            result.put(
+              'reviewed',
+              JSON.serializePretty(payload.get('reviewed'))
+            );
           result.put(
             'output',
             safe((String) payload.get('text') ?? JSON.serializePretty(payload))

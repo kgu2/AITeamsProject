@@ -59,6 +59,10 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     return [
       SELECT
         Id,
+        Run__r.CreatedById,
+        Step_Run__r.Run__c,
+        Step_Run__r.Status__c,
+        Step_Run__r.Node_Type__c,
         Step_Run__r.Node_Key__c,
         Step_Run__r.Sequence__c,
         Status__c,
@@ -114,6 +118,12 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       AIChangeSet.Artifact.class
     );
     a.proposal.validate();
+    check(
+      a.evidence?.repositoryId != null &&
+      (s.repositoryId == null ||
+      a.evidence.repositoryId == s.repositoryId),
+      'REPOSITORY_MISMATCH'
+    );
     return a;
   }
   public static void bind(
@@ -176,10 +186,15 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
   private static void permission(
     AI_Approval__c row,
     State s,
-    Boolean workflow
+    String requiredStatus
   ) {
     check(
       row.Status__c == 'Approved' &&
+        row.Step_Run__r.Run__c == s.run &&
+        row.Step_Run__r.Node_Type__c == 'approval' &&
+        row.Step_Run__r.Status__c == 'Completed' &&
+        (requiredStatus == 'Completed' ||
+        row.Run__r.CreatedById == s.reviewer) &&
         row.Decision_At__c != null &&
         s.reviewer == UserInfo.getUserId() &&
         row.Decision_By__c == s.reviewer &&
@@ -187,7 +202,7 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       'ASSIGNED_APPROVER_REQUIRED'
     );
     check(
-      row.Run__r.Status__c == (workflow ? 'In Progress' : 'Completed') &&
+      row.Run__r.Status__c == requiredStatus &&
         !row.Run__r.Cancellation_Requested__c &&
         !s.cancelled,
       'COMPLETED_RUN_REQUIRED'
@@ -253,7 +268,7 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       save(s);
       return;
     }
-    permission(row, s, false);
+    permission(row, s, 'Completed');
     artifact(s);
     if (s.job != null) {
       AsyncApexJob job = [
@@ -279,11 +294,36 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     enqueue(s);
     save(s);
   }
+  public static void authorizeRetry(
+    AIExecutionContext c,
+    AIWorkflowDefinition.Node action
+  ) {
+    String pub = (String) action.config.get('sourceNodeId');
+    AIExecutionContext.NodeOutput result = c.outputs.get(pub);
+    check(
+      result?.outcome == 'success' && result.versionId != null,
+      'PUBLICATION_REQUIRED'
+    );
+    State receipt = (State) JSON.deserialize(c.getOutput(pub), State.class);
+    AI_Approval__c row = read(receipt.approval, true);
+    State signed = state(row);
+    permission(row, signed, 'Failed');
+    check(
+      signed.run == c.runId &&
+        signed.phase == 'Verified' &&
+        signed.publicationStep == result.stepId &&
+        signed.revision == receipt.revision &&
+        signed.version == receipt.version &&
+        signed.digest.equals(receipt.digest),
+      'STALE_PUBLICATION'
+    );
+    artifact(signed);
+  }
   public static void beforePull(AIExecutionContext c, State expected) {
     AIGitAction.current(c);
     AI_Approval__c row = read(expected.approval, false);
     State latest = state(row);
-    permission(row, latest, true);
+    permission(row, latest, 'In Progress');
     check(
       latest.phase == 'Verified' &&
         latest.run == c.runId &&
@@ -330,7 +370,7 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     AIGitAction.current(c);
     AI_Approval__c row = read(key, false);
     State s = state(row);
-    permission(row, s, true);
+    permission(row, s, 'In Progress');
     String gate = (String) pub.config.get('sourceNodeId');
     AIExecutionContext.NodeOutput dev = c.outputs.get(
       (String) c.workflow.getNode(gate).config.get('changeSetSourceNodeId')
@@ -381,6 +421,26 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
           .equals(out.proposalHash),
         'PUBLICATION_REPLACED'
       );
+      State published = (State) JSON.deserialize(
+        files[0].VersionData.toString(),
+        State.class
+      );
+      check(
+        published.phase == 'Verified' &&
+          published.approval == key &&
+          published.publicationStep == out.stepId &&
+          published.source == s.source &&
+          published.version == s.version &&
+          published.digest.equals(s.digest) &&
+          published.run == s.run &&
+          published.repositoryId == s.repositoryId &&
+          published.branch.equals(s.branch) &&
+          published.revision == s.revision &&
+          published.tree == s.tree &&
+          published.snap.commitSha == s.snap.commitSha &&
+          published.snap.branch.equals(s.snap.branch),
+        'PUBLICATION_MISMATCH'
+      );
       if (c.pullNonce == null) {
         c.pullNonce = EncodingUtil.convertToHex(Crypto.generateAesKey(128));
         r.checkpoint = true;
@@ -407,6 +467,16 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       'STALE_PUBLICATION'
     );
     worker.advance(proposal);
+    c.externalReceipt =
+      'Feature branch ' +
+      s.branch +
+      ' | ' +
+      (s.revision == null
+        ? 'Branch created'
+        : (s.phase == 'Publish'
+            ? 'Commit created '
+            : s.phase == 'Verify' ? 'Reference updated ' : 'Verified ') +
+          s.revision);
     r.publication = s;
     r.checkpoint = s.phase != 'Verified';
     if (!r.checkpoint) {
@@ -429,6 +499,11 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
         AIGitAction.current(execution);
       AI_Approval__c fresh = read(work.approval, false);
       State latest = state(fresh);
+      permission(
+        fresh,
+        latest,
+        execution != null ? 'In Progress' : 'Completed'
+      );
       check(
         latest.job == work.job &&
           !latest.cancelled &&
@@ -658,7 +733,7 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     )
       return;
     try {
-      permission(row, work, false);
+      permission(row, work, 'Completed');
       AIChangeSet.Artifact a = artifact(work);
       advance(a.proposal);
     } catch (AIChangeSet.InvalidException e) {

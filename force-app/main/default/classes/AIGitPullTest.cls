@@ -39,6 +39,8 @@ private class AIGitPullTest {
             description.contains('did not run') &&
             !description.contains('"content"')
         );
+        if (mode == 'cancelPost')
+          AICancellationService.cancel(AIGitPublicationTest.saved().run);
         if (mode == 'timeout')
           throw new CalloutException('timeout');
         if (mode == 'forbidden')
@@ -120,6 +122,39 @@ private class AIGitPullTest {
     return prepare(false);
   }
   static Id prepare(Boolean finish) {
+    return prepareMode(finish ? 'finish' : 'none');
+  }
+  @future(callout=true)
+  static void deniedAndResume(Id run) {
+    AIWorkflowDispatcher.simulate = true;
+    Mock api = new Mock();
+    api.mode = 'forbidden';
+    Test.setMock(HttpCalloutMock.class, api);
+    AI_Step_Run__c claim = AIWorkflowDispatcher.attempt(
+      AIRunService.state(run).Active_Execution_Key__c
+    );
+    Assert.areEqual('Failed', AIGitPublicationTest.step(run));
+    Assert.areEqual(
+      true,
+      AIRunMonitoringService.inspect(run, claim.Id).get('canRetryPull')
+    );
+    try {
+      AIRunController.retryPull(
+        run,
+        AIGitPublicationTest.saved().publicationStep
+      );
+      Assert.fail('Wrong step');
+    } catch (AuraHandledException expected) {
+    }
+    AIRunController.retryPull(run, claim.Id);
+    try {
+      AIRunController.retryPull(run, claim.Id);
+      Assert.fail('Repeated retry');
+    } catch (AuraHandledException expected) {
+    }
+    AIWorkflowDispatcher.claim(run, run);
+  }
+  static Id prepareMode(String mode) {
     AIGitPublication.State s = AIGitPublicationTest.saved();
     AIApprovalService.approve(s.approval, 'Approved');
     AIWorkflowDispatcher.claim(s.run, s.run);
@@ -129,7 +164,9 @@ private class AIGitPullTest {
     advance(s.run, false);
     advance(s.run, true);
     advance(s.run, false);
-    if (finish) {
+    if (mode == 'retry')
+      deniedAndResume(s.run);
+    if (mode == 'finish') {
       complete(s.run);
       for (
         String state : new List<String>{
@@ -215,6 +252,71 @@ private class AIGitPullTest {
       result.error ?? state
     );
     Assert.areEqual('Completed', AIRunService.state(run).Status__c);
+  }
+  @IsTest
+  static void retryOnlyPR() {
+    Id run = prepareMode('retry');
+    AIGitPublication.State priorPublication = AIGitPublicationTest.saved();
+    AI_Step_Run__c claim = AIWorkflowDispatcher.attempt(
+      AIRunService.state(run).Active_Execution_Key__c
+    );
+    Assert.areEqual(2, claim.Attempt_Number__c);
+    Assert.areEqual('createPullRequest', claim.Node_Type__c);
+    Mock api = new Mock();
+    Test.setMock(HttpCalloutMock.class, api);
+    Assert.areEqual('In Progress', AIGitPublicationTest.step(run));
+    Assert.areEqual(1, api.posts);
+    Assert.areEqual(
+      priorPublication.revision,
+      AIGitPublicationTest.saved().revision
+    );
+    Assert.areEqual(
+      1,
+      [
+        SELECT COUNT()
+        FROM AI_Step_Run__c
+        WHERE Run__c = :run AND Node_Type__c = 'publishChanges'
+      ]
+    );
+  }
+  @IsTest
+  static void cancellationAfterPost() {
+    Id run = prepare();
+    AI_Step_Run__c claim = AIWorkflowDispatcher.attempt(
+      AIRunService.state(run).Active_Execution_Key__c
+    );
+    Mock api = new Mock();
+    api.mode = 'cancelPost';
+    Test.setMock(HttpCalloutMock.class, api);
+    Assert.areEqual('Cancelled', AIGitPublicationTest.step(run));
+    Assert.areEqual(1, api.posts);
+    Assert.isTrue(
+      [SELECT Output__c FROM AI_Step_Run__c WHERE Id = :claim.Id]
+        .Output__c.contains('pull/7')
+    );
+    Assert.areEqual('Verified', AIGitPublicationTest.saved().phase);
+  }
+  @IsTest
+  static void dependencies() {
+    AI_Workflow__c w = AIWorkflowTest.draft();
+    String graph = [SELECT Definition_JSON__c FROM AI_Workflow__c LIMIT 1]
+    .Definition_JSON__c;
+    for (
+      String bad : new List<String>{
+        graph.replace('"sourceNodeId":"review"', '"sourceNodeId":"qa"'),
+        graph.replace('"contextNodeIds":["qa"]', '"contextNodeIds":["dev"]'),
+        graph.replace(
+          '"contextNodeIds":["qa"]',
+          '"contextNodeIds":["missing"]'
+        ),
+        graph.replace(',"changeSetSourceNodeId":"dev"', ''),
+        graph.replace('"failure":"failed"', '"failure":"pub"'),
+        graph.replace('"id":"done"', '"id":"QA"')
+      }
+    ) {
+      w.Definition_JSON__c = bad;
+      Assert.isFalse(AIWorkflowValidator.validate(w).isValid, bad);
+    }
   }
   @IsTest
   static void success() {

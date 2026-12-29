@@ -27,9 +27,25 @@ export default class AiWorkflowNodeEditor extends LightningElement {
   get sourceLabel() {
     return this.isPull ? "Publication source step" : "Change-set approval step";
   }
+  upstream(n) {
+    if (this.reachable(this.node.id, n.id)) return false;
+    if (!this.reachable(this.startNode, this.node.id)) return true;
+    return (
+      this.reachable(this.startNode, n.id) &&
+      this.reachable(
+        n.transitions?.success || n.transitions?.approved,
+        this.node.id
+      )
+    );
+  }
+  producesChangeSet(n) {
+    const agent = this.agents?.find((a) => a.Agent_Key__c === n.agentKey);
+    return agent?.Output_Format__c === "GitHub Change Set";
+  }
   get sources() {
     return this.nodes
       .filter((n) => {
+        if (!this.upstream(n)) return false;
         return this.isPull
           ? n.type === "publishChanges"
           : n.type === "approval" && n.config?.changeSetSourceNodeId;
@@ -41,7 +57,10 @@ export default class AiWorkflowNodeEditor extends LightningElement {
   }
   get contexts() {
     return this.nodes
-      .filter((n) => n.type === "agent")
+      .filter(
+        (n) =>
+          n.type === "agent" && this.upstream(n) && !this.producesChangeSet(n)
+      )
       .map((n) => ({
         id: n.id,
         checked: this.cfg.contextNodeIds?.includes(n.id) || false
@@ -88,6 +107,11 @@ export default class AiWorkflowNodeEditor extends LightningElement {
     return this.nodes.filter(
       (n) =>
         n.type === "agent" &&
+        (this.producesChangeSet(n) ||
+          !this.agents?.some(
+            (a) =>
+              a.Agent_Key__c === n.agentKey && a.Output_Format__c !== undefined
+          )) &&
         this.reachable(this.startNode, n.id) &&
         this.reachable(n.transitions?.success, this.node.id)
     );

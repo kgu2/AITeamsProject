@@ -18,7 +18,7 @@ public with sharing class AIWorkflowController {
           ORDER BY LastModifiedDate DESC, Id
         ],
         'agents' => [
-          SELECT Name, Agent_Key__c, Provider__c, Model__c
+          SELECT Name, Agent_Key__c, Provider__c, Model__c, Output_Format__c
           FROM AI_Agent__c
           WHERE Is_Active__c = TRUE
           WITH USER_MODE

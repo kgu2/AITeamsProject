@@ -371,7 +371,22 @@ public with sharing class AIGitPull {
           payload
         );
         r.prNumber = created.prNumber;
+        if (r.prNumber > 0)
+          c.externalReceipt =
+            'GitHub returned PR https://github.com/' +
+            r.owner +
+            '/' +
+            r.repo +
+            '/pull/' +
+            r.prNumber +
+            ' | Verify in GitHub';
       } catch (AIChangeSet.InvalidException ex) {
+        // A definitive rejection authorizes a later attempt to search again and create.
+        if (
+          new Set<String>{ 'FORBIDDEN', 'UNAUTHORIZED', 'HTTP_429' }
+            .contains(ex.getMessage())
+        )
+          c.reconcileOnly = false;
         if (
           !AIRetryService.transientCode(ex.getMessage()) &&
           ex.getMessage() != 'CHECK_DRAFT_SUPPORT_OR_PR_CONFLICT'
@@ -402,6 +417,7 @@ public with sharing class AIGitPull {
       '/pull/' +
       r.prNumber;
     AINodeResult result = new AINodeResult('success');
+    c.externalReceipt = 'Verified PR ' + r.url + ' | ' + r.revision;
     result.output.text = JSON.serialize(r);
     result.output.proposalHash = AIChangeSet.hash(result.output.text);
     result.metadata.put('pull', result.output.text);

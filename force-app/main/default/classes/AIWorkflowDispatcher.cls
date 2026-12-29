@@ -246,7 +246,7 @@ public with sharing class AIWorkflowDispatcher {
     }
     Integer seq = c.sequence + 1;
     List<AI_Step_Run__c> prior = [
-      SELECT Attempt_Number__c, Next_Retry_At__c, Status__c
+      SELECT Id, Attempt_Number__c, Next_Retry_At__c, Status__c
       FROM AI_Step_Run__c
       WHERE Run__c = :runId AND Sequence__c = :seq AND Execution_Key__c != NULL
       WITH USER_MODE
@@ -258,7 +258,9 @@ public with sharing class AIWorkflowDispatcher {
       AI_Step_Run__c last = prior[0];
       if (
         last.Status__c != 'Failed' ||
-        last.Next_Retry_At__c == null ||
+        (last.Next_Retry_At__c == null &&
+        !(node.type == 'createPullRequest' &&
+        c.metadata.get('retryPullStep') == String.valueOf(last.Id))) ||
         last.Attempt_Number__c > c.maxRetries ||
         last.Attempt_Number__c >= 999
       ) {
@@ -480,15 +482,15 @@ public with sharing class AIWorkflowDispatcher {
       }
     }
     if (
-      step?.Node_Type__c == 'createPullRequest' &&
-      step.Status__c == 'Queued'
+      AIGitAction.supports(step?.Node_Type__c) && step.Status__c == 'Queued'
     ) {
       AIExecutionContext resume = AIExecutionContext.load(
         AIRunService.state(runId)
       );
       if ((resume.gitRecoveries ?? 0) < 2) {
         resume.gitRecoveries = (resume.gitRecoveries ?? 0) + 1;
-        resume.reconcileOnly = resume.pullNonce != null;
+        if (step.Node_Type__c == 'createPullRequest')
+          resume.reconcileOnly = resume.pullNonce != null;
         resume.claim = step;
         handoff(resume, 1, null);
         return;

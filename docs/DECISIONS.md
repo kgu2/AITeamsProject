@@ -57,3 +57,7 @@ Select an upstream GitHub Change Set node on the final approval. This allows QA 
 ## Step 5.7 GitHub pull requests
 
 Require a successful upstream publication on every path. Block target advancement and require fresh review. Default to draft. Retain the original approval identity and validate the publication File, repository, refs and comparison. After an uncertain write, prefer a missed creation to a duplicate. Keep PR lifecycle separate from run completion and use explicit refresh. Workflows without these actions retain manual publication. See [configuration, recovery and verification](github-pull-requests.md).
+
+## Step 5.8 workflow safeguards
+
+Keep the protected approval and Salesforce Files authoritative. Only the initiating reviewer may authorize workflow GitHub writes. Reuse the retry budget and original deadline when resuming a failed PR. Retain historical attempts and never replay an uncertain PR creation. Cancellation can record a returned receipt without reactivating the run. Preserve the seven objects and existing permission model. See [gap analysis, operating limits and verification](workflow-safeguards.md).

@@ -1,5 +1,15 @@
 public with sharing class AIRunController {
   @AuraEnabled
+  public static void retryPull(Id runId, Id stepId) {
+    try {
+      AIRunService.retryPull(runId, stepId);
+    } catch (Exception e) {
+      throw new AuraHandledException(
+        'Retry unavailable. Check the latest PR attempt, original approver, project access, deadline and retry limit.'
+      );
+    }
+  }
+  @AuraEnabled
   public static String pullStatus(Id runId, Id stepId, Boolean refresh) {
     try {
       return AIGitPull.status(runId, stepId, refresh);

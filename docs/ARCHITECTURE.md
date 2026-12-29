@@ -83,3 +83,7 @@ Step 5.6.2 validates the ordered revision chain against the prior approval manif
 ## Step 5.7 GitHub pull requests
 
 The workflow engine routes optional publishChanges and createPullRequest nodes through AIGitAction. AIGitPublication reuses the sealed approval and advances one Git Data phase per claimed transaction. AIGitPull uses the existing client for PR calls. The step File records creation and its output envelope tracks manual status refresh. The seven objects, permissions, Named Credential and recovery schedule stay unchanged. See [configuration, recovery and verification](github-pull-requests.md).
+
+## Step 5.8 workflow safeguards
+
+Existing run snapshots now carry proposal input versions for successful downstream agents. Approval checks those inputs on new publication runs. Git writes recheck the executing principal and completed gate. The same dispatcher can resume a publication phase or retry only a failed PR. Run inspection shows superseded attempts, receipts and source references. See [gap analysis, operating limits and verification](workflow-safeguards.md).
