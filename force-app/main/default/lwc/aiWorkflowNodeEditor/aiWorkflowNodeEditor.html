@@ -133,9 +133,9 @@
             onchange={config}
         /></label>
         <p class="wide">
-          Request Changes reruns the only agent feeding this gate and returns
-          here. Connect its success directly here and its failure to a Failed
-          end.
+          Request Changes sends feedback to the selected agent and reruns each
+          following agent up to this approval. Each failure must lead to a
+          Failed end.
         </p>
       </template>
       <p class="wide">

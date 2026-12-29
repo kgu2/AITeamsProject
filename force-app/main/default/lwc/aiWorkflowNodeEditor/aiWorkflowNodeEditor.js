@@ -61,23 +61,35 @@ export default class AiWorkflowNodeEditor extends LightningElement {
     );
   }
   get eligible() {
-    const incoming = this.nodes.filter((n) =>
-      Object.values(n.transitions || {}).includes(this.node.id)
-    );
-    if (incoming.length !== 1) return [];
-    return incoming.filter(
-      (n) =>
-        n.type === "agent" &&
-        n.transitions.success === this.node.id &&
-        this.nodes.some(
+    const targets = [];
+    const seen = new Set([this.node.id]);
+    let cursor = this.node.id;
+    while (cursor) {
+      const destination = cursor;
+      const incoming = this.nodes.filter((n) =>
+        Object.values(n.transitions || {}).includes(destination)
+      );
+      if (incoming.length !== 1) break;
+      const agent = incoming[0];
+      if (
+        agent.type !== "agent" ||
+        seen.has(agent.id) ||
+        agent.transitions.success !== cursor ||
+        !this.nodes.some(
           (f) =>
-            f.id === n.transitions.failure &&
+            f.id === agent.transitions.failure &&
             f.type === "end" &&
             f.outcome === "Failed"
-        ) &&
-        this.reachable(this.startNode, n.id) &&
-        !this.reachable(this.node.id, n.id)
-    );
+        ) ||
+        !this.reachable(this.startNode, agent.id) ||
+        this.reachable(this.node.id, agent.id)
+      )
+        break;
+      targets.unshift(agent);
+      seen.add(agent.id);
+      cursor = agent.id;
+    }
+    return targets;
   }
   get invalidTarget() {
     return (

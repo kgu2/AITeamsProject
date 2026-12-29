@@ -274,7 +274,7 @@ export default class AiApprovalReview extends LightningElement {
             ? "Reject this workflow?"
             : "Approve this step?",
         message: revise
-          ? `The workflow will run ${this.data.targetAgent} again with your feedback and return for another approval. This may incur provider charges.`
+          ? `The workflow will send your feedback to ${this.data.targetAgent}, rerun that agent and any following agents, then return for another approval. This may incur provider charges.`
           : reject
             ? "Rejection terminates workflow execution. No downstream steps will run."
             : this.publicationData

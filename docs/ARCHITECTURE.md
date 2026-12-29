@@ -78,4 +78,4 @@ AIGitPublication is a separate Queueable with a finalizer. Approved publication 
 
 Agent Builder exposes GitHub Change Set on the existing output format picklist. The workflow snapshot includes this setting, the role and read grants. The tool loop validates the proposed JSON and saves the exact version on the Developer output. Downstream reviewers receive the proposal through previous outputs. An approval can name that upstream agent node through changeSetSourceNodeId even when revisions are disabled. Validation checks that every route to the approval requires the source to succeed. The gate requires a successful step, version and digest before binding. The existing publication worker remains the sole GitHub writer.
 
-For setup and revision behavior see [GitHub publication](github-publication.md).
+Step 5.6.2 validates the ordered revision chain against the prior approval manifest and completed attempts. Request Changes clears the active outputs along that chain, retains the target artifact for feedback and reruns each agent in sequence. The next approval binds the replacement. See [GitHub publication](github-publication.md).

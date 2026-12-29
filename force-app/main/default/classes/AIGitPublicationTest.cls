@@ -26,7 +26,9 @@ private class AIGitPublicationTest {
           JSON.serialize(
             req.getBody().contains('Review the proposal')
               ? 'Reviewed'
-              : proposal()
+              : req.getBody().contains('Clarify docs')
+                  ? proposal().replace('updated', 'Revised documentation')
+                  : proposal()
           ) +
           '}]}]}';
       } else if (path.endsWith('/repos/org/demo')) {
@@ -176,7 +178,7 @@ private class AIGitPublicationTest {
           System_Prompt__c = 'Review the proposal'
         );
       AI_Workflow__c w = AIWorkflowTest.draft();
-      w.Definition_JSON__c = '{"schemaVersion":1,"startNode":"start","nodes":[{"id":"start","type":"start","transitions":{"success":"dev"}},{"id":"dev","type":"agent","agentKey":"developer","transitions":{"success":"qa","failure":"failed"}},{"id":"qa","type":"agent","agentKey":"qa","transitions":{"success":"reviewer","failure":"failed"}},{"id":"reviewer","type":"agent","agentKey":"reviewer","transitions":{"success":"review","failure":"failed"}},{"id":"review","type":"approval","label":"Code review","config":{"assignment":"runInitiator","instructions":"Check code","allowRevision":true,"revisionTargetNodeId":"reviewer","changeSetSourceNodeId":"dev"},"transitions":{"approved":"done"}},{"id":"done","type":"end","outcome":"Completed"},{"id":"failed","type":"end","outcome":"Failed"}]}';
+      w.Definition_JSON__c = '{"schemaVersion":1,"startNode":"start","nodes":[{"id":"start","type":"start","transitions":{"success":"dev"}},{"id":"dev","type":"agent","agentKey":"developer","transitions":{"success":"qa","failure":"failed"}},{"id":"qa","type":"agent","agentKey":"qa","transitions":{"success":"reviewer","failure":"failed"}},{"id":"reviewer","type":"agent","agentKey":"reviewer","transitions":{"success":"review","failure":"failed"}},{"id":"review","type":"approval","label":"Code review","config":{"assignment":"runInitiator","instructions":"Check code","allowRevision":true,"revisionTargetNodeId":"dev","changeSetSourceNodeId":"dev"},"transitions":{"approved":"done"}},{"id":"done","type":"end","outcome":"Completed"},{"id":"failed","type":"end","outcome":"Failed"}]}';
       insert w;
       Assert.isTrue(AIWorkflowService.publish(w.Id).isValid);
       AI_Project__c p = new AI_Project__c(
@@ -227,6 +229,11 @@ private class AIGitPublicationTest {
     AI_Workflow__c w = AIWorkflowTest.draft();
     String graph = [SELECT Definition_JSON__c FROM AI_Workflow__c LIMIT 1]
     .Definition_JSON__c;
+    w.Definition_JSON__c = graph;
+    w.Max_Steps__c = 17;
+    Assert.isFalse(AIWorkflowValidator.validate(w).isValid);
+    w.Max_Steps__c = 18;
+    Assert.isTrue(AIWorkflowValidator.validate(w).isValid);
     w.Definition_JSON__c = graph.replace(
       '"changeSetSourceNodeId":"dev"',
       '"changeSetSourceNodeId":"qa"'
@@ -238,7 +245,7 @@ private class AIGitPublicationTest {
     );
     Assert.isFalse(AIWorkflowValidator.validate(w).isValid);
     w.Definition_JSON__c = graph.replace(
-      '"allowRevision":true,"revisionTargetNodeId":"reviewer",',
+      '"allowRevision":true,"revisionTargetNodeId":"dev",',
       ''
     );
     Assert.isTrue(AIWorkflowValidator.validate(w).isValid);
@@ -285,6 +292,51 @@ private class AIGitPublicationTest {
     AI_Approval__c row = gate();
     AIApprovalService.requestChanges(row.Id, 'Revise');
     denied(row.Id);
+  }
+  @IsTest
+  static void reviseDeveloperThroughReviewers() {
+    AIGitPublication.State original = saved();
+    AIWorkflowDispatcher.simulate = true;
+    AIApprovalService.requestChanges(original.approval, 'Clarify docs');
+    AIExecutionContext c = AIExecutionContext.load(
+      AIRunService.state(original.run)
+    );
+    Assert.areEqual('dev', c.currentNode);
+    Assert.areEqual(original.version, c.revision.prior.versionId);
+    Assert.isFalse(
+      c.outputs.containsKey('dev') ||
+        c.outputs.containsKey('qa') ||
+        c.outputs.containsKey('reviewer')
+    );
+    AIWorkflowDispatcher.claim(original.run, original.run);
+    Test.startTest();
+    generate(original.run, false);
+    generate(original.run, false);
+    generate(original.run, true);
+    Test.stopTest();
+    AI_Approval__c fresh = [
+      SELECT Id, Git_State__c, Step_Run__c
+      FROM AI_Approval__c
+      WHERE Status__c = 'Pending' AND Run__c = :original.run
+      WITH SYSTEM_MODE
+    ];
+    AIGitPublication.State revised = (AIGitPublication.State) JSON.deserialize(
+      fresh.Git_State__c,
+      AIGitPublication.State.class
+    );
+    Assert.areNotEqual(original.approval, revised.approval);
+    Assert.areNotEqual(original.version, revised.version);
+    Assert.areNotEqual(original.digest, revised.digest);
+    Assert.areEqual(original.snap.commitSha, revised.snap.commitSha);
+    Assert.areEqual(null, revised.reviewer);
+    AIApprovalReview dto = AIApprovalController.review(fresh.Step_Run__c);
+    Assert.areEqual(1, dto.revisionNumber);
+    Assert.areEqual(3, dto.sources.size());
+    Assert.areEqual(revised.source, dto.targetStepId);
+    for (AI_Step_Run__c attempt : dto.sources)
+      Assert.isTrue(attempt.Sequence__c > 5);
+    denied(original.approval);
+    denied(revised.approval);
   }
   @IsTest
   static void replaced() {

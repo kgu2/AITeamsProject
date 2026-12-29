@@ -209,6 +209,49 @@ it("configures and reopens an approval without changing agent settings", async (
     instructions
   });
 });
+it("offers Developer through QA and Code Review as revision targets", async () => {
+  const agent = (id, success) => ({
+    id,
+    type: "agent",
+    label: id,
+    agentKey: id,
+    transitions: { success, failure: "failed" }
+  });
+  await mount("Draft", {
+    ...design,
+    nodes: [
+      ...design.nodes.slice(0, 2),
+      agent("arch", "developer"),
+      design.nodes[3],
+      agent("developer", "qa"),
+      agent("qa", "code_review"),
+      agent("code_review", "approval"),
+      {
+        id: "approval",
+        type: "approval",
+        label: "Review",
+        transitions: { approved: "end" },
+        config: {
+          assignment: "runInitiator",
+          instructions: "Review",
+          allowRevision: true,
+          changeSetSourceNodeId: "developer"
+        }
+      }
+    ]
+  });
+  await click("[data-view=nodes]");
+  await selectNode(7);
+  expect(
+    Array.from(field("revisionTargetNodeId").options, (o) => o.value)
+  ).toEqual(["", "arch", "developer", "qa", "code_review"]);
+  await edit(field("revisionTargetNodeId"), "developer");
+  await click("[data-view=json]");
+  expect(JSON.parse(find(".code").value).nodes[7].config).toMatchObject({
+    revisionTargetNodeId: "developer",
+    changeSetSourceNodeId: "developer"
+  });
+});
 it("locks the reviewer and revision controls on a published gate", async () => {
   await mount("Published", {
     ...design,

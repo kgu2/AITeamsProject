@@ -52,4 +52,4 @@ Require an explicit action by the approving project editor after successful work
 
 ## Step 5.6.1 · Separate the source of code from the revision target
 
-Select an upstream GitHub Change Set node on the final approval. This allows QA and code review before the human decision. Keep revision routing limited to its existing immediate predecessor. Repeating a code review does not revise code. If the proposal needs changes and Developer is upstream of QA, reject and start a new run. Retain marker-based direct approvals for existing Step 5.6 configurations. Changing an agent affects every new workflow run that uses it. Existing snapshots stay unchanged.
+Select an upstream GitHub Change Set node on the final approval. This allows QA and code review before the human decision. Step 5.6.2 extends revision routing to an upstream agent along a single success path. Select Developer to regenerate code and rerun subsequent reviewers. Selecting Code Reviewer repeats only the review. Retain marker-based direct approvals for existing Step 5.6 configurations. Changing an agent affects every new workflow run that uses it. Existing snapshots stay unchanged.

@@ -16,7 +16,11 @@ public class AITransitionService {
       c.revision != null &&
       (n.type != 'agent' ||
       !n.id.equals(c.revision.targetId) ||
-      !c.revision.gateId.equals(n.transitions.get('success')) ||
+      !AIApprovalNodeHandler.revisionTarget(
+          c.workflow,
+          c.workflow.getNode(c.revision.gateId)
+        )
+        .id.equals(n.id) ||
       c.revision.prior?.stepId == null)
     )
       throw new AIExecutionContext.ExecutionException(

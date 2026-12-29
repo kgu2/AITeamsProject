@@ -71,10 +71,11 @@ public with sharing class AIApprovalService {
         throw new ApprovalException(
           'Changes Requested is unavailable for this approval.'
         );
-      AIWorkflowDefinition.Node agent = AIApprovalNodeHandler.revisionTarget(
+      List<AIWorkflowDefinition.Node> path = AIApprovalNodeHandler.revisionPath(
         c.workflow,
         node
       );
+      AIWorkflowDefinition.Node agent = path[0];
       AIExecutionContext.NodeOutput prior = c.outputs.get(agent.id);
       ReviewContext review = parseContext(row.Context_JSON__c);
       if (
@@ -94,32 +95,58 @@ public with sharing class AIApprovalService {
         throw new ApprovalException(
           'Revision limit reached. Approve or reject the current deliverable.'
         );
-      if (c.sequence + 3 >= c.maxSteps)
+      if (c.sequence + path.size() + 2 >= c.maxSteps)
         throw new ApprovalException(
           'Insufficient workflow steps for a revision.'
         );
-      AI_Step_Run__c source = [
-        SELECT Id, Sequence__c, Node_Key__c, Node_Type__c, Status__c
-        FROM AI_Step_Run__c
-        WHERE Id = :prior.stepId AND Run__c = :row.Run__c
-        WITH SYSTEM_MODE
-      ];
-      if (
-        source.Status__c != 'Completed' ||
-        source.Node_Type__c != 'agent' ||
-        !source.Node_Key__c.equals(agent.id) ||
-        source.Sequence__c != c.sequence
-      )
-        throw new ApprovalException(
-          'The revision target must be the last completed agent.'
-        );
+      Set<Id> attempts = new Set<Id>();
+      for (AIWorkflowDefinition.Node current : path) {
+        AIExecutionContext.NodeOutput saved = c.outputs.get(current.id);
+        if (
+          saved?.stepId == null ||
+          saved.outcome != 'success' ||
+          !review.sourceStepIds.contains(saved.stepId) ||
+          !attempts.add(saved.stepId)
+        )
+          throw new ApprovalException(
+            'The reviewed agent chain no longer matches this approval.'
+          );
+      }
+      Map<Id, AI_Step_Run__c> completed = new Map<Id, AI_Step_Run__c>(
+        [
+          SELECT Id, Sequence__c, Node_Key__c
+          FROM AI_Step_Run__c
+          WHERE
+            Id IN :attempts
+            AND Run__c = :row.Run__c
+            AND Node_Type__c = 'agent'
+            AND Status__c = 'Completed'
+          WITH SYSTEM_MODE
+        ]
+      );
+      Integer expected = c.sequence - path.size() + 1;
+      for (AIWorkflowDefinition.Node current : path) {
+        AI_Step_Run__c source = completed.get(c.outputs.get(current.id).stepId);
+        if (
+          source == null ||
+          !current.id.equals(source.Node_Key__c) ||
+          source.Sequence__c != expected
+        )
+          throw new ApprovalException(
+            'The revision chain must match the latest completed agent steps.'
+          );
+        expected++;
+      }
       AIExecutionContext.Revision revision = new AIExecutionContext.Revision();
       revision.ordinal = review.revisionNumber + 1;
       revision.gateId = node.id;
       revision.targetId = agent.id;
       revision.approvalId = row.Id;
       revision.feedback = feedback;
-      revision.prior = c.outputs.remove(agent.id);
+      revision.prior = prior;
+      // Preserve historical rows and Files. New prompts must not see stale reviews.
+      for (AIWorkflowDefinition.Node current : path)
+        c.outputs.remove(current.id);
       c.revision = revision;
       return agent.id;
     }

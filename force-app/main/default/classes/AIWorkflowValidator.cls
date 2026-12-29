@@ -227,17 +227,9 @@ public with sharing class AIWorkflowValidator {
         Integer cap = AIApprovalNodeHandler.revisionLimit(node);
         if (cap == 0)
           continue;
-        AIWorkflowDefinition.Node agent = AIApprovalNodeHandler.revisionTarget(
-          d,
-          node
-        );
-        List<String> incoming = parents.get(node.id);
-        if (incoming.size() != 1 || !agent.id.equals(incoming[0]))
-          r.fail(
-            node.id,
-            'A revision approval requires exactly one incoming success edge.'
-          );
-        costs.put(node.id, 2 * cap);
+        Integer replaySteps =
+          AIApprovalNodeHandler.revisionPath(d, node).size() + 1;
+        costs.put(node.id, replaySteps * cap);
       } catch (AIExecutionContext.ExecutionException e) {
         r.fail(node.id, e.getMessage());
       }

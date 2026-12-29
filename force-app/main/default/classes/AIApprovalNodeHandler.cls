@@ -36,25 +36,53 @@ public with sharing class AIApprovalNodeHandler implements AINodeHandler {
     AIWorkflowDefinition d,
     AIWorkflowDefinition.Node gate
   ) {
-    AIWorkflowDefinition.Node agent = d.getNode(
-      (String) gate.config.get('revisionTargetNodeId')
-    );
-    if (
-      agent == null ||
-      agent.type != 'agent' ||
-      !gate.id.equals(agent.transitions.get('success'))
-    )
-      throw new AIExecutionContext.ExecutionException(
-        'The revision agent must lead directly to this approval.'
+    return revisionPath(d, gate)[0];
+  }
+  // Walk backwards from the gate. Every replayed success must be unavoidable,
+  // and no decision or other human approval may be crossed.
+  public static List<AIWorkflowDefinition.Node> revisionPath(
+    AIWorkflowDefinition d,
+    AIWorkflowDefinition.Node gate
+  ) {
+    if (gate?.type != 'approval' || revisionLimit(gate) == 0)
+      throw new AIExecutionContext.ExecutionException('Invalid revision gate.');
+    String target = (String) gate.config.get('revisionTargetNodeId');
+    Map<String, AIWorkflowDefinition.Node> byId = new Map<String, AIWorkflowDefinition.Node>();
+    Map<String, AIWorkflowDefinition.Node> parent = new Map<String, AIWorkflowDefinition.Node>();
+    for (AIWorkflowDefinition.Node n : d.nodes) {
+      byId.put(n.id, n);
+      for (String next : n.transitions.values())
+        parent.put(next, parent.containsKey(next) ? null : n);
+    }
+    List<AIWorkflowDefinition.Node> path = new List<AIWorkflowDefinition.Node>();
+    Set<String> seen = new Set<String>{ gate.id };
+    String cursor = gate.id;
+    while (true) {
+      AIWorkflowDefinition.Node agent = parent.get(cursor);
+      if (
+        agent?.type != 'agent' ||
+        !seen.add(agent.id) ||
+        !cursor.equals(agent.transitions.get('success'))
+      )
+        throw new AIExecutionContext.ExecutionException(
+          'Choose a revision target connected by a single chain of successful agents to this approval.'
+        );
+      AIWorkflowDefinition.Node failed = byId.get(
+        agent.transitions.get('failure')
       );
-    AIWorkflowDefinition.Node failed = d.getNode(
-      agent.transitions.get('failure')
-    );
-    if (failed?.type != 'end' || failed.outcome != 'Failed')
-      throw new AIExecutionContext.ExecutionException(
-        'Revision agent failure must lead to a Failed end.'
-      );
-    return agent;
+      if (failed?.type != 'end' || failed.outcome != 'Failed')
+        throw new AIExecutionContext.ExecutionException(
+          'Each agent in a revision must route failure to a Failed end.'
+        );
+      if (path.isEmpty())
+        path.add(agent);
+      else
+        path.add(0, agent);
+      if (target.equals(agent.id))
+        break;
+      cursor = agent.id;
+    }
+    return path;
   }
   // Null denotes the persisted run creator, never the current worker.
   public static Id configuredUser(AIWorkflowDefinition.Node node) {

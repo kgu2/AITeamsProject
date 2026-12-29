@@ -1,5 +1,9 @@
 # AgentOps implementation status
 
+## Step 5.6.2 · Upstream revisions
+
+Creative deployment 0Afaj00000wbEKLCA2 passed 173/173 AgentOps Apex tests. All 86 Jest tests passed. Final Approval can return feedback to Developer and rerun QA and Code Reviewer on the revised proposal. The previous gate and its File remain historical. See [revision setup](revisions.md).
+
 ## Step 5.6.1 · December 28, 2026
 
 Creative deployment 0Afaj00000wbBXlCAM passed 172/172 AgentOps Apex tests. Jest passed 85/85 and ESLint passed on the three changed bundles. The publication test now exercises Developer → QA → Code Reviewer → Final Approval and verifies the bound Developer source. The existing agent and workflow records were left unchanged. See [configuration](github-publication.md).
