@@ -53,7 +53,10 @@ export function createNode(type, nodes) {
     index = 1;
   const ids = new Set(nodes.map((node) => node.id));
   for (const n of nodes)
-    if (n.type === "approval") ids.add(n.config?.revisionTargetNodeId);
+    if (n.type === "approval") {
+      ids.add(n.config?.revisionTargetNodeId);
+      ids.add(n.config?.changeSetSourceNodeId);
+    }
   while (ids.has(id)) id = type + "_" + ++index;
   const node = {
     id,
@@ -79,7 +82,9 @@ export function references(graph, id) {
     (n) =>
       n.id !== id &&
       (Object.values(n.transitions || {}).includes(id) ||
-        (n.type === "approval" && n.config?.revisionTargetNodeId === id) ||
+        (n.type === "approval" &&
+          (n.config?.revisionTargetNodeId === id ||
+            n.config?.changeSetSourceNodeId === id)) ||
         (n.type === "decision" &&
           n.config?.path === "outputs." + id + ".outcome"))
   );
@@ -123,6 +128,8 @@ export function replaceNode(graph, index, next) {
     }
     if (n.type === "approval" && n.config?.revisionTargetNodeId === old.id)
       copy.config = { ...n.config, revisionTargetNodeId: next.id };
+    if (n.type === "approval" && n.config?.changeSetSourceNodeId === old.id)
+      copy.config = { ...copy.config, changeSetSourceNodeId: next.id };
     return copy;
   });
   return { ...graph, startNode, nodes };

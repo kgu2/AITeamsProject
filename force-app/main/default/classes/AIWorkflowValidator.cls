@@ -148,11 +148,13 @@ public with sharing class AIWorkflowValidator {
       r.fail(null, 'startNode must identify the start node.');
     if (ends.isEmpty())
       r.fail(null, 'At least one end node is required.');
+    Set<String> producers = new Set<String>();
     Set<String> active = new Set<String>();
     if (!agents.isEmpty()) {
       for (AI_Agent__c a : [
         SELECT
           Agent_Key__c,
+          Agent_Role__c,
           Is_Active__c,
           System_Prompt__c,
           Provider__c,
@@ -167,6 +169,8 @@ public with sharing class AIWorkflowValidator {
         active.add(a.Agent_Key__c);
         try {
           AgentExecutionService.validateConfiguration(a);
+          if (a.Output_Format__c == 'GitHub Change Set')
+            producers.add(a.Agent_Key__c);
           if (a.Max_Output_Tokens__c != null && a.Max_Output_Tokens__c < 16)
             r.fail(null, 'Set at least 16 output tokens for ' + a.Agent_Key__c);
         } catch (LLMException e) {
@@ -191,6 +195,35 @@ public with sharing class AIWorkflowValidator {
       if (node.type != 'approval')
         continue;
       try {
+        if (node.config.get('changeSetSourceNodeId') instanceof String) {
+          String sourceId = (String) node.config.get('changeSetSourceNodeId');
+          AIWorkflowDefinition.Node producer = d.getNode(sourceId);
+          if (
+            producer?.type != 'agent' || !producers.contains(producer.agentKey)
+          ) {
+            r.fail(
+              node.id,
+              'Choose an upstream Developer node configured for GitHub Change Set.'
+            );
+          } else if (edges.containsKey(d.startNode)) {
+            // Removing the success edge must make the approval unreachable.
+            Map<String, List<String>> bypass = new Map<String, List<String>>(
+              edges
+            );
+            String failure = producer.transitions.get('failure');
+            bypass.put(
+              sourceId,
+              edges.containsKey(failure)
+                ? new List<String>{ failure }
+                : new List<String>()
+            );
+            if (walk(new List<String>{ d.startNode }, bypass).contains(node.id))
+              r.fail(
+                node.id,
+                'Every route to this approval must pass through the change-set source successfully.'
+              );
+          }
+        }
         Integer cap = AIApprovalNodeHandler.revisionLimit(node);
         if (cap == 0)
           continue;

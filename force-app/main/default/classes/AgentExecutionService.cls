@@ -56,6 +56,7 @@ public with sharing class AgentExecutionService {
         SELECT
           Id,
           Is_Active__c,
+          Agent_Role__c,
           System_Prompt__c,
           User_Prompt_Template__c,
           Provider__c,
@@ -75,6 +76,10 @@ public with sharing class AgentExecutionService {
     if (agents.isEmpty())
       throw new LLMException('AI Agent not found or inaccessible.');
 
+    if (agents[0].Output_Format__c == 'GitHub Change Set')
+      throw new LLMException(
+        'Run GitHub Change Set agents in a workflow with a connected project.'
+      );
     return agents[0];
   }
 
@@ -104,15 +109,27 @@ public with sharing class AgentExecutionService {
       throw new LLMException('AI Agent requires a system prompt.');
     if (agent.Provider__c != 'OpenAI')
       throw new LLMException('AI Agent requires a supported provider.');
+    Boolean proposal = agent.Output_Format__c == 'GitHub Change Set';
     if (
-      (!String.isBlank(agent.Output_Format__c) &&
+      (!proposal &&
+      !String.isBlank(agent.Output_Format__c) &&
       agent.Output_Format__c != 'Text') ||
       String.isNotBlank(agent.Output_Schema__c)
     )
-      throw new LLMException('Only text output without a schema is supported.');
+      throw new LLMException(
+        'Only text output is supported outside GitHub Change Set workflows. Leave Output Schema empty.'
+      );
     // Validate snapshot syntax only. No tool definitions or calls enter the provider request.
     try {
-      AIToolRegistry.parse(agent.Tool_Configuration__c);
+      Set<String> grants = AIToolRegistry.parse(agent.Tool_Configuration__c);
+      if (
+        proposal &&
+        (agent.Agent_Role__c != 'Developer' ||
+        !grants.contains('github_read_file'))
+      )
+        throw new LLMException(
+          'GitHub Change Set requires the Developer role and github_read_file.'
+        );
     } catch (AIToolTypes.ToolException ignored) {
       throw new LLMException('Invalid agent tools configuration.');
     }

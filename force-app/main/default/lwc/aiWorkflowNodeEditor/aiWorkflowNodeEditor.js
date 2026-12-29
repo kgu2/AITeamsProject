@@ -44,6 +44,22 @@ export default class AiWorkflowNodeEditor extends LightningElement {
     }
     return false;
   }
+  get changeSetSources() {
+    return this.nodes.filter(
+      (n) =>
+        n.type === "agent" &&
+        this.reachable(this.startNode, n.id) &&
+        this.reachable(n.transitions?.success, this.node.id)
+    );
+  }
+  get invalidSource() {
+    return (
+      this.cfg.changeSetSourceNodeId &&
+      !this.changeSetSources.some(
+        (n) => n.id === this.cfg.changeSetSourceNodeId
+      )
+    );
+  }
   get eligible() {
     const incoming = this.nodes.filter((n) =>
       Object.values(n.transitions || {}).includes(this.node.id)
@@ -95,6 +111,8 @@ export default class AiWorkflowNodeEditor extends LightningElement {
       errors.push(
         "Choose a valid approved continuation without a loop. Only approved routing is supported."
       );
+    if (this.invalidSource)
+      errors.push("Choose an upstream change-set source.");
     if (this.revisions) {
       if (!this.cfg.revisionTargetNodeId || this.invalidTarget)
         errors.push(
@@ -272,9 +290,13 @@ export default class AiWorkflowNodeEditor extends LightningElement {
       const name = select.name;
       const value = this.transitionNames.includes(name)
         ? this.node.transitions?.[name]
-        : ["path", "operator", "assignment", "revisionTargetNodeId"].includes(
-              name
-            )
+        : [
+              "path",
+              "operator",
+              "assignment",
+              "revisionTargetNodeId",
+              "changeSetSourceNodeId"
+            ].includes(name)
           ? this.cfg[name]
           : this.node[name];
       select.value = value || "";
@@ -297,6 +319,8 @@ export default class AiWorkflowNodeEditor extends LightningElement {
             ? null
             : Number(value)
           : value;
+    if (name === "changeSetSourceNodeId" && !value)
+      delete config.changeSetSourceNodeId;
     if (name === "assignment" && value !== "specificUser") delete config.userId;
     if (name === "operator" && value === "exists") delete config.value;
     if (name === "path") {

@@ -72,7 +72,16 @@ public with sharing class AIApprovalNodeHandler implements AINodeHandler {
       throw new AIExecutionContext.ExecutionException(
         'Invalid approval instructions.'
       );
+    if (
+      config.containsKey('changeSetSourceNodeId') &&
+      (!(config.get('changeSetSourceNodeId') instanceof String) ||
+      String.isBlank((String) config.get('changeSetSourceNodeId')))
+    )
+      throw new AIExecutionContext.ExecutionException(
+        'Choose a valid change-set source.'
+      );
     Set<String> keys = new Set<String>(config.keySet());
+    keys.remove('changeSetSourceNodeId');
     keys.removeAll(
       new Set<String>{ 'allowRevision', 'revisionTargetNodeId', 'maxRevisions' }
     );
@@ -136,6 +145,34 @@ public with sharing class AIApprovalNodeHandler implements AINodeHandler {
       context.put('maxRevisions', cap);
       targetVersion = current.versionId;
     }
+    String sourceKey = (String) node.config.get('changeSetSourceNodeId');
+    AIExecutionContext.NodeOutput proposal;
+    if (sourceKey != null) {
+      AIWorkflowDefinition.Node producer = c.workflow.getNode(sourceKey);
+      proposal = c.outputs.get(sourceKey);
+      if (
+        producer?.type != 'agent' ||
+        c.agents.get(producer.agentKey)?.Output_Format__c !=
+        'GitHub Change Set' ||
+        proposal?.outcome != 'success' ||
+        proposal.stepId == null ||
+        proposal.versionId == null ||
+        String.isBlank(proposal.proposalHash)
+      )
+        throw new AIExecutionContext.ExecutionException(
+          'The configured Developer proposal is missing or invalid.'
+        );
+      targetVersion = proposal.versionId;
+    } else if (cap > 0) {
+      // Compatibility for prompt-marker workflows from Step 5.6 only.
+      AIWorkflowDefinition.Node prior = revisionTarget(c.workflow, node);
+      AIExecutionContext.NodeOutput candidate = c.outputs.get(prior.id);
+      if (
+        candidate?.proposalHash != null &&
+        c.agents.get(prior.agentKey)?.Output_Format__c != 'GitHub Change Set'
+      )
+        proposal = candidate;
+    }
     for (AIWorkflowDefinition.Node source : c.workflow.nodes) {
       if (source.type != 'agent' || !c.outputs.containsKey(source.id))
         continue;
@@ -180,13 +217,8 @@ public with sharing class AIApprovalNodeHandler implements AINodeHandler {
     );
     req.contextJson = JSON.serialize(context);
     Id approvalId = AIApprovalService.createApproval(req);
-    if (cap > 0) {
-      AIExecutionContext.NodeOutput source = c.outputs.get(
-        revisionTarget(c.workflow, node).id
-      );
-      if (source.proposalHash != null)
-        AIGitPublication.bind(approvalId, c, source);
-    }
+    if (proposal != null)
+      AIGitPublication.bind(approvalId, c, proposal);
     return approvalId;
   }
 }

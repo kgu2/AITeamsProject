@@ -34,7 +34,7 @@ const sections = [
   [
     "Output Configuration",
     ["Output_Format__c", "Output_Schema__c"],
-    "Execution supports Text only. JSON and schemas are for future use. A schema or JSON format prevents execution."
+    "GitHub Change Set requires a Developer with github_read_file in a workflow. Leave Output Schema empty. Select this node as the change-set source at final approval. Custom JSON schemas are unsupported."
   ]
 ];
 const toolField = "Tool_Configuration__c";

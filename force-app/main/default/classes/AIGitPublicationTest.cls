@@ -23,7 +23,11 @@ private class AIGitPublicationTest {
       if (path.startsWith('callout:OpenAI')) {
         body =
           '{"id":"mock","model":"resolved","status":"completed","usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15},"output":[{"type":"message","content":[{"type":"output_text","text":' +
-          JSON.serialize(proposal()) +
+          JSON.serialize(
+            req.getBody().contains('Review the proposal')
+              ? 'Reviewed'
+              : proposal()
+          ) +
           '}]}]}';
       } else if (path.endsWith('/repos/org/demo')) {
         body = '{"id":14,"full_name":"org/demo","default_branch":"main"}';
@@ -141,12 +145,13 @@ private class AIGitPublicationTest {
     Assert.areEqual('In Progress', step(run));
   }
   @future(callout=true)
-  private static void generate(Id run) {
+  private static void generate(Id run, Boolean last) {
     AIWorkflowDispatcher.simulate = true;
     Test.setMock(HttpCalloutMock.class, new Mock());
     Assert.areEqual('In Progress', step(run));
     AIWorkflowDispatcher.claim(run, run);
-    Assert.areEqual('Waiting for Approval', step(run));
+    if (last)
+      Assert.areEqual('Waiting for Approval', step(run));
   }
   @TestSetup
   static void seed() {
@@ -158,11 +163,20 @@ private class AIGitPublicationTest {
         Agent_Role__c = 'Developer',
         Provider__c = 'OpenAI',
         Is_Active__c = true,
-        System_Prompt__c = '[AgentOps ChangeSet v1] Propose changes',
+        System_Prompt__c = 'Propose changes',
+        Output_Format__c = 'GitHub Change Set',
         Tool_Configuration__c = '["github_read_file"]'
       );
+      for (String key : new List<String>{ 'qa', 'reviewer' })
+        insert new AI_Agent__c(
+          Name = key,
+          Agent_Key__c = key,
+          Provider__c = 'OpenAI',
+          Is_Active__c = true,
+          System_Prompt__c = 'Review the proposal'
+        );
       AI_Workflow__c w = AIWorkflowTest.draft();
-      w.Definition_JSON__c = '{"schemaVersion":1,"startNode":"start","nodes":[{"id":"start","type":"start","transitions":{"success":"dev"}},{"id":"dev","type":"agent","agentKey":"developer","transitions":{"success":"review","failure":"failed"}},{"id":"review","type":"approval","label":"Code review","config":{"assignment":"runInitiator","instructions":"Check code","allowRevision":true,"revisionTargetNodeId":"dev"},"transitions":{"approved":"done"}},{"id":"done","type":"end","outcome":"Completed"},{"id":"failed","type":"end","outcome":"Failed"}]}';
+      w.Definition_JSON__c = '{"schemaVersion":1,"startNode":"start","nodes":[{"id":"start","type":"start","transitions":{"success":"dev"}},{"id":"dev","type":"agent","agentKey":"developer","transitions":{"success":"qa","failure":"failed"}},{"id":"qa","type":"agent","agentKey":"qa","transitions":{"success":"reviewer","failure":"failed"}},{"id":"reviewer","type":"agent","agentKey":"reviewer","transitions":{"success":"review","failure":"failed"}},{"id":"review","type":"approval","label":"Code review","config":{"assignment":"runInitiator","instructions":"Check code","allowRevision":true,"revisionTargetNodeId":"reviewer","changeSetSourceNodeId":"dev"},"transitions":{"approved":"done"}},{"id":"done","type":"end","outcome":"Completed"},{"id":"failed","type":"end","outcome":"Failed"}]}';
       insert w;
       Assert.isTrue(AIWorkflowService.publish(w.Id).isValid);
       AI_Project__c p = new AI_Project__c(
@@ -197,9 +211,37 @@ private class AIGitPublicationTest {
       step(run);
       AIWorkflowDispatcher.claim(run, run);
       pin(run);
-      generate(run);
+      generate(run, false);
+      generate(run, false);
+      generate(run, true);
       Test.stopTest();
     }
+  }
+  @IsTest
+  static void approvalSource() {
+    AIGitPublication.State s = saved();
+    Assert.areEqual(
+      'dev',
+      [SELECT Node_Key__c FROM AI_Step_Run__c WHERE Id = :s.source].Node_Key__c
+    );
+    AI_Workflow__c w = AIWorkflowTest.draft();
+    String graph = [SELECT Definition_JSON__c FROM AI_Workflow__c LIMIT 1]
+    .Definition_JSON__c;
+    w.Definition_JSON__c = graph.replace(
+      '"changeSetSourceNodeId":"dev"',
+      '"changeSetSourceNodeId":"qa"'
+    );
+    Assert.isFalse(AIWorkflowValidator.validate(w).isValid);
+    w.Definition_JSON__c = graph.replace(
+      '"success":"qa","failure":"failed"',
+      '"success":"qa","failure":"reviewer"'
+    );
+    Assert.isFalse(AIWorkflowValidator.validate(w).isValid);
+    w.Definition_JSON__c = graph.replace(
+      '"allowRevision":true,"revisionTargetNodeId":"reviewer",',
+      ''
+    );
+    Assert.isTrue(AIWorkflowValidator.validate(w).isValid);
   }
   private static AI_Approval__c gate() {
     AIWorkflowDispatcher.simulate = true;

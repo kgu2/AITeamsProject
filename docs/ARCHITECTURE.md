@@ -73,3 +73,9 @@ See [orchestration](orchestration.md), [workflow definitions](workflow-definitio
 The Developer tool loop captures validated proposals as Salesforce Files with the original file text and numeric repository identity. A revision-enabled approval binds the exact version and SHA-256 to the trusted run snapshot. AI_Approval__c.Git_State__c is the sole new field. AIGitBinding protects it and AIApprovalService records the assigned reviewer's decision. AIApprovalController exposes review and publication by approval ID. The same review component appears on the run approval attempt.
 
 AIGitPublication is a separate Queueable with a finalizer. Approved publication checks access and the pinned target, creates a run-specific branch and builds Git objects before a non-force ref update. Job identity, phase and remote IDs persist between transactions. Only the publication worker may invoke the write transport. The seven objects, existing permission set, scheduler, read tools and credential configuration remain in place. See [publication, authorization and recovery](github-publication.md).
+
+## Step 5.6.1 · Developer output and final approval
+
+Agent Builder exposes GitHub Change Set on the existing output format picklist. The workflow snapshot includes this setting, the role and read grants. The tool loop validates the proposed JSON and saves the exact version on the Developer output. Downstream reviewers receive the proposal through previous outputs. An approval can name that upstream agent node through changeSetSourceNodeId even when revisions are disabled. Validation checks that every route to the approval requires the source to succeed. The gate requires a successful step, version and digest before binding. The existing publication worker remains the sole GitHub writer.
+
+For setup and revision behavior see [GitHub publication](github-publication.md).

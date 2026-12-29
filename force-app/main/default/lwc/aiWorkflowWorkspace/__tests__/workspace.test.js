@@ -161,6 +161,7 @@ it("configures and reopens an approval without changing agent settings", async (
     Array.from(field("revisionTargetNodeId").options, (o) => o.value)
   ).toEqual(["", "arch"]);
   await edit(field("revisionTargetNodeId"), "arch");
+  await edit(field("changeSetSourceNodeId"), "arch");
   await edit(field("maxRevisions"), "11");
   expect(child().textContent).toContain("whole number");
   await edit(field("maxRevisions"), "2");
@@ -198,6 +199,8 @@ it("configures and reopens an approval without changing agent settings", async (
   expect(field("revisionTargetNodeId").value).toBe("arch");
   await toggle(false);
   expect(field("maxRevisions")).toBeNull();
+  expect(field("changeSetSourceNodeId").value).toBe("arch");
+  await edit(field("changeSetSourceNodeId"), "");
   await edit(field("assignment"), "runInitiator");
   await click("[data-view=json]");
   expect(JSON.parse(find(".code").value).nodes[4].config).toEqual({

@@ -134,10 +134,11 @@ public with sharing class AIToolLoop {
         r = invoke(c, agent, grants);
       else {
         Boolean propose =
+          agent.Output_Format__c == 'GitHub Change Set' ||
           agent.System_Prompt__c?.startsWith('[AgentOps ChangeSet v1]') == true;
         if (propose) {
           require(agent.Agent_Role__c == 'Developer', 'DEVELOPER_REQUIRED');
-          request.instructions += '\nFinal answer must be one JSON object, no markdown. Required string fields schemaVersion "1", changeSetId (slug), summary, commitMessage (ASCII, max 120), tests, limitations and files array of 1-5 objects with operation CREATE, UPDATE or DELETE, path, complete content except DELETE, originalSha (verified original blob SHA except CREATE). No other fields. On revisions return only the proposal, omit evidence. Never invent hashes.';
+          request.instructions += '\nYour task is to propose complete files for human review. The platform handles publication separately. Read the original files and use their blob SHAs. Final answer must be one JSON object, no markdown. Required string fields schemaVersion "1", changeSetId (slug), summary, commitMessage (ASCII, max 120), tests, limitations and files array of 1-5 objects with operation CREATE, UPDATE or DELETE, path, complete content except DELETE, originalSha (verified original blob SHA except CREATE). No other fields. On revisions return only the proposal, omit evidence. Never invent hashes.';
         }
         r = model(c, request, definitions);
         if (propose && r.output?.text != null) {

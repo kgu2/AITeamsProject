@@ -65,6 +65,30 @@
         value={cfg.instructions}
         onchange={config}
       ></lightning-textarea>
+      <label class="wide"
+        >GitHub change-set source
+        <select
+          class="slds-select"
+          name="changeSetSourceNodeId"
+          onchange={config}
+          disabled={locked}
+        >
+          <option value="">No explicit source</option>
+          <option lwc:if={invalidSource} value={cfg.changeSetSourceNodeId}>
+            Invalid source — {cfg.changeSetSourceNodeId}
+          </option>
+          <option
+            for:each={changeSetSources}
+            for:item="agent"
+            key={agent.id}
+            value={agent.id}
+          >
+            {agent.label} ({agent.id})
+          </option>
+        </select>
+        Select the Developer node with GitHub Change Set output for final
+        approval. Request Changes uses the separate revision target below.
+      </label>
       <lightning-input
         class="wide"
         type="checkbox"

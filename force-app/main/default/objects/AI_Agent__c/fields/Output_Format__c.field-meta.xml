@@ -18,6 +18,11 @@
                 <default>false</default>
                 <label>JSON</label>
             </value>
+            <value>
+                <fullName>GitHub Change Set</fullName>
+                <default>false</default>
+                <label>GitHub Change Set</label>
+            </value>
         </valueSetDefinition>
     </valueSet>
 </CustomField>
