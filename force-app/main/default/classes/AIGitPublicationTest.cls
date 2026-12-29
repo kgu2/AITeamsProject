@@ -21,6 +21,21 @@ private class AIGitPublicationTest {
       res.setStatusCode(verb == 'POST' ? 201 : 200);
       String body;
       if (path.startsWith('callout:OpenAI')) {
+        Map<String, Object> payload = (Map<String, Object>) JSON.deserializeUntyped(
+          req.getBody()
+        );
+        if (req.getBody().contains('Review the proposal'))
+          Assert.isFalse(payload.containsKey('text'));
+        else {
+          Map<String, Object> fmt = (Map<String, Object>) ((Map<String, Object>) payload.get(
+              'text'
+            ))
+            .get('format');
+          Assert.areEqual('json_schema', fmt.get('type'));
+          Assert.areEqual(true, fmt.get('strict'));
+          Assert.areEqual('agentops_change_set_v1', fmt.get('name'));
+          Assert.isTrue(payload.containsKey('tools'));
+        }
         body =
           '{"id":"mock","model":"resolved","status":"completed","usage":{"input_tokens":10,"output_tokens":5,"total_tokens":15},"output":[{"type":"message","content":[{"type":"output_text","text":' +
           JSON.serialize(

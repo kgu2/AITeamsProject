@@ -1,5 +1,9 @@
 # AgentOps implementation status
 
+## Step 5.6.3 · Structured proposal generation
+
+Creative deployment 0Afaj00000wbK81CAE passed 174/174 AgentOps Apex tests. The proposal tool loop requests a strict response schema and accounts for it in the request budget. The validator now identifies which top-level field failed without retaining rejected file bodies. RUN-000021 failed after four successful GitHub reads. Its exact rejected field is unknown. Live provider verification requires a fresh attempt.
+
 ## Step 5.6.2 · Upstream revisions
 
 Creative deployment 0Afaj00000wbEKLCA2 passed 173/173 AgentOps Apex tests. All 86 Jest tests passed. Final Approval can return feedback to Developer and rerun QA and Code Reviewer on the revised proposal. The previous gate and its File remain historical. See [revision setup](revisions.md).

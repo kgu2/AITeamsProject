@@ -2,9 +2,9 @@
 
 ## Scope and contract
 
-Only the workflow tool loop can create a publishable proposal. Set the role to Developer and choose GitHub Change Set in Output Format. Leave Output Schema empty and authorize github_read_file. The original Text marker `[AgentOps ChangeSet v1]` remains supported for legacy direct revision gates. The current Responses adapter supports tool schemas but has no final response schema option. It already rejects incomplete responses. Apex parses only final text, rejects duplicate keys and unexpected fields, and validates the full proposal against the pinned Git tree. No provider, tool registry or standalone Test Agent write operation exists.
+Only the workflow tool loop can create a publishable proposal. Set the role to Developer and choose GitHub Change Set in Output Format. Leave Output Schema empty and authorize github_read_file. The original Text marker `[AgentOps ChangeSet v1]` remains supported for legacy direct revision gates. The Responses adapter sends an application-owned strict JSON schema in text.format only for change-set generation. It rejects incomplete responses. See [Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs/). Apex parses only final text, rejects duplicate keys and unexpected fields, and validates the full proposal against the pinned Git tree. No provider, tool registry or standalone Test Agent write operation exists.
 
-Example proposal (replace each placeholder blob ID with the corresponding real original blob SHA). All scalar fields are strings. CREATE omits originalSha, DELETE omits content. An empty string means an intentionally empty UTF-8 file. Tests and limitations describe the proposal and do not trigger execution.
+Example proposal (replace each placeholder blob ID with the corresponding real original blob SHA). The strict format requires every field. CREATE sets originalSha to null and DELETE sets content to null. The server also accepts older artifacts omitting these inapplicable fields. An empty string means an intentionally empty UTF-8 file. Tests and limitations describe the proposal and do not trigger execution.
 
 ```json
 {
@@ -15,9 +15,9 @@ Example proposal (replace each placeholder blob ID with the corresponding real o
   "tests": "Review the rendered Markdown manually.",
   "limitations": "Documentation only.",
   "files": [
-    {"operation":"CREATE","path":"docs/new.md","content":"New notes\n"},
+    {"operation":"CREATE","path":"docs/new.md","content":"New notes\n","originalSha":null},
     {"operation":"UPDATE","path":"docs/edit.md","content":"Revised notes\n","originalSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
-    {"operation":"DELETE","path":"docs/remove.md","originalSha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+    {"operation":"DELETE","path":"docs/remove.md","content":null,"originalSha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
   ]
 }
 ```

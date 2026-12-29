@@ -24,6 +24,48 @@ private class AIChangeSetTest {
     Assert.isTrue(failed, raw.left(150));
   }
   @IsTest
+  static void fieldDiagnostics() {
+    String raw = proposal(file('docs/agentops-integration.md', 'Test message'));
+    Assert.areEqual(1, AIChangeSet.parse(raw).files.size());
+    Assert.areEqual(
+      1,
+      AIChangeSet.parse(
+          raw.replace('"operation":', '"originalSha":null,"operation":')
+        )
+        .files.size()
+    );
+    Map<String, String> invalidFields = new Map<String, String>{
+      'schemaVersion' => 'INVALID_SCHEMA_VERSION',
+      'changeSetId' => 'INVALID_CHANGE_SET_ID',
+      'summary' => 'MISSING_SUMMARY',
+      'tests' => 'MISSING_TESTS',
+      'limitations' => 'MISSING_LIMITATIONS',
+      'commitMessage' => 'INVALID_COMMIT_MESSAGE',
+      'files' => 'INVALID_FILE_COUNT'
+    };
+    for (String field : invalidFields.keySet()) {
+      Map<String, Object> data = (Map<String, Object>) JSON.deserializeUntyped(
+        raw
+      );
+      data.remove(field);
+      try {
+        AIChangeSet.parse(JSON.serialize(data));
+        Assert.fail('Expected validation failure for ' + field);
+      } catch (AIChangeSet.InvalidException e) {
+        Assert.areEqual(invalidFields.get(field), e.getMessage());
+        Assert.areEqual(
+          AIChangeSet.guidance.get(e.getMessage()),
+          AIToolLoop.failure(null, e.getMessage()).error
+        );
+      }
+    }
+    invalid(
+      raw.replace('docs/agentops-integration.md', '../agentops-integration.md')
+    );
+    invalid(raw.replace('"test"', '"invalid slug"'));
+    invalid(raw.replace('"Test"', '"' + 'x'.repeat(121) + '"'));
+  }
+  @IsTest
   static void paths() {
     for (
       String path : new List<String>{

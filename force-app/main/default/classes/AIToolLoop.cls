@@ -85,7 +85,8 @@ public with sharing class AIToolLoop {
       s.events.add('Stopped: ' + code);
     }
     AINodeResult r = AINodeResult.failure(
-      'Repository execution stopped. Review the tool trace and configuration.',
+      AIChangeSet.guidance.get(code) ??
+        'Repository execution stopped. Review the tool trace and configuration.',
       true
     );
     r.metadata.put('errorCode', code);
@@ -138,7 +139,8 @@ public with sharing class AIToolLoop {
           agent.System_Prompt__c?.startsWith('[AgentOps ChangeSet v1]') == true;
         if (propose) {
           require(agent.Agent_Role__c == 'Developer', 'DEVELOPER_REQUIRED');
-          request.instructions += '\nYour task is to propose complete files for human review. The platform handles publication separately. Read the original files and use their blob SHAs. Final answer must be one JSON object, no markdown. Required string fields schemaVersion "1", changeSetId (slug), summary, commitMessage (ASCII, max 120), tests, limitations and files array of 1-5 objects with operation CREATE, UPDATE or DELETE, path, complete content except DELETE, originalSha (verified original blob SHA except CREATE). No other fields. On revisions return only the proposal, omit evidence. Never invent hashes.';
+          request.responseFormat = AIChangeSet.responseFormat();
+          request.instructions += '\nPropose only the complete files explicitly requested. Use the supplied change-set schema. Publication is handled separately after approval. Read existing files before changing them and use verified original blob SHAs for UPDATE and DELETE. For CREATE include complete content and set originalSha to null. For DELETE set content to null. Do not invent hashes or new tasks. Use a short ID such as docs-01, a printable ASCII commit subject, and nonblank summary, tests and limitations strings. Describe manual checks in tests. If there are no known limitations say so. Do not add test files unless requested. Return 1-5 changes. If you cannot safely propose the entire request, return an empty files array for rejection. On revision return only the replacement proposal without prior evidence.';
         }
         r = model(c, request, definitions);
         if (propose && r.output?.text != null) {
@@ -259,6 +261,9 @@ public with sharing class AIToolLoop {
           request.prompt +
             request.instructions +
             JSON.serialize(defs) +
+            (request.responseFormat == null
+              ? ''
+              : JSON.serialize(request.responseFormat)) +
             JSON.serialize(s.history)
         )
         .size() + 1024;

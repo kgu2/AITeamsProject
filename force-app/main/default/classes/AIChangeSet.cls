@@ -76,20 +76,89 @@ public with sharing class AIChangeSet {
     check(n <= 20000, 'FILE_TOO_LARGE');
     return n;
   }
+  // The application owns both the JSON schema and the independent validation below.
+  private static Map<String, Object> objectSchema(Map<String, Object> fields) {
+    return new Map<String, Object>{
+      'type' => 'object',
+      'properties' => fields,
+      'required' => new List<String>(fields.keySet()),
+      'additionalProperties' => false
+    };
+  }
+  private static Map<String, Object> textSchema(String regex) {
+    return new Map<String, Object>{ 'type' => 'string', 'pattern' => regex };
+  }
+  public static Map<String, Object> responseFormat() {
+    Map<String, Object> fileSchema = objectSchema(
+      new Map<String, Object>{
+        'operation' => new Map<String, Object>{
+          'type' => 'string',
+          'enum' => new List<String>{ 'CREATE', 'UPDATE', 'DELETE' }
+        },
+        'path' => textSchema('\\S'),
+        'content' => new Map<String, Object>{
+          'type' => new List<String>{ 'string', 'null' },
+          'description' => 'Complete UTF-8 file text, null only for DELETE.'
+        },
+        'originalSha' => new Map<String, Object>{
+          'type' => new List<String>{ 'string', 'null' },
+          'pattern' => '^[a-f0-9]{40}$',
+          'description' => 'Original blob SHA, null only for CREATE.'
+        }
+      }
+    );
+    Map<String, Object> schema = objectSchema(
+      new Map<String, Object>{
+        'schemaVersion' => new Map<String, Object>{
+          'type' => 'string',
+          'enum' => new List<String>{ '1' }
+        },
+        'changeSetId' => textSchema('^[A-Za-z0-9_-]{1,64}$'),
+        'summary' => textSchema('\\S'),
+        'commitMessage' => textSchema('^[!-~][ -~]{0,119}$'),
+        'tests' => textSchema('\\S'),
+        'limitations' => textSchema('\\S'),
+        'files' => new Map<String, Object>{
+          'type' => 'array',
+          'maxItems' => 5,
+          'items' => fileSchema
+        }
+      }
+    );
+    return new Map<String, Object>{
+      'type' => 'json_schema',
+      'name' => 'agentops_change_set_v1',
+      'strict' => true,
+      'schema' => schema
+    };
+  }
+  public static final Map<String, String> guidance = new Map<String, String>{
+    'INVALID_SCHEMA_VERSION' => 'schemaVersion must be the string "1".',
+    'INVALID_CHANGE_SET_ID' => 'changeSetId must contain 1-64 letters, digits, underscores or hyphens.',
+    'MISSING_SUMMARY' => 'Provide a nonblank implementation summary.',
+    'MISSING_TESTS' => 'Describe the proposed tests in a nonblank string.',
+    'MISSING_LIMITATIONS' => 'Describe limitations or state that none are known.',
+    'INVALID_COMMIT_MESSAGE' => 'Use a single printable ASCII commit subject of 1-120 characters.',
+    'INVALID_FILE_COUNT' => 'Propose 1-5 complete file changes. Check repository evidence and request scope.'
+  };
   public void validate() {
+    check('1'.equals(schemaVersion), 'INVALID_SCHEMA_VERSION');
     check(
-      '1'.equals(schemaVersion) &&
-        changeSetId != null &&
-        Pattern.matches('[A-Za-z0-9_-]{1,64}', changeSetId) &&
-        String.isNotBlank(summary) &&
-        String.isNotBlank(tests) &&
-        String.isNotBlank(limitations) &&
-        String.isNotBlank(commitMessage) &&
-        Pattern.matches('[ -~]{1,120}', commitMessage) &&
-        files != null &&
-        files.size() > 0 &&
-        files.size() <= 5,
-      'INVALID_CHANGE_SET'
+      changeSetId != null &&
+      Pattern.matches('[A-Za-z0-9_-]{1,64}', changeSetId),
+      'INVALID_CHANGE_SET_ID'
+    );
+    check(String.isNotBlank(summary), 'MISSING_SUMMARY');
+    check(String.isNotBlank(tests), 'MISSING_TESTS');
+    check(String.isNotBlank(limitations), 'MISSING_LIMITATIONS');
+    check(
+      String.isNotBlank(commitMessage) &&
+      Pattern.matches('[ -~]{1,120}', commitMessage),
+      'INVALID_COMMIT_MESSAGE'
+    );
+    check(
+      files != null && files.size() > 0 && files.size() <= 5,
+      'INVALID_FILE_COUNT'
     );
     Set<String> paths = new Set<String>();
     Integer total = 0;

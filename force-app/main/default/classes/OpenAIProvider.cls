@@ -15,6 +15,11 @@ public with sharing class OpenAIProvider implements LLMProvider {
       'input' => request.prompt,
       'store' => false
     };
+    if (request.responseFormat != null)
+      payload.put(
+        'text',
+        new Map<String, Object>{ 'format' => request.responseFormat }
+      );
     Boolean enabled = request.tools != null && !request.tools.isEmpty();
     if (enabled) {
       List<Object> tools = new List<Object>();

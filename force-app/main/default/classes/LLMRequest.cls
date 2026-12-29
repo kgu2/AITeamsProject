@@ -1,6 +1,7 @@
 public class LLMRequest {
   public List<Map<String, Object>> tools;
   public String toolChoice;
+  public Map<String, Object> responseFormat;
   public List<Turn> history;
   public class Turn {
     public String continuation;
