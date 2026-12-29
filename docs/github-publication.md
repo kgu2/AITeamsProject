@@ -1,4 +1,4 @@
-﻿# Step 5.6 · Controlled GitHub publication
+# Step 5.6 · Controlled GitHub publication
 
 ## Scope and contract
 
@@ -22,7 +22,7 @@ Example proposal (replace each placeholder blob ID with the corresponding real o
 }
 ```
 
-The model's changeSetId is a descriptive slug. Apex generates the security binding. AIChangeSet.capture stores the proposal plus trusted evidence (originals by path and GitHub repository ID) in one version of a Salesforce File on the run. The exact serialized bytes are hashed with SHA-256. AIApprovalNodeHandler binds the revision target's step, version, digest, requirement, run, approval, project snapshot, feature name and repository identity in AI_Approval__c.Git_State__c. This internal field has no direct user grant. AIGitBinding protects its value from ordinary DML. AIApprovalService seals the binding during the assigned human's decision transaction. Other workflow approvals carry no write capability. A revised proposal needs a fresh gate. A newer File version invalidates the old authorization even if the text is identical.
+The model's changeSetId is a descriptive slug. Apex generates the security binding. AIChangeSet.capture stores the proposal plus trusted evidence (originals by path and GitHub repository ID) in one version of a Salesforce File on the run. The exact serialized bytes are hashed with SHA-256. AIApprovalNodeHandler binds the revision target's step, version, digest, requirement, run, approval, project snapshot, feature name and repository identity in AI_Approval__c.Git_State__c. This internal field has no direct user grant. Lock_Closed_Attempt permits a checkpoint change after approval. AIGitBinding restricts checkpoint changes to the publication service and keeps closed decisions locked against ordinary edits. AIApprovalService seals the binding during the assigned human's decision transaction. Other workflow approvals carry no write capability. A revised proposal needs a fresh gate. A newer File version invalidates the old authorization even if the text is identical.
 
 AIApprovalController.publication(approvalId) reads the protected state and retrieves the exact File in user mode. publishChanges(approvalId, cancel) accepts no file, repository, branch, base, approval outcome or limit inputs. The assigned reviewer must also be the decision maker with current project edit access. The run must have completed successfully with no cancellation or later approval gate. Use the final revision-enabled gate for this step. Existing AgentOps Access grants controller access. Shared GitHub credentials make Salesforce authorization and minimization of project edit access essential.
 

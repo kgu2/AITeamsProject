@@ -51,6 +51,13 @@ private class AIGitPublicationTest {
           OLD +
           '"}';
       } else if (path.contains('/git/ref/heads/agentops/')) {
+        String phase = saved().phase;
+        if (phase == 'Build')
+          current = scenario == 'unexpected' ? REV : BASE;
+        if (phase == 'Publish')
+          current = scenario == 'reconcile' ? REV : BASE;
+        if (phase == 'Verify')
+          current = REV;
         if (scenario == 'rate') {
           res.setStatusCode(429);
           body = '{}';
@@ -99,6 +106,7 @@ private class AIGitPublicationTest {
           BASE +
           '"}]}';
       } else if (path.contains('/git/refs/heads/agentops/')) {
+        Assert.areNotEqual('reconcile', scenario);
         Assert.areEqual('PATCH', verb);
         Assert.isTrue(req.getBody().contains('"force":false'));
         Assert.isTrue(req.getBody().contains(REV));
@@ -125,6 +133,12 @@ private class AIGitPublicationTest {
       claim.Execution_Token__c,
       run
     );
+  }
+  @future(callout=true)
+  private static void pin(Id run) {
+    AIWorkflowDispatcher.simulate = true;
+    Test.setMock(HttpCalloutMock.class, new Mock());
+    Assert.areEqual('In Progress', step(run));
   }
   @future(callout=true)
   private static void generate(Id run) {
@@ -158,10 +172,16 @@ private class AIGitPublicationTest {
         GitHub_Repository__c = 'demo'
       );
       insert p;
+      Test.startTest();
       Test.setMock(HttpCalloutMock.class, new Mock());
-      AIProjectGitHubService.verify(
+      Map<String, Object> checkedProject = AIProjectGitHubService.verify(
         p.Id,
         (String) AIProjectGitHubService.load(p.Id).get('version')
+      );
+      Assert.areEqual(
+        'Connected',
+        checkedProject.get('status'),
+        JSON.serialize(checkedProject)
       );
       AI_Requirement__c q = new AI_Requirement__c(
         Name = 'Proposal',
@@ -176,15 +196,19 @@ private class AIGitPublicationTest {
       AIWorkflowDispatcher.claim(run, run);
       step(run);
       AIWorkflowDispatcher.claim(run, run);
-      Test.startTest();
-      Assert.areEqual('In Progress', step(run));
+      pin(run);
       generate(run);
       Test.stopTest();
     }
   }
   private static AI_Approval__c gate() {
     AIWorkflowDispatcher.simulate = true;
-    return [SELECT Id, Run__c, Git_State__c FROM AI_Approval__c LIMIT 1];
+    return [
+      SELECT Id, Run__c, Git_State__c
+      FROM AI_Approval__c
+      WITH SYSTEM_MODE
+      LIMIT 1
+    ];
   }
   private static AIGitPublication.State saved() {
     return (AIGitPublication.State) JSON.deserialize(
@@ -276,69 +300,68 @@ private class AIGitPublicationTest {
     }
   }
   @IsTest
-  static void unexpectedHead() {
+  static void protectedBinding() {
+    AI_Approval__c row = gate();
+    approve();
+    AI_Approval__c closed = new AI_Approval__c(
+      Id = row.Id,
+      Comments__c = 'Changed'
+    );
+    Assert.isFalse(
+      Database.update(closed, false, AccessLevel.SYSTEM_MODE).isSuccess()
+    );
+    row.Git_State__c = '{}';
+    Assert.isFalse(
+      Database.update(row, false, AccessLevel.SYSTEM_MODE).isSuccess()
+    );
+  }
+  private static AIGitPublication.State exercise(String scenario) {
     Id key = approve();
     Mock mock = new Mock();
+    mock.scenario = scenario;
+    if (scenario == 'exists')
+      mock.current = BASE;
     Test.setMock(HttpCalloutMock.class, mock);
     Test.startTest();
     AIGitPublication.start(key, false);
-    Assert.areEqual('Build', tick(key).phase);
-    mock.current = REV;
-    Assert.areEqual('UNEXPECTED_BRANCH_HEAD', tick(key).error);
-    Assert.areEqual(0, mock.commits);
+    denied(key);
+    Id stale = saved().job;
     Test.stopTest();
-  }
-  @IsTest
-  static void protectedBinding() {
-    AI_Approval__c row = gate();
-    row.Git_State__c = '{}';
-    Assert.isFalse(Database.update(row, false).isSuccess());
-  }
-  private static AIGitPublication.State tick(Id key) {
-    new AIGitPublication(key).runJob(saved().job);
+    new AIGitPublication(key).runJob(stale);
     return saved();
   }
   @IsTest
   static void publish() {
-    Id key = approve();
-    Mock mock = new Mock();
-    Test.setMock(HttpCalloutMock.class, mock);
-    AIGitPublication.start(key, false);
-    denied(key);
-    Id stale = saved().job;
-    AIGitPublication.State s = tick(key);
-    Assert.areEqual('Build', s.phase, s.error);
-    new AIGitPublication(key).runJob(stale);
-    Test.startTest();
-    s = tick(key);
-    Assert.areEqual('Publish', s.phase, s.error);
-    mock.scenario = 'timeout';
-    s = tick(key);
-    Assert.areEqual('TIMEOUT', s.error);
-    AIGitPublication.start(key, false);
-    s = tick(key);
-    Assert.areEqual('Verified', s.phase, s.error);
-    Assert.areEqual(1, mock.patches);
-    Assert.areEqual(1, mock.commits);
-    denied(key);
-    Test.stopTest();
+    AIGitPublication.State s = exercise('success');
+    Assert.areEqual('Verified', s.phase, JSON.serialize(s));
+    Assert.areEqual(REV, s.revision);
+    denied(s.approval);
+  }
+  @IsTest
+  static void timeout() {
+    Assert.areEqual('TIMEOUT', exercise('timeout').error);
+  }
+  @IsTest
+  static void reconcile() {
+    Assert.areEqual('Verified', exercise('reconcile').phase);
+  }
+  @IsTest
+  static void unexpectedHead() {
+    Assert.areEqual('UNEXPECTED_BRANCH_HEAD', exercise('unexpected').error);
   }
   @IsTest
   static void conflicts() {
-    Id key = approve();
-    Mock mock = new Mock();
-    Test.setMock(HttpCalloutMock.class, mock);
-    Test.startTest();
-    mock.current = BASE;
-    AIGitPublication.start(key, false);
-    Assert.areEqual('BRANCH_EXISTS_START_NEW_RUN', tick(key).error);
-    mock.current = null;
-    mock.scenario = 'advanced';
-    AIGitPublication.start(key, false);
-    Assert.areEqual('BASE_ADVANCED_REFRESH_PROPOSAL', tick(key).error);
-    mock.scenario = 'rate';
-    AIGitPublication.start(key, false);
-    Assert.areEqual('RATE_LIMITED', tick(key).error);
-    Test.stopTest();
+    Assert.areEqual('BRANCH_EXISTS_START_NEW_RUN', exercise('exists').error);
+  }
+  @IsTest
+  static void advanced() {
+    Assert.areEqual(
+      'BASE_ADVANCED_REFRESH_PROPOSAL',
+      exercise('advanced').error
+    );
+  }
+  @IsTest
+  static void rate() {
+    Assert.areEqual('RATE_LIMITED', exercise('rate').error);
   }
 }

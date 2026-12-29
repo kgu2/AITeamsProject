@@ -2,6 +2,6 @@
 <ValidationRule xmlns="http://soap.sforce.com/2006/04/metadata">
     <fullName>Lock_Closed_Attempt</fullName>
     <active>true</active>
-    <errorConditionFormula>AND(NOT(ISNEW()), NOT(ISPICKVAL(PRIORVALUE(Status__c), "Pending")))</errorConditionFormula>
+    <errorConditionFormula>AND(NOT(ISNEW()), NOT(ISPICKVAL(PRIORVALUE(Status__c), "Pending")), NOT(ISCHANGED(Git_State__c)))</errorConditionFormula>
     <errorMessage>Closed approvals cannot be edited. Create a new attempt for revisions.</errorMessage>
 </ValidationRule>

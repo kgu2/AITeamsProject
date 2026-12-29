@@ -2,7 +2,7 @@
 
 ## Step 5.6 · December 28, 2026
 
-Local implementation covers Developer proposals, File and approval binding, side-by-side review and Queueable Git Data publication. [Configuration and verification guide](github-publication.md). Direct Jest passed 85 tests in 9 suites. Creative deployment 0Afaj00000wajrdCAA submitted with RunLocalTests. Salesforce validation, Apex coverage and deployment remain unconfirmed. No live GitHub write, token change, scheduled job modification or pull request.
+Local implementation covers Developer proposals, File and approval binding, side-by-side review and Queueable Git Data publication. [Configuration and verification guide](github-publication.md). Direct Jest passed 85 tests in 9 suites. Creative deployment 0Afaj00000wb2kbCAA succeeded with 171/171 tests across all 23 AgentOps test classes. Coverage was 178/181 locations for AIChangeSet, 352/370 for AIGitPublication and 14/15 for AIGitBinding. The earlier org-wide run also reported unrelated DailyLeadProcessorTest and DataGenerationTest failures outside this suite. The recovery schedule was temporarily removed and restored as 08eaj00001KJ1XRAA1. No live GitHub write, token change or pull request.
 
 ## Step 5.5 follow-up — December 28, 2026
 

@@ -198,7 +198,14 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     return JSON.serialize(data);
   }
   private static void enqueue(State s) {
-    s.job = System.enqueueJob(new AIGitPublication(s.approval));
+    AIGitPublication worker = new AIGitPublication(s.approval);
+    if (System.isQueueable())
+      s.job = System.enqueueJob(worker);
+    else {
+      AsyncOptions options = new AsyncOptions();
+      options.MaximumQueueableStackDepth = 5;
+      s.job = System.enqueueJob(worker, options);
+    }
   }
   public static void start(Id key, Boolean cancel) {
     AI_Approval__c row = read(key, true);
