@@ -270,6 +270,33 @@ private class AIOrchestrationTest {
     }
   }
   @IsTest
+  static void sharedVersion() {
+    Id id = runId();
+    AIExecutionContext c = AIExecutionContext.load(AIRunService.state(id));
+    String original = 'Immutable proposal marker';
+    Id version = AIExecutionContext.saveVersion(id, original);
+    for (String key : new List<String>{ 'firstReview', 'secondReview' }) {
+      AIExecutionContext.NodeOutput artifact = new AIExecutionContext.NodeOutput();
+      artifact.versionId = version;
+      artifact.proposalHash = AIChangeSet.hash(original);
+      c.addOutput(key, artifact);
+    }
+    Test.startTest();
+    Test.setMock(HttpCalloutMock.class, new Mock(false));
+    AINodeResult result = new AIAgentNodeHandler()
+      .execute(c, c.workflow.getNode('ba'));
+    Assert.areEqual('Completed', result.status);
+    Assert.areEqual(1, result.input.countMatches(original));
+    Assert.isTrue(result.input.contains(String.valueOf(version)));
+    Assert.areEqual(original, c.getOutput('firstReview'));
+    Assert.areEqual(original, c.getOutput('secondReview'));
+    Assert.areEqual(7, result.totalTokens);
+    Assert.isTrue(
+      Integer.valueOf(result.metadata.get('estimatedInputTokens')) > 7
+    );
+    Test.stopTest();
+  }
+  @IsTest
   static void largeContext() {
     Id id = runId();
     AIExecutionContext c = AIExecutionContext.load(AIRunService.state(id));
@@ -285,6 +312,14 @@ private class AIOrchestrationTest {
     AIExecutionContext.NodeOutput o = new AIExecutionContext.NodeOutput();
     o.versionId = AIExecutionContext.saveVersion(id, text);
     c.addOutput('large', o);
+    Assert.areEqual(text, c.getOutput('large'));
+    AINodeResult denied = new AIAgentNodeHandler()
+      .execute(c, c.workflow.getNode('ba'));
+    Assert.areEqual('CONTEXT_BUDGET', denied.metadata.get('errorCode'));
+    Assert.areEqual(
+      AIContextBudget.REQUIRED,
+      AIRunMonitoringService.failure(denied.error)
+    );
     Assert.areEqual(text, c.getOutput('large'));
   }
   @IsTest

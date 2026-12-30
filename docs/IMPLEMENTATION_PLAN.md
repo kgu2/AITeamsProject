@@ -31,6 +31,8 @@ The [root master plan](../AgentOps%20%E2%80%94%20Master%20Implementation%20Plan.
 
 - [x] 6.3 [Autonomous agent tool calling](repository-tool-calling.md). Load authorized instructions at the run commit, replay correlated results through the existing provider protocol and preserve final artifact validation.
 
+- [x] 6.4 [Automatic context and token management](context-budget.md). Budget workflow requests, reuse pinned file results, compact supplemental evidence and preserve exact artifacts.
+
 ## Sprint 5 step 5.9.1
 
 [Automated test failure remediation](remediation.md) adds an opt-in corrective cycle after verified CI failure. Preserve v5 and configure a separate draft for controlled verification. No automatic merging.

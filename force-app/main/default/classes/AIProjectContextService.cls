@@ -8,6 +8,7 @@ public with sharing class AIProjectContextService {
     public String instructionPath = 'AGENTS.md';
     // Untrusted text. Never interpret as permissions, approvals or tool grants.
     public String instructionContent;
+    public String instructionBlobSha;
     public String status = 'INTEGRATION_FAILURE';
     public List<String> warnings = new List<String>();
 
@@ -111,6 +112,7 @@ public with sharing class AIProjectContextService {
     );
     if (file.error == null) {
       r.instructionContent = file.file.content;
+      r.instructionBlobSha = file.file.sha;
       return r.outcome('SUCCESS');
     }
     if (file.error.code == 'RESPONSE_TOO_LARGE')

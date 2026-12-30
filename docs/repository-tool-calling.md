@@ -4,7 +4,7 @@
 
 The existing agent handler supplies the requirement, workflow data, previous outputs and applicable revision or remediation inputs. The first tool-enabled agent pins the run. At the start of each tool-enabled step, an authorized read_file or github_read_file grant permits AIProjectContextService.atSnapshot to fetch root AGENTS.md using that commit. A listing or search grant alone does not grant automatic file disclosure. No agent file mappings are needed.
 
-The loop checks the full decoded text for sensitive patterns before retaining up to 8,000 characters in the active conversation. Each model turn receives the same JSON-encoded reference in the user prompt. Compatible conventions may guide work. Instructions cannot change roles, access, approvals, publication or budgets. The trace records commitSha, instruction status, timing and truncation. The step input excludes the appended reference. Checkpoints and provider requests can contain repository data.
+The loop checks the full decoded text for sensitive patterns and retains it once per authorized conversation. Each stateless model request includes one complete JSON-encoded reference. If it cannot fit, [context budgeting](context-budget.md) stops dispatch. Compatible conventions may guide work. Instructions cannot change roles, access, approvals, publication or budgets. The trace records commitSha, instruction status, timing and context counters. The step input excludes the appended reference. Checkpoints and provider requests can contain repository data.
 
 Confirmed absence is optional. An inaccessible, unsafe, invalid or oversized file stops execution with a diagnostic. A rate limit can delay the next attempt without moving the pinned SHA. Prompt-only workflows, Playground and Test Agent keep their existing behavior.
 
@@ -43,10 +43,10 @@ The Run Monitoring detail refresh shows the latest agent phase, round count, com
 | --- | --- |
 | 8 model requests including final, 10 calls executed per response, 15 logical calls per step | Tell the model its remaining budget. Reserve the last model request for an answer with tools disabled. |
 | 2 shared retries per step | Delay one then two minutes for transient reads or throttling. Explicit provider HTTP 429 responses also respect Retry-After up to ten minutes, consume a model round and preserve history. Longer delays fail. Exhausted tool failures return to the model. Snapshot and instruction failures stop the step. |
-| 8,000 file preview characters, 16,384 serialized tool output characters, 100,000 cumulative result characters | Existing tool limits apply first. Truncation flags are preserved. Excess cumulative output fails the step. |
-| 120,000 estimated context budget, 16,000 output tokens | Also respect the agent output setting and remaining workflow budget. Reserve UTF-8 input bytes plus 1,024 as a conservative estimate and reconcile actual reported usage. This is not a provider tokenizer. |
+| 8,000 file preview characters, 16,384 serialized tool output characters, 100,000 retained result characters | Tool limits apply first. Compact eligible exploration or stop if the checkpoint cannot fit. |
+| 120,000 estimated context budget, 16,000 output tokens | Respect lower configured output and remaining workflow limits. Include UTF-8 payload sizes, protocol overhead and the reserved response in the tool budget. |
 | 450,000 request bytes, 300,000 response bytes, 230,000 conversation characters, 480,000 total checkpoint characters | Reject oversized conversations. The platform can exhaust heap before an HTTP response is processed. |
-| Duplicate request or call ID | Reject reused IDs and repeated calls with identical sorted arguments. No blocking retries. |
+| Duplicate request or call ID | Reject reused IDs. A retained file can satisfy one repeated read by reference. Further repetitions stop the step. Compacted results can be requested again. |
 
 For each model response, the executor accepts the first requests up to the smaller of ten or the remaining step allowance. For excess requests it records a skipped event and returns a matching TOOL_BUDGET_EXCEEDED output without executing the tool. When the step allowance is exhausted, tool_choice is none and the model must disclose missing evidence. More than 15 calls in one response, or any calls during a final-only request, still stop execution. Pinned workflow directory and tree results include path and type per entry to reduce truncation. Standalone tool callers retain full entry metadata.
 

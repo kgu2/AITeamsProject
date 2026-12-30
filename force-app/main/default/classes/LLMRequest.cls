@@ -10,6 +10,8 @@ public class LLMRequest {
   public class ToolOutput {
     public String callId;
     public String output;
+    // Local checkpoint metadata. The provider receives only callId and output.
+    public String category, path, fileKey, signature, sourceCallId;
   }
   public String provider;
   public String model;

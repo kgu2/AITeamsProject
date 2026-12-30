@@ -9,7 +9,7 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
   // UTF-8 bytes at full cost, including the first byte for non-ASCII text.
   @TestVisible
   private static Integer estimate(String text) {
-    Integer bytes = Blob.valueOf(text).size();
+    Integer bytes = AIContextBudget.bytes(text);
     Integer asciiFloor = Math.max(0, text.length() - (bytes - text.length()));
     return bytes - asciiFloor / 2;
   }
@@ -41,12 +41,36 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
     if (agent == null)
       return AINodeResult.failure('Agent snapshot missing.', true);
     Map<String, String> previous = new Map<String, String>();
+    Map<Id, String> versions = new Map<Id, String>();
     Integer size = 0;
     for (String key : c.outputs.keySet()) {
       AIExecutionContext.NodeOutput o = c.outputs.get(key);
       if (o.text == null && o.versionId == null)
         continue;
+      if (o.versionId != null && versions.containsKey(o.versionId)) {
+        String first = versions.get(o.versionId);
+        if (o.proposalHash == c.outputs.get(first).proposalHash) {
+          previous.put(
+            key,
+            '[same artifact as previousOutputs.' +
+              first +
+              ', version ' +
+              o.versionId +
+              ']'
+          );
+          continue;
+        }
+      }
+      if (
+        Limits.getLimitHeapSize() - Limits.getHeapSize() < 2000000 ||
+        Limits.getLimitCpuTime() - Limits.getCpuTime() < 1000 ||
+        (o.versionId != null &&
+        Limits.getLimitQueries() - Limits.getQueries() < 10)
+      )
+        return blocked('CONTEXT_RESOURCE_LIMIT', AIContextBudget.RESOURCES);
       String prior = c.getOutput(key);
+      if (o.versionId != null)
+        versions.put(o.versionId, key);
       size += prior.length();
       if (size > 200000)
         return blocked(
@@ -127,11 +151,19 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
           'Possible credential in prompt. No request sent.'
         );
       Integer available = c.maxTokens - c.totalTokens;
+      if (!AIToolRegistry.parse(agent.Tool_Configuration__c).isEmpty())
+        return AgentExecutionService.advanceTools(c, agent, request);
       Integer reserved =
         estimate(request.prompt) +
         estimate(request.instructions) +
         256;
-      Integer remaining = available - reserved;
+      if (!AIContextBudget.resources())
+        return blocked('CONTEXT_RESOURCE_LIMIT', AIContextBudget.RESOURCES);
+      Integer modelRoom =
+        AIContextBudget.WINDOW - AIContextBudget.estimate(request);
+      if (modelRoom < 16)
+        return blocked('CONTEXT_BUDGET', AIContextBudget.REQUIRED);
+      Integer remaining = Math.min(available - reserved, modelRoom);
       if (remaining < 16)
         return blocked(
           'TOKEN_BUDGET',
@@ -141,9 +173,12 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
             reserved +
             ', minimum output: 16. No request sent.'
         );
-      request.maxOutputTokens = Math.min(remaining, request.maxOutputTokens);
-      if (!AIToolRegistry.parse(agent.Tool_Configuration__c).isEmpty())
-        return AgentExecutionService.advanceTools(c, agent, request);
+      request.maxOutputTokens = Math.min(
+        AIContextBudget.OUTPUT,
+        Math.min(remaining, request.maxOutputTokens)
+      );
+      if (!AIContextBudget.resources())
+        return blocked('CONTEXT_RESOURCE_LIMIT', AIContextBudget.RESOURCES);
       LLMResponse response = AgentExecutionService.send(request);
       if (
         response.inputTokens == null ||
@@ -169,6 +204,11 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
       r.outputTokens = response.outputTokens;
       r.totalTokens = response.totalTokens;
       r.metadata.put('model', request.model);
+      r.metadata.put('estimatedInputTokens', String.valueOf(reserved));
+      r.metadata.put(
+        'reservedOutputTokens',
+        String.valueOf(request.maxOutputTokens)
+      );
       r.metadata.put('durationMs', String.valueOf(response.durationMs));
       if (
         (c.revision != null && String.isBlank(response.outputText)) ||

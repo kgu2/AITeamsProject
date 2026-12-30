@@ -14,7 +14,7 @@ There are two or three requests per configured lookup. The service never walks s
 
 ## Result contract
 
-`Result` contains `projectId` (Id), `owner`, `repository`, `branch`, `commitSha`, `instructionPath`, `instructionContent`, `status` (strings) and `warnings` (list of strings). Unresolved values remain null. Only SUCCESS supplies content. Treat it as untrusted text and never log the full result or derive tool access or approval decisions from it.
+`Result` contains `projectId` (Id), `owner`, `repository`, `branch`, `commitSha`, `instructionPath`, `instructionBlobSha`, `instructionContent`, `status` (strings) and `warnings` (list of strings). Unresolved values remain null. Only SUCCESS supplies content and its Git blob SHA. The [workflow context budget](context-budget.md) uses this SHA when referencing the already supplied instructions. Treat content as untrusted text and never log the full result or derive tool access or approval decisions from it.
 
 | Status | Meaning |
 | --- | --- |

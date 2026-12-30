@@ -20,6 +20,10 @@ private class AIToolLoopTest {
         } else
           Assert.isTrue(payload.contains('github_read_file'));
         Assert.isTrue(payload.contains('"store":false'));
+        if (scenario == 'notes' && models == 2) {
+          Assert.areEqual(1, payload.countMatches('Project convention'));
+          Assert.isTrue(payload.contains('cached'));
+        }
         if (scenario == 'explore') {
           Assert.isTrue(payload.contains('Project convention'));
           Assert.isTrue(payload.contains(SHA));
@@ -136,7 +140,9 @@ private class AIToolLoopTest {
                       ? 'bad'
                       : scenario == 'secret'
                           ? '{"path":".env"}'
-                          : '{"path":"README.md"}'
+                          : scenario == 'notes'
+                              ? '{"path":"AGENTS.md"}'
+                              : '{"path":"README.md"}'
               }
             );
           }
@@ -587,6 +593,15 @@ private class AIToolLoopTest {
     expectPause(c);
     expectPause(c);
     expectPause(c);
+    Integer before = Limits.getCallouts();
+    expectPause(c);
+    Assert.areEqual(before, Limits.getCallouts());
+    Assert.areEqual(1, c.conversation.avoidedReads);
+    LLMRequest.ToolOutput cached = c.conversation.history[1].results[0];
+    Assert.areEqual('call_2_0', cached.callId);
+    Assert.areEqual('call_1_0', cached.sourceCallId);
+    Assert.isFalse(cached.output.contains('sample text'));
+    expectPause(c);
     Assert.areEqual('REPEATED_TOOL_CALL', next(c).metadata.get('errorCode'));
     Test.stopTest();
   }
@@ -729,6 +744,136 @@ private class AIToolLoopTest {
     Test.stopTest();
   }
   @IsTest
+  static void instructionReuseAndUsage() {
+    Test.startTest();
+    AIExecutionContext c = context('notes');
+    expectPause(c);
+    expectPause(c);
+    Integer first = c.conversation.lastEstimate;
+    expectPause(c);
+    Assert.areEqual(1, c.conversation.avoidedReads);
+    Assert.isFalse(c.conversation.inspected);
+    Assert.areEqual('See README.md', next(c).output.text);
+    Assert.areEqual(4, Limits.getCallouts());
+    Assert.areEqual(
+      first + c.conversation.lastEstimate,
+      c.conversation.estimatedInput
+    );
+    Assert.areEqual(100, c.conversation.input);
+    Assert.areEqual(20, c.conversation.output);
+    Assert.areEqual(120, c.totalTokens);
+    Assert.isTrue(c.conversation.estimatedInput > c.conversation.input);
+    Integer events = c.conversation.events.size();
+    Assert.isTrue(c.conversation.trace().contains('Avoided reads 1'));
+    Assert.areEqual(events, c.conversation.events.size());
+    Test.stopTest();
+  }
+  @IsTest
+  static void requiredContext() {
+    Test.startTest();
+    AIExecutionContext c = context('final');
+    expectPause(c);
+    c.maxTokens = 7000;
+    c.conversation.projectNotes = 'mandatory'.repeat(1000);
+    Integer before = Limits.getCallouts();
+    AINodeResult result = next(c);
+    Assert.areEqual('CONTEXT_BUDGET', result.metadata.get('errorCode'));
+    Assert.areEqual(before, Limits.getCallouts());
+    Assert.areEqual(9000, c.conversation.projectNotes.length());
+    Assert.areEqual(0, c.totalTokens);
+    Test.stopTest();
+  }
+  @IsTest
+  static void compactReplay() {
+    Test.startTest();
+    AIExecutionContext c = context('multi');
+    expectPause(c);
+    expectPause(c);
+    expectPause(c);
+    AIToolLoop.State s = c.conversation;
+    LLMRequest.Turn turn = s.history[0];
+    String providerItems = turn.continuation;
+    LLMRequest.ToolOutput file = turn.results[0];
+    String key = file.fileKey;
+    Assert.areEqual('call_1_0', AIContextBudget.retained(s, key));
+    Assert.areNotEqual(
+      key,
+      AIContextBudget.identity(c.repository, 'readme.md')
+    );
+    AIToolLoop.Snapshot changed = c.repository.clone();
+    changed.commitSha = 'c'.repeat(40);
+    Assert.areNotEqual(key, AIContextBudget.identity(changed, 'README.md'));
+    Assert.areEqual(0, AIContextBudget.compact(s, 1000));
+    expectPause(c);
+    LLMRequest.ToolOutput listing = turn.results[1];
+    String body = JSON.serialize(
+      new Map<String, Object>{
+        'output' => new List<String>{
+          'src',
+          'docs',
+          'classes',
+          'x'.repeat(12000)
+        }
+      }
+    );
+    s.chars += body.length() - listing.output.length();
+    listing.output = body;
+    c.maxTokens = 12000;
+    AINodeResult result = next(c);
+    Assert.areEqual(
+      'See README.md',
+      result.output.text,
+      result.error ?? 'final'
+    );
+    Assert.areEqual(1, s.compactions);
+    Assert.isTrue(
+      listing.output.contains('compacted') && listing.output.contains('docs')
+    );
+    Assert.areEqual('call_1_1', listing.callId);
+    Assert.areEqual(providerItems, turn.continuation);
+    Assert.isTrue(file.output.contains('sample text'));
+    Assert.areEqual(2000, s.reservedOutput);
+    Assert.isTrue(s.lastEstimate + s.reservedOutput <= 12000);
+    Test.stopTest();
+  }
+  @IsTest
+  static void protectMandatoryAndRecent() {
+    AIToolLoop.State s = new AIToolLoop.State();
+    s.commitSha = SHA;
+    LLMRequest req = new LLMRequest();
+    req.instructions = 'Security and role';
+    req.prompt = 'business acceptance and approved design';
+    req.responseFormat = AIChangeSet.responseFormat();
+    req.maxOutputTokens = 4000;
+    req.history = s.history;
+    String mandatory = JSON.serialize(req);
+    for (Integer i = 0; i < 2; i++) {
+      LLMRequest.Turn turn = new LLMRequest.Turn();
+      turn.continuation = 'opaque' + i;
+      LLMRequest.ToolOutput item = new LLMRequest.ToolOutput();
+      item.category = 'file';
+      item.signature = 'sig' + i;
+      item.path = 'src/file' + i;
+      item.fileKey = 'key' + i;
+      item.callId = 'call' + i;
+      item.output = 'sample'.repeat(1000);
+      s.chars += item.output.length();
+      s.seen.add(item.signature);
+      turn.results.add(item);
+      s.history.add(turn);
+    }
+    Integer cost = AIContextBudget.estimate(req);
+    Assert.isTrue(AIContextBudget.fit(req, s, cost + 3999));
+    Assert.areEqual(4000, req.maxOutputTokens);
+    Assert.isFalse(s.seen.contains('sig0'));
+    Assert.isNull(AIContextBudget.retained(s, 'key0'));
+    Assert.isTrue(s.history[0].results[0].output.contains('src/file0'));
+    Assert.areEqual(6000, s.history[1].results[0].output.length());
+    Assert.isFalse(AIContextBudget.fit(req, s, 4000));
+    req.history = new List<LLMRequest.Turn>();
+    Assert.areEqual(mandatory, JSON.serialize(req));
+  }
+  @IsTest
   static void providerThrottle() {
     Test.startTest();
     AIExecutionContext c = context('throttle');
@@ -736,6 +881,8 @@ private class AIToolLoopTest {
     Assert.areEqual(2, next(c).delayMinutes);
     Assert.areEqual('See README.md', next(c).output.text);
     Assert.areEqual(4, Limits.getCallouts());
+    Assert.areEqual(c.conversation.lastEstimate, c.conversation.estimatedInput);
+    Assert.areEqual(60, c.conversation.total);
     Test.stopTest();
   }
   @IsTest

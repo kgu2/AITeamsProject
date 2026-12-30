@@ -1,5 +1,11 @@
 # AgentOps implementation status
 
+## Step 6.4 context and token management
+
+Creative Developer Edition deployment `0Afaj00000wrfrhCAA` succeeded with 8/8 components and 234/234 tests across 28 AgentOps classes. Jest passed 98/98 across 10 suites. [Context budgeting and verification](context-budget.md) describes the automatic output reserve, per-step duplicate prevention, deterministic compaction and diagnostics.
+
+An initial compile attempt failed on a local name collision. The corrected focused deployment `0Afaj00000wrYYQCA2` passed 55/55 tests. Independent regression `707aj00001eJtd1AAC` passed 233 methods before the final deployment added shared-version coverage and exposed the counters in Run Monitoring. Controlled pressure tests used mock responses and synthetic context. No live provider request, repository write or job pause was needed.
+
 ## Step 6.3 autonomous agent tool calling
 
 Creative Developer Edition deployment `0Afaj00000wrY5aCAE` passed 43/43 focused tests and deployed four classes. Jest passed 98/98. [Execution and manual verification](repository-tool-calling.md) cover instruction access, provider replay, recovery and limits.

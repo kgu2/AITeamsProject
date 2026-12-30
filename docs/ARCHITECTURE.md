@@ -2,6 +2,10 @@
 
 The [Sprint 5 review](SPRINT_5_REVIEW.md#final-architecture) summarizes the current seven objects, workflow nodes, tools and safeguards. The sections below record each step.
 
+## Step 6.4 context and token management
+
+[AIContextBudget](context-budget.md) measures assembled workflow requests and reserves output before model dispatch. The tool loop uses its existing step history to reuse file reads and deterministically reduce completed exploration results. Mandatory instructions, requirements, previous deliverables, approval bindings, response schemas and provider continuations remain intact. Run Monitoring exposes estimates alongside reported usage. No additional repository store or configuration is required.
+
 ## Step 6.3 autonomous workflow agents
 
 [The existing tool loop](repository-tool-calling.md) binds a verified project and pins its commit and tree once per run. Workflow agents with a file-read grant receive root AGENTS.md as untrusted reference data. They can request tools through the provider adapter, inspect results and finish without any manual file selection. Only final responses enter the artifact and transition path. The existing change-set validation, review and approved artifact hash govern publication.

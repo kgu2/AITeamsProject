@@ -9,6 +9,13 @@ public with sharing class AIToolLoop {
   public class State {
     public Id stepId;
     public String commitSha, instructionStatus, projectNotes;
+    public String instructionBlobSha, instructionKey;
+    public Integer estimatedInput = 0,
+      lastEstimate,
+      reservedOutput,
+      compactions = 0,
+      avoidedReads = 0;
+    public Set<String> reused = new Set<String>();
     public Boolean inspected = false;
     public String phase = 'Snapshot';
     public Integer rounds = 0,
@@ -26,6 +33,26 @@ public with sharing class AIToolLoop {
     public Set<String> ids = new Set<String>();
     public List<String> events = new List<String>();
     public String trace() {
+      List<String> lines = events.clone();
+      lines.add(
+        'Estimated input ' +
+          (estimatedInput ?? 0) +
+          ' · Reported input ' +
+          input +
+          ' · Reported output ' +
+          output +
+          ' · Compactions ' +
+          (compactions ?? 0) +
+          ' · Avoided reads ' +
+          (avoidedReads ?? 0)
+      );
+      if (lastEstimate != null)
+        lines.add(
+          'Last input estimate ' +
+            lastEstimate +
+            ' · Reserved output ' +
+            reservedOutput
+        );
       return JSON.serialize(
         new Map<String, Object>{
           'phase' => phase,
@@ -35,7 +62,14 @@ public with sharing class AIToolLoop {
           'calls' => calls,
           'retries' => retries,
           'tokens' => total,
-          'events' => events
+          'actualInputTokens' => input,
+          'actualOutputTokens' => output,
+          'estimatedInputTokens' => estimatedInput,
+          'lastEstimatedInput' => lastEstimate,
+          'reservedOutputTokens' => reservedOutput,
+          'compactions' => compactions,
+          'avoidedReads' => avoidedReads,
+          'events' => lines
         }
       );
     }
@@ -106,8 +140,10 @@ public with sharing class AIToolLoop {
       s.events.add('Stopped: ' + code);
     }
     AINodeResult r = AINodeResult.failure(
-      AIChangeSet.guidance.get(code) ??
-        'Repository execution stopped. Review the tool trace and configuration.',
+      code == 'CONTEXT_BUDGET'
+        ? AIContextBudget.REQUIRED
+        : AIChangeSet.guidance.get(code) ??
+            'Repository execution stopped. Review the tool trace and configuration.',
       true
     );
     r.metadata.put('errorCode', code);
@@ -136,10 +172,8 @@ public with sharing class AIToolLoop {
         'PROJECT_CHANGED'
       );
       require(
-        Limits.getLimitHeapSize() - Limits.getHeapSize() > 2500000 &&
-          Limits.getLimitCpuTime() - Limits.getCpuTime() > 1500 &&
-          Limits.getLimitQueries() - Limits.getQueries() > 15 &&
-          Limits.getCallouts() < Limits.getLimitCallouts(),
+        AIContextBudget.resources() &&
+        Limits.getLimitQueries() - Limits.getQueries() > 15,
         'TOOL_RESOURCE_LIMIT'
       );
       Set<String> grants = AIToolRegistry.parse(agent.Tool_Configuration__c);
@@ -202,11 +236,23 @@ public with sharing class AIToolLoop {
         AIToolRegistry.assignments(agent.Id).containsAll(grants),
         'TOOL_AUTH_CHANGED'
       );
-      if (r.checkpoint)
+      if (r.checkpoint) {
         require(
-          JSON.serialize(s).length() < 230000 && c.encode().length() < 480000,
+          Limits.getLimitHeapSize() - Limits.getHeapSize() > 1700000,
+          'TOOL_RESOURCE_LIMIT'
+        );
+        Integer length = JSON.serialize(s).length();
+        if (length > 210000 || s.chars > 90000)
+          AIContextBudget.compact(
+            s,
+            Math.max(length - 200000, s.chars - 80000)
+          );
+        require(
+          (length < 230000 || JSON.serialize(s).length() < 230000) &&
+          c.encode().length() < 480000,
           'CHECKPOINT_LIMIT'
         );
+      }
     } catch (StopException e) {
       r = failure(s, e.getMessage());
     } catch (LLMException e) {
@@ -257,11 +303,9 @@ public with sharing class AIToolLoop {
         !AIRepositoryPolicy.sensitive(notes.instructionContent),
         'SENSITIVE_INSTRUCTIONS'
       );
-      s.projectNotes = notes.instructionContent.left(8000);
-      if (notes.instructionContent.length() > 8000) {
-        s.instructionStatus = 'TRUNCATED';
-        s.events.add('AGENTS.md truncated to 8000 characters');
-      }
+      s.projectNotes = notes.instructionContent;
+      s.instructionBlobSha = notes.instructionBlobSha;
+      s.instructionKey = AIContextBudget.identity(snap, 'AGENTS.md');
     } else if (notes.status != 'MISSING_INSTRUCTIONS')
       return failure(s, 'INSTRUCTIONS_' + notes.status);
     return pause(0);
@@ -350,23 +394,11 @@ public with sharing class AIToolLoop {
           c.repository.commitSha
         }
       );
-    Integer bytes =
-      Blob.valueOf(
-          request.prompt +
-            request.instructions +
-            JSON.serialize(defs) +
-            (request.responseFormat == null
-              ? ''
-              : JSON.serialize(request.responseFormat)) +
-            JSON.serialize(s.history)
-        )
-        .size() + 1024;
-    Integer room = Math.min(120000, c.maxTokens - c.totalTokens) - bytes;
-    require(room >= 16, 'TOOL_TOKEN_BUDGET');
-    request.maxOutputTokens = Math.min(
-      Math.min(room, request.maxOutputTokens),
-      16000
+    require(
+      AIContextBudget.fit(request, s, c.maxTokens - c.totalTokens),
+      'CONTEXT_BUDGET'
     );
+    require(AIContextBudget.resources(), 'TOOL_RESOURCE_LIMIT');
     s.rounds++;
     LLMResponse response;
     try {
@@ -392,6 +424,7 @@ public with sharing class AIToolLoop {
         response.totalTokens >= response.inputTokens + response.outputTokens,
       'MODEL_USAGE_MISSING'
     );
+    s.estimatedInput = (s.estimatedInput ?? 0) + s.lastEstimate;
     s.input += response.inputTokens;
     s.output += response.outputTokens;
     s.total += response.totalTokens;
@@ -506,7 +539,31 @@ public with sharing class AIToolLoop {
     LLMResponse.ToolCall call = s.pending[s.cursor];
     Map<String, Object> args = arguments(call.arguments);
     String fingerprint = signature(call, args);
-    require(!s.seen.contains(fingerprint), 'REPEATED_TOOL_CALL');
+    // Only the exact closed read schema is eligible. Grants and the project
+    // revision were rechecked for this active claim before reaching invoke().
+    String path = args?.get('path') instanceof String
+      ? (String) args.get('path')
+      : null;
+    Boolean file = call.name == 'read_file' || call.name == 'github_read_file';
+    String fileKey = file &&
+      grants.contains(call.name) &&
+      args?.size() == 1 &&
+      String.isNotBlank(path) &&
+      path.length() <= 1024
+      ? AIContextBudget.identity(c.repository, path)
+      : null;
+    Boolean notes =
+      fileKey != null &&
+      fileKey.equals(s.instructionKey) &&
+      s.projectNotes != null;
+    String source = AIContextBudget.retained(s, fileKey);
+    Boolean hit = notes || source != null;
+    if (s.reused == null)
+      s.reused = new Set<String>();
+    if (hit)
+      require(s.reused.add(fileKey), 'REPEATED_TOOL_CALL');
+    else
+      require(!s.seen.contains(fingerprint), 'REPEATED_TOOL_CALL');
     AIToolTypes.Context ctx = new AIToolTypes.Context(
       agent.Id,
       c.repository.projectId
@@ -518,7 +575,23 @@ public with sharing class AIToolLoop {
     if (!grants.contains(call.name))
       result = new AIToolTypes.Result()
         .fail('NOT_AUTHORIZED', 'Choose an offered function.');
-    else
+    else if (hit) {
+      result = new AIToolTypes.Result();
+      result.success = true;
+      result.toolName = call.name;
+      result.output = new Map<String, Object>{
+        'path' => path,
+        'commitSha' => c.repository.commitSha,
+        'cached' => true,
+        'sourceCallId' => source,
+        'reference' => notes
+          ? 'AGENTS.md in project reference'
+          : 'See earlier tool output'
+      };
+      if (notes)
+        ((Map<String, Object>) result.output).put('sha', s.instructionBlobSha);
+      s.avoidedReads = (s.avoidedReads ?? 0) + 1;
+    } else
       result = AIToolExecutor.execute(
         ctx,
         new AIToolTypes.Request(call.name, args)
@@ -551,7 +624,7 @@ public with sharing class AIToolLoop {
         call.callId +
         detail +
         ' · ' +
-        (result.success ? 'OK' : result.errorCode) +
+        (result.success ? (hit ? 'CACHED' : 'OK') : result.errorCode) +
         ' · ' +
         (result.durationMs ?? 0L) +
         ' ms' +
@@ -570,14 +643,39 @@ public with sharing class AIToolLoop {
     );
     String payload = JSON.serialize(result);
     require(!AIRepositoryPolicy.sensitive(payload), 'SENSITIVE_TOOL_OUTPUT');
-    s.chars += payload.length();
-    require(s.chars <= 100000, 'TOOL_OUTPUT_LIMIT');
     LLMRequest.ToolOutput output = new LLMRequest.ToolOutput();
     output.callId = call.callId;
     output.output = payload;
+    if (result.success) {
+      output.sourceCallId = source;
+      if (
+        !hit &&
+        (file ||
+        new Set<String>{
+            'list_files',
+            'search_code',
+            'github_get_repository_tree',
+            'github_list_directory',
+            'github_list_branches'
+          }
+          .contains(call.name))
+      ) {
+        output.category = file ? 'file' : 'listing';
+        output.fileKey = fileKey;
+        output.path = path;
+        output.signature = fingerprint;
+      }
+    }
     s.history[s.history.size() - 1].results.add(output);
-    s.seen.add(fingerprint);
+    // Pin the new result's source before considering older results for eviction.
+    s.chars += payload.length();
+    if (s.chars > 100000)
+      AIContextBudget.compact(s, s.chars - 80000);
+    require(s.chars <= 100000, 'TOOL_OUTPUT_LIMIT');
+    if (!hit)
+      s.seen.add(fingerprint);
     if (
+      !hit &&
       result.success &&
       new Set<String>{
           'github_get_repository_tree',

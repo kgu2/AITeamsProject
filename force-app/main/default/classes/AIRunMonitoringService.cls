@@ -228,6 +228,8 @@ public with sharing class AIRunMonitoringService {
           'Workflow token budget exceeded.',
           'Insufficient workflow token budget.',
           'Provider usage unavailable.',
+          AIContextBudget.REQUIRED,
+          AIContextBudget.RESOURCES,
           'Repository execution stopped. Review the tool trace and configuration.',
           'Model output rejected by artifact policy.',
           'Correction requires human investigation.'
