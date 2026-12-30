@@ -73,4 +73,4 @@ The response cap is 256 KiB. Diagnostics include up to 20 jobs, 15 steps per job
 8. For dispatch, first obtain explicit authorization for the pipeline and change. Configure both mode settings, verify the approval warning and confirm one feature-ref dispatch. Leave the PR unmerged. Use AICiTest and AICiMonitorTest for unsafe scenarios including lost responses, ambiguity, oversized results, drift, cancellations, rate limits and unsuccessful outcomes. Do not damage a shared repository to trigger failures.
 9. Run a separate text-only workflow or an existing version without CI and verify no testing configuration is needed. Inspect an older completed execution for unchanged history.
 
-A future remediation feature would consume the pinned report and require another reviewed change set and fresh approval. No automatic repair, merge, remote cancellation, new scheduler, permission set or test execution object is part of this step.
+[Step 5.9.1](remediation.md) adds a separate opt-in remediation policy with mandatory renewed approval. No automatic repair, merge, remote cancellation, new scheduler, permission set or test execution object is part of this step.

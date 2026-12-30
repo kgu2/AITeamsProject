@@ -33,3 +33,15 @@ it("renames CI dependencies without changing monitoring mode", () => {
     mode: "MONITOR_EXISTING_RUN"
   });
 });
+
+it("retains the remediation analyst when renaming a review step", () => {
+  const ci = createNode("runAutomatedTests", []);
+  ci.config.analysisNodeId = "assessment";
+  ci.config.failurePolicy = "START_REMEDIATION";
+  const graph = { nodes: [{ id: "assessment", type: "agent" }, ci] };
+  expect(references(graph, "assessment")).toContain(ci);
+  expect(
+    replaceNode(graph, 0, { id: "quality", type: "agent" }).nodes[1].config
+      .analysisNodeId
+  ).toBe("quality");
+});

@@ -14,3 +14,7 @@ The [root master plan](../AgentOps%20%E2%80%94%20Master%20Implementation%20Plan.
 - [x] Review source, deploy the Run Monitoring fix and run the [Step 4.8 regressions](SPRINT_4_REVIEW.md).
 - [ ] Record scenarios A–I including delivery, reviewer access and scheduler pickup.
 - [ ] Resolve architecture exceptions and obtain Sprint 4 acceptance.
+
+## Sprint 5 step 5.9.1
+
+[Automated test failure remediation](remediation.md) adds an opt-in corrective cycle after verified CI failure. Preserve v5 and configure a separate draft for controlled verification. No automatic merging.

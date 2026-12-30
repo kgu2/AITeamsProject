@@ -65,3 +65,7 @@ Keep the protected approval and Salesforce Files authoritative. Only the initiat
 ## Step 5.9 GitHub Actions
 
 Default to monitoring and require explicit opt-in at project, action and approval for dispatch. Persist dispatch intent before the call and reconcile ambiguous outcomes without replay. Reject uncertain run identity and changed attempts. A failure analysis route must end Failed. Store bounded metadata and trusted links instead of raw redirected archives. See [configuration, evidence and limits](github-actions.md).
+
+## Step 5.9.1 remediation
+
+Keep stopping as the default. Reuse the configured revision path and current run, with a distinct post-publication cycle counter and a required PR. Select exact eligible CI step names, limit changes to originally approved implementation paths and stop on ambiguous evidence. Use the existing project policy and Run Initiator approval for each new commit. New paths, test modifications and material design changes require separate human scoping. See [decision details](remediation.md).

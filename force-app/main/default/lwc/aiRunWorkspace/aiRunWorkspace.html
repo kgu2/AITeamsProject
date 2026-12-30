@@ -268,6 +268,12 @@
                   GitHub status {artifact.ci.externalStatus} &middot; Conclusion
                   {artifact.ci.conclusion}
                 </p>
+                <p lwc:if={artifact.ci.failurePolicy}>
+                  {artifact.ci.failurePolicy} &middot; Corrective attempts
+                  {artifact.ci.correctionAttempt} of
+                  {artifact.ci.maxCorrections} &middot;
+                  {artifact.ci.classification}
+                </p>
                 <p>Published {artifact.ci.published}</p>
                 <p>GitHub run SHA {artifact.ci.tested}</p>
                 <p lwc:if={artifact.ci.prNumber}>
@@ -373,6 +379,7 @@
                   ></lightning-button>
                 </div>
               </section>
+              <p lwc:if={artifact.correction}>{artifact.correction}</p>
               <p lwc:if={artifact.superseded} class="slds-text-color_error">
                 Superseded by a revision. Historical output only.
               </p>

@@ -91,3 +91,7 @@ Existing run snapshots now carry proposal input versions for successful downstre
 ## Step 5.9 GitHub Actions
 
 AICiConfig pins one reviewed test workflow in the protected project policy. AICiApi uses the existing Named Credential and client. AICiGate runs inside the existing claimed GitHub action, checks the sealed publication and optional PR, and stores a versioned result File for downstream consumers. Queueable handoffs and the existing recovery sweep handle waiting. AI summaries remain distinct from external conclusions. See [configuration, evidence and limits](github-actions.md).
+
+## Step 5.9.1 approved corrective commits
+
+AIRemediation records a bounded continuation in AIExecutionContext after verified CI failure. The existing agent path runs a separate analysis pass and a fresh proposal and review cycle. A new human approval seals the incremental artifact. AIGitPublication checks the previous verified publication and pins the original target separately from the current parent. AIGitPull verifies the original PR without creating another. AICiGate restarts discovery for the new commit. See [design, evidence, checkpoints and verification](remediation.md).

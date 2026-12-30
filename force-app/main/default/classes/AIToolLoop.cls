@@ -173,7 +173,7 @@ public with sharing class AIToolLoop {
         if (propose && r.output?.text != null) {
           try {
             r.output.text = AIChangeSet.parse(r.output.text)
-              .capture(c.repository);
+              .capture(c.repository, c);
             r.output.proposalHash = AIChangeSet.hash(r.output.text);
             s.events.add('Validated change set');
           } catch (AIChangeSet.InvalidException ex) {

@@ -669,6 +669,19 @@ public with sharing class AIRunService {
         }
         if (n?.type == 'agent' && r.status == 'Completed')
           r.output.reviewed = c.proposalInputs();
+        if (
+          c.fix != null &&
+          n?.type == 'agent' &&
+          r.status == 'Completed' &&
+          (c.fix.analyzing || c.fix.reviewers.contains(n.id)) &&
+          (String.isBlank(r.output.text) ||
+          r.output.text.trim().startsWithIgnoreCase('HUMAN_REQUIRED'))
+        ) {
+          r.fatal = true;
+          r.nextNode = null;
+          r.error = 'Correction requires human investigation.';
+          r.metadata.put('errorCode', 'HUMAN_REQUIRED');
+        }
         persistStep(c, n, r, started, claim, retryAt);
         c.conversation = null;
         c.inputTokens += r.inputTokens;
@@ -683,7 +696,27 @@ public with sharing class AIRunService {
           c.metadata.putAll(r.metadata);
           c.sequence++;
           c.addOutput(c.currentNode, r.output);
-          c.currentNode = r.nextNode;
+          if (
+            n?.type == 'runAutomatedTests' &&
+            r.nextNode != null &&
+            r.status == 'Failed' &&
+            AIRemediation.enabled(n) &&
+            !r.fatal &&
+            !fresh.Cancellation_Requested__c
+          ) {
+            AIRemediation.begin(c);
+          } else if (
+            c.fix?.analyzing == true &&
+            n?.id == c.fix.analyzer &&
+            !r.fatal &&
+            r.status == 'Completed'
+          ) {
+            c.fix.latest().analysisVersion = r.output.versionId;
+            c.outputs.remove(n.id);
+            c.fix.analyzing = false;
+            c.currentNode = c.fix.producer;
+          } else
+            c.currentNode = r.nextNode;
         } else
           patch.Next_Execution_At__c = retryAt;
         patch.Completed_Steps__c = c.sequence;
@@ -691,7 +724,11 @@ public with sharing class AIRunService {
         patch.Output_Tokens__c = c.outputTokens;
         patch.Total_Tokens__c = c.totalTokens;
         if (retryAt == null && r.error != null)
-          patch.Error_Details__c = r.error;
+          patch.Error_Details__c = (n?.type == 'runAutomatedTests' &&
+            r.nextNode != null &&
+            AIRemediation.enabled(n))
+            ? null
+            : r.error;
         if (!fresh.Cancellation_Requested__c) {
           if (r.fatal)
             patch.Status__c = 'Failed';
@@ -766,6 +803,8 @@ public with sharing class AIRunService {
     if (
       r.output.text != null &&
       (AIGitAction.supports(n?.type) ||
+      (c.fix != null &&
+      n?.type == 'agent') ||
       r.output.proposalHash != null ||
       r.output.text.length() > 32000)
     ) {

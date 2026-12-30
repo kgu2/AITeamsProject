@@ -18,6 +18,10 @@ public with sharing class AIChangeSet {
   public class Artifact {
     public AIChangeSet proposal;
     public Evidence evidence;
+    public List<AIRemediation.Cycle> history;
+    public AIRemediation.Cycle correction;
+    public Id originalPublication;
+    public String featureBranch;
   }
   public static void check(Boolean ok, String reason) {
     if (ok != true)
@@ -142,6 +146,8 @@ public with sharing class AIChangeSet {
     'INVALID_COMMIT_MESSAGE' => 'Use a single printable ASCII commit subject of 1-120 characters.',
     'REPOSITORY_READ_REQUIRED' => 'The Developer must successfully read the repository tree, a directory or a file before proposing changes.',
     'PROPOSAL_UNAVAILABLE' => 'The Developer could not propose the full change. Check the tool trace, requested paths and available repository context.',
+    'CORRECTION_SCOPE_DENIED' => 'Only update original implementation files. Review protected paths and test integrity.',
+    'REPEATED_CORRECTION' => 'Repeated proposal. Review the failure with a human.',
     'INVALID_FILE_COUNT' => 'Propose 1-5 complete file changes. Check repository evidence and request scope.'
   };
   public void validate() {
@@ -262,6 +268,9 @@ public with sharing class AIChangeSet {
     return r.repository;
   }
   public String capture(AIToolLoop.Snapshot snap) {
+    return capture(snap, null);
+  }
+  public String capture(AIToolLoop.Snapshot snap, AIExecutionContext ctx) {
     Artifact a = new Artifact();
     a.proposal = this;
     a.evidence = new Evidence();
@@ -315,6 +324,8 @@ public with sharing class AIChangeSet {
       check(total <= 50000, 'ORIGINALS_TOO_LARGE');
       a.evidence.originals.put(f.path, prior.file.content);
     }
+    if (ctx?.fix != null)
+      AIRemediation.protect(ctx, a);
     String body = JSON.serialize(a);
     check(Blob.valueOf(body).size() <= 125000, 'ARTIFACT_TOO_LARGE');
     return body;

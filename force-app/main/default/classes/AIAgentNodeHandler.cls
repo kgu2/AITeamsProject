@@ -95,6 +95,13 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
             }
           );
       }
+      if (
+        c.fix != null &&
+        (c.fix.analyzing ||
+        c.currentNode == c.fix.producer ||
+        c.fix.reviewers.contains(c.currentNode))
+      )
+        AIRemediation.prompt(c, request);
       if (request.prompt.length() > 400000)
         return blocked(
           'PROMPT_SIZE',

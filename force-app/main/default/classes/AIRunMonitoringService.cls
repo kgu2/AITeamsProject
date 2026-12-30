@@ -441,6 +441,7 @@ public with sharing class AIRunMonitoringService {
     AI_Step_Run__c s = [
       SELECT
         Agent__r.Name,
+        Sequence__c,
         Node_Type__c,
         Status__c,
         Attempt_Number__c,
@@ -481,10 +482,31 @@ public with sharing class AIRunMonitoringService {
       : AIExecutionContext.decode(
           AIExecutionContext.restore(snap.Context_JSON__c)
         );
+    Boolean analysisPass = false;
+    if (context?.fix != null) {
+      result.put('correction', 'Original implementation');
+      for (AIRemediation.Cycle h : context.fix.history)
+        if (s.Sequence__c >= h.firstSequence) {
+          analysisPass = s.Sequence__c == h.firstSequence;
+          result.put(
+            'correction',
+            'Correction ' +
+              h.ordinal +
+              (analysisPass ? ' - failure analysis' : '') +
+              ' | Parent ' +
+              h.parent +
+              ' | PR #' +
+              context.fix.pull.prNumber +
+              ' | Failed CI ' +
+              h.externalRun
+          );
+        }
+    }
     AIExecutionContext.NodeOutput latest = context?.outputs?.get(s.Node_Key__c);
     if (
       s.Node_Type__c == 'agent' &&
       s.Status__c == 'Completed' &&
+      !analysisPass &&
       context?.outputs != null &&
       (latest == null || (latest.stepId != null && latest.stepId != stepId))
     )

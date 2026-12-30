@@ -96,7 +96,8 @@ export function references(graph, id) {
   return graph.nodes.filter(
     (n) =>
       n.id !== id &&
-      (n.config?.pullNodeId === id ||
+      (n.config?.analysisNodeId === id ||
+        n.config?.pullNodeId === id ||
         n.config?.sourceNodeId === id ||
         n.config?.contextNodeIds?.includes(id) ||
         Object.values(n.transitions || {}).includes(id) ||
@@ -127,6 +128,8 @@ export function replaceNode(graph, index, next) {
     const n = i === index ? next : item;
     if (!renamed) return n;
     const copy = { ...n };
+    if (n.config?.analysisNodeId === old.id)
+      copy.config = { ...n.config, analysisNodeId: next.id };
     if (n.config?.pullNodeId === old.id)
       copy.config = { ...n.config, pullNodeId: next.id };
     if (n.config?.sourceNodeId === old.id)

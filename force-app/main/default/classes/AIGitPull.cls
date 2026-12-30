@@ -304,6 +304,32 @@ public with sharing class AIGitPull {
     if (r.error != null)
       r.status = 'Out of Sync';
   }
+  public static Result verifyExisting(Result prior, String revision) {
+    Result r = (Result) JSON.deserialize(JSON.serialize(prior), Result.class);
+    r.revision = revision;
+    sync(r, new AIGitPull(r).fetch(r.prNumber), true);
+    check(
+      r.error == null && (r.status == 'Open' || r.status == 'Draft'),
+      'CORRECTIVE_PR_CHANGED'
+    );
+    return r;
+  }
+  public static AINodeResult continuePull(
+    Result prior,
+    AIGitPublication.State s
+  ) {
+    Result r = verifyExisting(prior, s.revision);
+    r.approval = s.approval;
+    r.publicationStep = s.publicationStep;
+    r.version = s.version;
+    r.digest = s.digest;
+    r.checked = r.synced;
+    AINodeResult result = new AINodeResult('success');
+    result.output.text = JSON.serialize(r);
+    result.output.proposalHash = AIChangeSet.hash(result.output.text);
+    result.metadata.put('pull', result.output.text);
+    return result;
+  }
   public static AINodeResult process(
     AIExecutionContext c,
     AIGitPublication.State s,
@@ -450,7 +476,31 @@ public with sharing class AIGitPull {
     try {
       AIGitPublication.refreshable(r);
       AIGitPull api = new AIGitPull(r);
-      sync(r, api.fetch(r.prNumber), false);
+      Pull live = api.fetch(r.prNumber);
+      sync(r, live, false);
+      if (r.error == 'BRANCH_OR_HEAD_CHANGED') {
+        AIExecutionContext ctx = AIExecutionContext.load(
+          AIRunService.state(runId)
+        );
+        if (
+          ctx.fix?.pull.prNumber == r.prNumber &&
+          ctx.outputs.get(ctx.fix.publication)?.outcome == 'success'
+        ) {
+          AIGitPublication.State published = (AIGitPublication.State) JSON.deserialize(
+            ctx.getOutput(ctx.fix.publication),
+            AIGitPublication.State.class
+          );
+          if (
+            published.revision == live.head?.sha &&
+            published.branch.equals(r.branch) &&
+            published.run == runId
+          ) {
+            Result latest = verifyExisting(r, published.revision);
+            r.error = null;
+            r.status = 'Superseded by approved correction';
+          }
+        }
+      }
     } catch (AIChangeSet.InvalidException e) {
       r.status = 'Failed';
       r.error = e.getMessage();

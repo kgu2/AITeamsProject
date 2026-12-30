@@ -154,6 +154,9 @@ The five text agents do not satisfy the structured output, tool execution and pe
 
 # Sprint 5 — GitHub integration
 
+- [x] Step 5.9.1 implement [bounded human-approved CI remediation](docs/remediation.md) on the original PR.
+- [ ] Verify corrective publication in an explicitly authorized isolated repository.
+
 - [ ] Create AI_Project__c and restricted GitHub credential; use dedicated repository.
 
 - [ ] Implement GitHubService for tree/file retrieval, feature branches, atomic multi-file commits and diffs.

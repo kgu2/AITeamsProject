@@ -7,6 +7,12 @@ public class AICiTest {
   public class Mock extends AIGitPublicationTest.Mock {
     public String mode = 'success', event = 'workflow_dispatch';
     public Integer posts = 0;
+    private HttpRequest pullRequest() {
+      HttpRequest req = new HttpRequest();
+      req.setMethod('GET');
+      req.setEndpoint('callout:GitHub/repos/org/demo/pulls/7');
+      return req;
+    }
     public override HttpResponse respond(HttpRequest req) {
       String path = req.getEndpoint();
       HttpResponse res = new HttpResponse();
@@ -67,6 +73,13 @@ public class AICiTest {
             'head_branch' => s.branch,
             'head_sha' => s.revision,
             'event' => event,
+            'pull_requests' => event == 'pull_request'
+              ? JSON.deserializeUntyped(
+                  '[' +
+                    new AIGitPullTest.Mock().respond(pullRequest()).getBody() +
+                    ']'
+                )
+              : null,
             'status' => mode == 'queued' ? 'queued' : 'completed',
             'conclusion' => outcome,
             'created_at' => stamp,
@@ -96,7 +109,7 @@ public class AICiTest {
           res.setBody(
             '{"total_count":1,"artifacts":[{"id":21,"name":"report","expired":false,"size_in_bytes":12}]}'
           );
-        else if (path.endsWith('/runs/700'))
+        else if (path.endsWith('/runs/700') || path.endsWith('/runs/701'))
           res.setBody(data);
         else
           Assert.fail(path);
@@ -391,6 +404,9 @@ public class AICiTest {
     );
     item.created_at = System.now();
     Assert.isTrue(AICiGate.matches(r, item, false));
+    r.earlierRuns.add(item.id);
+    Assert.isFalse(AICiGate.matches(r, item, false));
+    r.earlierRuns.clear();
     item.created_at = r.since.addSeconds(-1);
     Assert.isFalse(AICiGate.matches(r, item, false));
     item.created_at = System.now();

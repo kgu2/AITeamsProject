@@ -1,11 +1,11 @@
 @IsTest
-private class AIGitPullTest {
+public class AIGitPullTest {
   @TestSetup
   static void setup() {
     AIGitPublicationTest.setupWorkflow(true);
   }
-  private class Mock extends AIGitPublicationTest.Mock {
-    String mode, description;
+  public class Mock extends AIGitPublicationTest.Mock {
+    public String mode, description;
     Integer posts = 0;
     public override HttpResponse respond(HttpRequest req) {
       String url = req.getEndpoint();
@@ -85,7 +85,7 @@ private class AIGitPullTest {
             '},"base":{"ref":"' +
             (mode == 'base' ? 'other' : 'main') +
             '","sha":"' +
-            s.snap.commitSha +
+            (s.targetSnapshot ?? s.snap).commitSha +
             '","repo":' +
             repo +
             '}}'

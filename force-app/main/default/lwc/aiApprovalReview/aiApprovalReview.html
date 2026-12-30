@@ -29,6 +29,25 @@
         >
           {publicationData.state.workflowNotice}
         </p>
+        <template lwc:if={publicationData.state.correctionAttempt}>
+          <h3>
+            Corrective publication &middot; PR
+            #{publicationData.state.pullNumber}
+          </h3>
+          <p>Failed checks &middot; {publicationData.failedChecks}</p>
+          <details open>
+            <summary>Failure analysis (first 12,000 characters)</summary>
+            <pre>{publicationData.analysis}</pre>
+          </details>
+          <p
+            for:each={publicationData.artifact.history}
+            for:item="cycle"
+            key={cycle.failedStep}
+          >
+            Correction {cycle.ordinal} &middot; CI {cycle.externalRun} &middot;
+            {cycle.classification} &middot; Parent {cycle.parent}
+          </p>
+        </template>
         <p>Base {publicationData.state.snap.commitSha}</p>
         <p>Feature branch {publicationData.state.branch}</p>
         <p>

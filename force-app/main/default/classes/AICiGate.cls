@@ -1,5 +1,8 @@
 public with sharing class AICiGate {
   public class Report {
+    public List<Long> earlierRuns = new List<Long>();
+    public String failurePolicy, classification;
+    public Integer correctionAttempt, maxCorrections;
     public String schemaVersion = '1',
       phase,
       mode,
@@ -88,11 +91,20 @@ public with sharing class AICiGate {
     r.workflowPath = cfg.path;
     r.branch = s.branch;
     r.published = s.revision;
-    r.target = s.snap.branch;
-    r.parent = s.snap.commitSha;
+    r.target = (s.targetSnapshot ?? s.snap).branch;
+    r.parent = (s.targetSnapshot ?? s.snap).commitSha;
     r.mode = cfg.mode;
     r.phase = 'VALIDATING';
     Map<String, Object> options = c.workflow.getNode(c.currentNode).config;
+    r.failurePolicy = (String) options.get('failurePolicy') ??
+      'STOP_AND_REPORT';
+    if (c.fix != null)
+      for (AIRemediation.Cycle previous : c.fix.history)
+        r.earlierRuns.add(previous.externalRun);
+    r.correctionAttempt = c.fix?.history.size() ?? 0;
+    r.maxCorrections = r.failurePolicy == 'START_REMEDIATION'
+      ? ((Integer) options.get('maxCorrections') ?? 3)
+      : 0;
     String pull = (String) options.get('pullNodeId');
     r.since = Datetime.valueOfGmt(s.stamp.replace('T', ' ').replace('Z', ''));
     if (pull != null) {
@@ -110,7 +122,8 @@ public with sharing class AICiGate {
         'CI_PR_SOURCE'
       );
       r.prNumber = pr.prNumber;
-      r.since = pr.created;
+      if (c.fix == null)
+        r.since = pr.created;
     }
     r.event = cfg.mode == 'DISPATCH_WORKFLOW'
       ? 'workflow_dispatch'
@@ -165,6 +178,7 @@ public with sharing class AICiGate {
   ) {
     if (
       data?.id == null ||
+      (r.earlierRuns != null && r.earlierRuns.contains(data.id)) ||
       data.workflow_id != r.workflowId ||
       String.valueOf(data.repository?.id) != r.repositoryId ||
       String.valueOf(data.head_repository?.id) != r.repositoryId ||
@@ -238,6 +252,8 @@ public with sharing class AICiGate {
     return result;
   }
   private static AINodeResult finish(Report r, String problem, String kind) {
+    if (problem == 'CI_TIMEOUT')
+      r.classification = 'MONITORING_TIMEOUT';
     r.kind = kind;
     r.problem = problem;
     r.nextPoll = null;
@@ -285,6 +301,12 @@ public with sharing class AICiGate {
       )
         return pause(r, delay);
     }
+    r.classification = code == 'FORBIDDEN' ||
+      code == 'UNAUTHORIZED'
+      ? 'AUTHORIZATION'
+      : code == 'CI_AMBIGUOUS_RUN'
+          ? 'AMBIGUOUS_EXECUTION'
+          : 'MONITORING_OR_INFRASTRUCTURE';
     return finish(r, code, 'Monitoring failure');
   }
   @TestVisible
@@ -494,8 +516,13 @@ public with sharing class AICiGate {
       return finish(r, 'CI_TIMEOUT', 'Monitoring failure');
     if (passed(data))
       return finish(r, null, 'Workflow succeeded');
+    r.classification = AIRemediation.decision(c, r);
     AINodeResult result = finish(r, 'CI_GATE_FAILED', 'Workflow did not pass');
-    if (
+    if (r.classification == 'TEST' || r.classification == 'BUILD') {
+      result.fatal = false;
+      result.nextNode = (String) c.workflow.getNode(c.currentNode)
+        .config.get('analysisNodeId');
+    } else if (
       c.workflow.getNode(c.currentNode).config.get('analyzeFailure') == true
     ) {
       result.fatal = false;
@@ -520,6 +547,13 @@ public with sharing class AICiGate {
       WITH USER_MODE
     ];
     Report r = c.ci;
+    if (c.fix != null)
+      for (AIRemediation.Cycle h : c.fix.history)
+        if (h.failedStep == stepId) {
+          String raw = AIRemediation.file(h.failedVersion);
+          check(AIChangeSet.hash(raw) == h.failureHash, 'REPORT_CHANGED');
+          return raw;
+        }
     if (r == null || r.stepId != stepId)
       return row.Status__c == 'Cancelled'
         ? '{"phase":"CANCELLED","problem":"External execution may continue"}'

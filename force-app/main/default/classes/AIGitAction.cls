@@ -106,17 +106,25 @@ public with sharing class AIGitAction implements AINodeHandler {
         n.type == 'runAutomatedTests';
       AIWorkflowDefinition.Node pub = pr ? c.workflow.getNode(refs[0]) : n;
       String gate = (String) pub.config.get('sourceNodeId');
+      Id gateStep = c.outputs.get(gate)?.stepId;
       List<AI_Approval__c> rows = [
-        SELECT Id
+        SELECT Id, Step_Run__c
         FROM AI_Approval__c
         WHERE
           Run__c = :c.runId
           AND Step_Run__r.Node_Key__c = :gate
           AND Status__c = 'Approved'
         WITH USER_MODE
+        ORDER BY Step_Run__r.Sequence__c DESC
         LIMIT 2
       ];
-      AIChangeSet.check(rows.size() == 1, 'APPROVAL_REQUIRED');
+      AIChangeSet.check(
+        !rows.isEmpty() &&
+        (c.fix == null
+          ? rows.size() == 1
+          : gateStep != null && rows[0].Step_Run__c == gateStep),
+        'APPROVAL_REQUIRED'
+      );
       return AIGitPublication.action(c, rows[0].Id, pub, pr);
     } catch (AIChangeSet.InvalidException e) {
       String code = e.getMessage();

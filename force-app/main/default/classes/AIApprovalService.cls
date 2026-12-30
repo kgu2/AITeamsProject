@@ -254,6 +254,7 @@ public with sharing class AIApprovalService {
         } else {
           if (continuing)
             target = AITransitionService.resolve(c, node, result);
+          result.output.stepId = step.Id;
           c.addOutput(node.id, result.output);
         }
         c.currentNode = target;

@@ -223,7 +223,18 @@ public class AIGitPublicationTest {
             '{"id":"done"',
             '{"id":"pub","type":"publishChanges","config":{"sourceNodeId":"review"},"transitions":{"success":"pr"}},{"id":"pr","type":"createPullRequest","config":{"sourceNodeId":"pub","contextNodeIds":["qa"]},"transitions":{"success":"done"}},{"id":"done"'
           );
-      if (ciMode != null) {
+      if (ciMode == 'fix') {
+        ciMode = 'MONITOR_EXISTING_RUN';
+        w.Max_Steps__c = 100;
+        w.Definition_JSON__c = w.Definition_JSON__c.replace(
+            '"success":"done"',
+            '"success":"ci"'
+          )
+          .replace(
+            '{"id":"done"',
+            '{"id":"ci","type":"runAutomatedTests","config":{"sourceNodeId":"pub","pullNodeId":"pr","mode":"MONITOR_EXISTING_RUN","failurePolicy":"START_REMEDIATION","maxCorrections":3,"failedStep":"Assertions","analysisNodeId":"qa"},"transitions":{"success":"done"}},{"id":"done"'
+          );
+      } else if (ciMode != null) {
         w.Definition_JSON__c = w.Definition_JSON__c.replace(
             '"success":"pr"',
             '"success":"ci"'
@@ -319,6 +330,7 @@ public class AIGitPublicationTest {
       SELECT Id, Run__c, Git_State__c
       FROM AI_Approval__c
       WITH SYSTEM_MODE
+      ORDER BY Step_Run__r.Sequence__c DESC
       LIMIT 1
     ];
   }

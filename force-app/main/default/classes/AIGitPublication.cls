@@ -31,6 +31,10 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       repositoryId,
       stamp;
     public String workflowNotice;
+    public AIToolLoop.Snapshot targetSnapshot;
+    public Id previousApproval;
+    public Integer correctionAttempt;
+    public Integer pullNumber;
     public Boolean cancelled = false;
     public Integer retries = 0;
     public AIToolLoop.Snapshot snap;
@@ -118,6 +122,17 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       AIChangeSet.Artifact.class
     );
     a.proposal.validate();
+    if (s.previousApproval != null || a.correction != null)
+      check(
+        s.previousApproval != null &&
+          a.correction?.approval == s.previousApproval &&
+          a.correction.ordinal == s.correctionAttempt &&
+          a.correction.parent == s.snap.commitSha &&
+          s.branch.equals(a.featureBranch) &&
+          s.branch.equals(s.snap.branch) &&
+          s.targetSnapshot != null,
+        'INVALID_CORRECTION'
+      );
     check(
       a.evidence?.repositoryId != null &&
       (s.repositoryId == null ||
@@ -173,6 +188,52 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
         (c.ciPolicy.mode == 'DISPATCH_WORKFLOW'
           ? 'Approval authorizes a live GitHub Actions dispatch on this feature branch.'
           : 'AgentOps will only monitor existing CI.');
+    }
+    if (c.fix != null && c.currentNode == c.fix.gate) {
+      AIRemediation.Cycle h = c.fix.latest();
+      s.workflowNotice =
+        s.workflowNotice.substringBefore(' It may open') +
+        ' Existing PR only. Automated tests: ' +
+        c.ciPolicy.name +
+        ' (' +
+        c.ciPolicy.mode +
+        '). ' +
+        (c.ciPolicy.mode == 'DISPATCH_WORKFLOW'
+          ? 'Approval authorizes live dispatch.'
+          : '');
+      s.targetSnapshot = c.fix.target;
+      s.previousApproval = h.approval;
+      s.correctionAttempt = h.ordinal;
+      s.pullNumber = c.fix.pull.prNumber;
+      check(
+        h.analysisVersion != null &&
+          s.workflowNotice != null &&
+          s.snap.commitSha == h.parent &&
+          s.branch.equals(c.fix.pull.branch),
+        'CORRECTION_BINDING'
+      );
+      for (String reviewer : c.fix.reviewers)
+        check(
+          c.outputs.get(reviewer)?.reviewed?.get(c.fix.producer) == s.version,
+          'STALE_REVIEW'
+        );
+      s.workflowNotice =
+        'Correction ' +
+        h.ordinal +
+        ' for ' +
+        h.classification +
+        ' failure. Append to ' +
+        s.branch +
+        ' at ' +
+        h.parent +
+        ' on existing PR ' +
+        c.fix.pull.url +
+        '. Review failed report ' +
+        h.failedVersion +
+        ', analysis ' +
+        h.analysisVersion +
+        ' and review Files. Reject any design or test weakening. ' +
+        s.workflowNotice;
     }
     s.repositoryId = artifact(s).evidence.repositoryId;
     save(s);
@@ -245,7 +306,24 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     State s = state(row);
     Map<String, Object> data = new Map<String, Object>{ 'state' => s };
     try {
-      data.put('artifact', artifact(s));
+      AIChangeSet.Artifact a = artifact(s);
+      data.put('artifact', a);
+      if (a.correction != null) {
+        String raw = AIRemediation.file(a.correction.failedVersion);
+        check(
+          AIChangeSet.hash(raw) == a.correction.failureHash,
+          'REPORT_CHANGED'
+        );
+        AICiGate.Report report = (AICiGate.Report) JSON.deserialize(
+          raw,
+          AICiGate.Report.class
+        );
+        data.put('failedChecks', String.join(report.failures, ' | '));
+        data.put(
+          'analysis',
+          AIRemediation.file(a.correction.analysisVersion).left(12000)
+        );
+      }
     } catch (Exception e) {
       data.put(
         'problem',
@@ -418,6 +496,27 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
         s.job == null,
       'APPROVAL_MISMATCH'
     );
+    check(
+      (c.fix == null) == (s.previousApproval == null),
+      'CORRECTION_REQUIRED'
+    );
+    if (c.fix != null) {
+      State prior = state(read(s.previousApproval, false));
+      check(
+        prior.run == s.run &&
+          prior.phase == 'Verified' &&
+          prior.revision == s.snap.commitSha &&
+          prior.tree == s.snap.treeSha &&
+          prior.repositoryId == s.repositoryId &&
+          prior.branch.equals(s.branch) &&
+          c.fix.pull.prNumber == s.pullNumber &&
+          c.fix.latest().approval == prior.approval &&
+          c.fix.latest().ordinal == s.correctionAttempt &&
+          prior.publicationStep == c.fix.pull.publicationStep &&
+          prior.approval == c.fix.pull.approval,
+        'STALE_CORRECTION'
+      );
+    }
     AIChangeSet proposal = artifact(s).proposal;
     AIGitPublication worker = new AIGitPublication(key);
     worker.execution = c;
@@ -477,6 +576,11 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       if (c.workflow.getNode(c.currentNode).type == 'runAutomatedTests') {
         return AICiGate.execute(c, s);
       }
+      if (c.fix != null) {
+        worker.base();
+        check(worker.head() == s.revision, 'UNEXPECTED_BRANCH_HEAD');
+        return AIGitPull.continuePull(c.fix.pull, s);
+      }
       if (c.pullNonce == null) {
         c.pullNonce = EncodingUtil.convertToHex(Crypto.generateAesKey(128));
         r.checkpoint = true;
@@ -494,7 +598,7 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       );
     }
     if (s.phase == 'Approved') {
-      s.phase = 'Branch';
+      s.phase = c.fix == null ? 'Branch' : 'Build';
       s.stamp = System.now().formatGMT('yyyy-MM-dd\'T\'HH:mm:ss\'Z\'');
       s.publicationStep = c.claim.Id;
     }
@@ -502,6 +606,17 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       s.publicationStep == c.claim.Id && s.phase != 'Verified',
       'STALE_PUBLICATION'
     );
+    if (c.fix != null) {
+      worker.base();
+      String actual = worker.head();
+      check(
+        actual == s.snap.commitSha ||
+        (s.revision != null &&
+        actual == s.revision),
+        'UNEXPECTED_BRANCH_HEAD'
+      );
+      AIGitPull.verifyExisting(c.fix.pull, actual);
+    }
     worker.advance(proposal);
     c.externalReceipt =
       'Feature branch ' +
@@ -585,7 +700,7 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     return AIChangeSet.sha((String) ((Map<String, Object>) item).get('sha'));
   }
   private void base() {
-    AIToolLoop.Snapshot snap = work.snap;
+    AIToolLoop.Snapshot snap = work.targetSnapshot ?? work.snap;
     AIGitHubService.Repository repo = AIChangeSet.repository(snap);
     check(
       work.repositoryId == String.valueOf(repo.id) &&
@@ -650,6 +765,7 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     }
     base();
     if (work.phase == 'Branch') {
+      check(work.previousApproval == null, 'CORRECTION_BRANCH_FORBIDDEN');
       check(current == null, 'BRANCH_EXISTS_START_NEW_RUN');
       Map<String, Object> ref = api(
         'POST',
@@ -735,6 +851,8 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     }
     check(work.phase == 'Publish', 'INVALID_PHASE');
     verifyCommit();
+    if (work.previousApproval != null)
+      AIGitPull.verifyExisting(execution.fix.pull, parent);
     check(head() == parent, 'UNEXPECTED_BRANCH_HEAD');
     api(
       'PATCH',

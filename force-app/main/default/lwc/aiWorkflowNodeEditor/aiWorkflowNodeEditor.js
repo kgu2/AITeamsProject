@@ -32,6 +32,15 @@ export default class AiWorkflowNodeEditor extends LightningElement {
         this.upstream(n)
     );
   }
+  get correcting() {
+    return this.cfg.failurePolicy === "START_REMEDIATION";
+  }
+  get analysts() {
+    return this.nodes.filter(
+      (n) =>
+        n.type === "agent" && !this.producesChangeSet(n) && this.upstream(n)
+    );
+  }
   ciOption(e) {
     const { name, value, checked, type } = e.target;
     const config = { ...this.cfg },
@@ -40,6 +49,17 @@ export default class AiWorkflowNodeEditor extends LightningElement {
     else if (!value) delete config[name];
     else if (name === "minutes") config.minutes = Number(value);
     else config[name] = value;
+    if (name === "failurePolicy") {
+      if (value === "START_REMEDIATION") {
+        config.maxCorrections = 3;
+        delete config.analyzeFailure;
+      } else {
+        delete config.maxCorrections;
+        delete config.analysisNodeId;
+        delete config.failedStep;
+      }
+    }
+    if (name === "maxCorrections") config.maxCorrections = Number(value);
     if (!config.analyzeFailure) delete transitions.failure;
     if (config.mode !== "DISPATCH_WORKFLOW") delete config.correlation;
     this.emit({ ...this.node, config, transitions });
@@ -412,6 +432,8 @@ export default class AiWorkflowNodeEditor extends LightningElement {
               "assignment",
               "mode",
               "pullNodeId",
+              "analysisNodeId",
+              "failurePolicy",
               "sourceNodeId",
               "revisionTargetNodeId",
               "changeSetSourceNodeId"

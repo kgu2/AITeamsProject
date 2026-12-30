@@ -196,7 +196,11 @@ public with sharing class AICiConfig {
             'mode',
             'minutes',
             'correlation',
-            'analyzeFailure'
+            'analyzeFailure',
+            'failurePolicy',
+            'analysisNodeId',
+            'maxCorrections',
+            'failedStep'
           }
           .containsAll(cfg.keySet()) &&
         d.getNode(pub)?.type == 'publishChanges' &&

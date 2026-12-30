@@ -218,6 +218,11 @@ public with sharing class AIWorkflowValidator {
               node.id,
               'Choose a text analysis agent for failed CI results.'
             );
+          if (node.type == 'runAutomatedTests') {
+            Integer extra = AIRemediation.validate(d, node, producers);
+            if (extra > 0)
+              costs.put(node.id, extra);
+          }
           for (String key : AIGitAction.sources(d, node)) {
             AIWorkflowDefinition.Node src = d.getNode(key);
             Map<String, List<String>> bypass = new Map<String, List<String>>(
@@ -250,7 +255,9 @@ public with sharing class AIWorkflowValidator {
           r.fail(
             node.id,
             node.type == 'runAutomatedTests'
-              ? 'Choose a publication and matching optional PR, mode and timeout. Failure analysis must route both agent outcomes to Failed.'
+              ? AIRemediation.enabled(node)
+                  ? 'Remediation requires a named failed step, 1-3 attempts, a reviewer as analyst, and a revisable Run Initiator approval targeting the change-set producer followed by publication, PR and tests.'
+                  : 'Choose a publication and matching optional PR, mode and timeout. Failure analysis must route both agent outcomes to Failed.'
               : node.type == 'publishChanges'
                   ? 'Select an upstream human approval with a GitHub Change Set source.'
                   : 'Select an upstream Publish Approved Changes step, up to six distinct agent summaries, valid templates and a Boolean draft setting.'

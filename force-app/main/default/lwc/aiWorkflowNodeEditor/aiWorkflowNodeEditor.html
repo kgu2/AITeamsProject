@@ -94,6 +94,56 @@
             onchange={ciOption}
         /></label>
         <label
+          >Failure policy<select
+            name="failurePolicy"
+            class="slds-select"
+            onchange={ciOption}
+          >
+            <option value="">Stop and report (default)</option>
+            <option value="STOP_AND_REPORT">Stop and report</option>
+            <option value="START_REMEDIATION">Start remediation</option>
+          </select></label
+        >
+        <template lwc:if={correcting}>
+          <label
+            >Failure analysis reviewer<select
+              name="analysisNodeId"
+              class="slds-select"
+              onchange={ciOption}
+            >
+              <option value="">Select reviewer from the revision path</option>
+              <option for:each={analysts} for:item="a" key={a.id} value={a.id}>
+                {a.label} ({a.id})
+              </option>
+            </select></label
+          >
+          <label
+            >Eligible GitHub test or build steps (up to five exact names, comma
+            separated)<input
+              class="slds-input"
+              name="failedStep"
+              maxlength="410"
+              value={cfg.failedStep}
+              onchange={ciOption}
+          /></label>
+          <label
+            >Maximum corrections<input
+              class="slds-input"
+              type="number"
+              name="maxCorrections"
+              min="1"
+              max="3"
+              value={cfg.maxCorrections}
+              onchange={ciOption}
+          /></label>
+          <p>
+            Requires a PR. Reuses the final approval revision target, its
+            reviewers and upstream context. Every correction requires fresh
+            human approval. Repeated failures and exhausted attempts stop the
+            run.
+          </p>
+        </template>
+        <label lwc:else
           ><input
             type="checkbox"
             name="analyzeFailure"

@@ -248,6 +248,12 @@ public with sharing class AIApprovalNodeHandler implements AINodeHandler {
           );
       }
     }
+    if (c.fix != null && node.id == c.fix.gate) {
+      for (AIRemediation.Cycle h : c.fix.history) {
+        versions.add(h.failedVersion);
+        versions.add(h.analysisVersion);
+      }
+    }
     req.artifactIds = new List<Id>();
     if (!versions.isEmpty()) {
       for (ContentVersion v : [
