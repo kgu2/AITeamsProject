@@ -2,13 +2,17 @@
 
 The [Sprint 5 review](SPRINT_5_REVIEW.md#final-architecture) summarizes the current seven objects, workflow nodes, tools and safeguards. The sections below record each step.
 
+## Step 6.3 autonomous workflow agents
+
+[The existing tool loop](repository-tool-calling.md) binds a verified project and pins its commit and tree once per run. Workflow agents with a file-read grant receive root AGENTS.md as untrusted reference data. They can request tools through the provider adapter, inspect results and finish without any manual file selection. Only final responses enter the artifact and transition path. The existing change-set validation, review and approved artifact hash govern publication.
+
 ## Step 6.2 repository exploration
 
-The existing [tool framework](agent-tools.md) exposes [list_files, read_file and search_code](repository-exploration.md) through the GitHub handler. Agents choose paths and queries within their authorized workflow snapshot. Only the configured project and trusted Apex supply repository identity and revision. No new storage, indexing service, credentials, provider adapter or loop is required. Step 6.1 instruction retrieval remains separate from prompt assembly.
+The existing [tool framework](agent-tools.md) exposes [list_files, read_file and search_code](repository-exploration.md) through the GitHub handler. Agents choose paths and queries within their authorized workflow snapshot. Only the configured project and trusted Apex supply repository identity and revision. No new storage, indexing service, credentials, provider adapter or loop is required.
 
 ## Step 6.1 repository-based context
 
-GitHub owns project technical knowledge and provider-independent development instructions. [AIProjectContextService](project-context.md) reads optional root AGENTS.md at a resolved commit. The result exists only in the calling transaction. Salesforce retains agent configuration, orchestration, approvals, tracking and artifacts through the same seven objects and AgentOps_Access. Repository text has no authority over permissions, security controls or approvals. No tool registration, prompt assembly or agent execution path consumes this result.
+GitHub owns project technical knowledge and provider-independent development instructions. [AIProjectContextService](project-context.md) reads optional root AGENTS.md at a resolved commit. Salesforce retains agent configuration, orchestration, approvals, tracking and artifacts through the same seven objects and AgentOps_Access. Repository text has no authority over permissions, security controls or approvals.
 
 ## Step 5.10 stabilization
 

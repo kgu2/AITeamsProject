@@ -82,6 +82,27 @@ public with sharing class AIProjectContextService {
       return repo.error == null ? r.outcome('INVALID_BRANCH') : r.failure(repo);
     }
     r.commitSha = head.branch.head.sha;
+    return readInstructions(r);
+  }
+
+  // Trusted workflow snapshot. Never resolve a moving branch during replay.
+  public static Result atSnapshot(AIToolLoop.Snapshot snapshot) {
+    Result r = new Result();
+    if (
+      snapshot == null ||
+      String.isBlank(snapshot.commitSha) ||
+      !Pattern.matches('[0-9a-f]{40}', snapshot.commitSha)
+    )
+      return r;
+    r.projectId = snapshot.projectId;
+    r.owner = snapshot.owner;
+    r.repository = snapshot.repo;
+    r.branch = snapshot.branch;
+    r.commitSha = snapshot.commitSha;
+    return readInstructions(r);
+  }
+
+  private static Result readInstructions(Result r) {
     AIGitHubService.Result file = AIGitHubService.getFileContents(
       r.owner,
       r.repository,

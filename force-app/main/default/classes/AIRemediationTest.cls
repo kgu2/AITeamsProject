@@ -121,6 +121,12 @@ private class AIRemediationTest {
     }
     String result = AIGitPublicationTest.step(run);
     AI_Run__c row = AIRunService.state(run);
+    if (mode == 'instructions') {
+      AIExecutionContext restored = AIExecutionContext.load(row);
+      Assert.areEqual('d'.repeat(40), restored.conversation.commitSha);
+      Assert.areEqual('SUCCESS', restored.conversation.instructionStatus);
+      Assert.areEqual(0, restored.conversation.rounds);
+    }
     Assert.areEqual(
       mode == 'gate'
         ? 'Waiting for Approval'
@@ -148,6 +154,8 @@ private class AIRemediationTest {
     go(run, 'initial', true);
     go(run, 'failed', true);
     go(run, 'analysis', true);
+    // The correction reads project guidance at the verified PR head first.
+    go(run, 'instructions', false);
     go(run, 'developer', false);
     go(run, 'developer', false);
     go(run, 'developer', true);

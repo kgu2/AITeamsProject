@@ -14,8 +14,30 @@ private class AIToolLoopTest {
       if (path.startsWith('callout:OpenAI')) {
         models++;
         String payload = req.getBody();
-        Assert.isTrue(payload.contains('github_read_file'));
+        if (scenario == 'newDocs') {
+          Assert.isTrue(payload.contains('read_file'));
+          Assert.isFalse(payload.contains('github_read_file'));
+        } else
+          Assert.isTrue(payload.contains('github_read_file'));
         Assert.isTrue(payload.contains('"store":false'));
+        if (scenario == 'explore') {
+          Assert.isTrue(payload.contains('Project convention'));
+          Assert.isTrue(payload.contains(SHA));
+          if (models == 2)
+            Assert.isTrue(
+              payload.contains('call_1_0') && payload.contains('README.md')
+            );
+          if (models == 3)
+            Assert.isTrue(
+              payload.contains('call_2_0') && payload.contains('sample text')
+            );
+        }
+        if (scenario == 'throttle' && models == 1) {
+          res.setStatusCode(429);
+          res.setHeader('Retry-After', '90');
+          res.setBody('{}');
+          return res;
+        }
         if (scenario == 'six' && models == 1)
           Assert.isTrue(
             payload.contains('11 calls left in this step. Request at most 10')
@@ -34,7 +56,14 @@ private class AIToolLoopTest {
           return res;
         }
         List<Object> items = new List<Object>();
-        if ((models == 1 || scenario == 'repeat') && scenario != 'final') {
+        if (
+          (models == 1 ||
+          scenario == 'repeat' ||
+          (scenario == 'explore' &&
+          models <= 3)) &&
+          scenario != 'final' &&
+          scenario != 'missing'
+        ) {
           items.add(
             new Map<String, Object>{
               'type' => 'reasoning',
@@ -51,6 +80,25 @@ private class AIToolLoopTest {
             }
             .get(scenario) ?? 1;
           for (Integer i = 0; i < count; i++) {
+            if (scenario == 'explore') {
+              items.add(
+                new Map<String, Object>{
+                  'type' => 'function_call',
+                  'call_id' => 'call_' +
+                  models +
+                  '_0',
+                  'name' => models == 1
+                    ? 'list_files'
+                    : models == 2 ? 'read_file' : 'search_code',
+                  'arguments' => models == 1
+                    ? '{}'
+                    : models == 2
+                        ? '{"path":"README.md"}'
+                        : '{"query":"sample","path":"/"}'
+                }
+              );
+              continue;
+            }
             if (
               scenario == 'six' ||
               scenario == 'overflow' ||
@@ -73,14 +121,15 @@ private class AIToolLoopTest {
               : scenario == 'denied'
                   ? 'github_get_repository'
                   : 'github_read_file';
+            if (scenario == 'newDocs')
+              name = 'read_file';
             items.add(
               new Map<String, Object>{
                 'type' => 'function_call',
                 'name' => name,
-                'call_id' => 'call_' +
-                models +
-                '_' +
-                i,
+                'call_id' => scenario == 'badId'
+                  ? ''
+                  : 'call_' + models + '_' + i,
                 'arguments' => i > 0
                   ? '{}'
                   : scenario == 'invalid'
@@ -105,7 +154,7 @@ private class AIToolLoopTest {
             Assert.areEqual(6, replied.size());
             for (Integer i = 0; i < 6; i++)
               Assert.isTrue(replied.contains('file_' + i));
-          } else if (models > 1) {
+          } else if (models > 1 && scenario != 'throttle') {
             Assert.isTrue(
               payload.contains('"function_call_output"') &&
                 payload.contains('call_1_0') &&
@@ -174,6 +223,31 @@ private class AIToolLoopTest {
             TREE +
             '"}}}}'
         );
+      else if (path.endsWith('/contents/AGENTS.md?ref=' + SHA)) {
+        if (scenario == 'missing') {
+          res.setStatusCode(404);
+          res.setBody('{}');
+        } else {
+          Blob notes = Blob.valueOf(
+            scenario == 'unsafe' ? 'password=example' : 'Project convention'
+          );
+          res.setBody(
+            JSON.serialize(
+              new Map<String, Object>{
+                'type' => 'file',
+                'path' => 'AGENTS.md',
+                'sha' => 'abc',
+                'size' => notes.size(),
+                'encoding' => 'base64',
+                'content' => EncodingUtil.base64Encode(notes)
+              }
+            )
+          );
+        }
+      } else if (path.endsWith('/contents?ref=' + SHA))
+        res.setBody(
+          '[{"path":"README.md","type":"file","name":"README.md","sha":"abc"}]'
+        );
       else if (path.contains('/git/trees/' + TREE))
         res.setBody('{"sha":"' + TREE + '","tree":[],"truncated":false}');
       else {
@@ -217,7 +291,7 @@ private class AIToolLoopTest {
           Provider__c = 'OpenAI',
           System_Prompt__c = 'Test',
           Tool_Configuration__c = key == 'business_analyst'
-            ? '["github_read_file","github_get_repository_tree"]'
+            ? '["github_read_file","github_get_repository_tree","list_files","read_file","search_code"]'
             : null
         );
       AI_Workflow__c w = AIWorkflowTest.draft();
@@ -293,6 +367,8 @@ private class AIToolLoopTest {
     AI_Agent__c a = c.agents.get(c.workflow.getNode(c.currentNode).agentKey);
     a.Agent_Role__c = 'Developer';
     a.Output_Format__c = 'GitHub Change Set';
+    if (scenario == 'newDocs')
+      a.Tool_Configuration__c = '["read_file"]';
     expectPause(c);
     expectPause(c);
     expectPause(c);
@@ -315,6 +391,21 @@ private class AIToolLoopTest {
     );
     Assert.areEqual(1, artifact.proposal.files.size());
     Assert.areEqual('Check.\n', artifact.proposal.files[0].content);
+    Test.stopTest();
+  }
+  @IsTest
+  static void malformedResponses() {
+    Test.startTest();
+    AIExecutionContext c = context('badId');
+    expectPause(c);
+    Assert.areEqual(
+      'MODEL_RESPONSE_INVALID',
+      next(c).metadata.get('errorCode')
+    );
+    Assert.areEqual(0, c.conversation.calls);
+    AINodeResult invalid = docsAttempt('badProposal');
+    Assert.areEqual('INVALID_JSON', invalid.metadata.get('errorCode'));
+    Assert.isNull(invalid.output.proposalHash);
     Test.stopTest();
   }
   @IsTest
@@ -470,7 +561,7 @@ private class AIToolLoopTest {
     Assert.areEqual(SHA, restored.repository.commitSha);
     Assert.areEqual('Model', restored.conversation.phase);
     execute(c.claim);
-    Assert.areEqual(1, Limits.getCallouts());
+    Assert.areEqual(2, Limits.getCallouts());
     Assert.isNotNull(
       AIRunMonitoringService.inspect(c.runId, c.claim.Id).get('toolTrace')
     );
@@ -533,7 +624,7 @@ private class AIToolLoopTest {
       expectPause(c);
     Assert.areEqual(10, c.conversation.calls);
     Assert.areEqual('See README.md', next(c).output.text);
-    Assert.areEqual(9, Limits.getCallouts());
+    Assert.areEqual(10, Limits.getCallouts());
     Test.stopTest();
   }
   @IsTest
@@ -547,7 +638,7 @@ private class AIToolLoopTest {
     expectPause(c);
     Assert.areEqual(15, c.conversation.calls);
     Assert.areEqual('See README.md', next(c).output.text);
-    Assert.areEqual(4, Limits.getCallouts());
+    Assert.areEqual(5, Limits.getCallouts());
     Test.stopTest();
   }
   @IsTest
@@ -595,6 +686,56 @@ private class AIToolLoopTest {
     Assert.isTrue(
       c.conversation.history[0].results[0].output.contains('SERVER_ERROR')
     );
+    Test.stopTest();
+  }
+  @IsTest
+  static void explorationRounds() {
+    Test.startTest();
+    AIExecutionContext c = context('explore');
+    expectPause(c);
+    for (Integer i = 1; i <= 3; i++) {
+      expectPause(c);
+      expectPause(c);
+      LLMRequest.ToolOutput reply = c.conversation.history[i - 1].results[0];
+      Assert.areEqual('call_' + i + '_0', reply.callId);
+      Assert.isTrue(reply.output.contains(SHA), reply.output);
+    }
+    AINodeResult result = next(c);
+    Assert.areEqual('See README.md', result.output.text);
+    Assert.isFalse(result.input.contains('Project convention'));
+    Assert.isTrue(c.conversation.trace().contains('query=[redacted]'));
+    Assert.isFalse(c.conversation.trace().contains('sample'));
+    Assert.areEqual(10, Limits.getCallouts());
+    Test.stopTest();
+  }
+  @IsTest
+  static void instructionPolicy() {
+    Test.startTest();
+    AIExecutionContext c = context('missing');
+    expectPause(c);
+    Assert.areEqual('MISSING_INSTRUCTIONS', c.conversation.instructionStatus);
+    Assert.areEqual('See README.md', next(c).output.text);
+    c = context('unsafe');
+    Assert.areEqual(
+      'SENSITIVE_INSTRUCTIONS',
+      next(c).metadata.get('errorCode')
+    );
+    Assert.isNull(c.conversation.projectNotes);
+    c = context('final');
+    c.agents.get(c.workflow.getNode(c.currentNode).agentKey)
+      .Tool_Configuration__c = '["list_files"]';
+    expectPause(c);
+    Assert.areEqual('NO_FILE_GRANT', c.conversation.instructionStatus);
+    Test.stopTest();
+  }
+  @IsTest
+  static void providerThrottle() {
+    Test.startTest();
+    AIExecutionContext c = context('throttle');
+    expectPause(c);
+    Assert.areEqual(2, next(c).delayMinutes);
+    Assert.areEqual('See README.md', next(c).output.text);
+    Assert.areEqual(4, Limits.getCallouts());
     Test.stopTest();
   }
   @IsTest

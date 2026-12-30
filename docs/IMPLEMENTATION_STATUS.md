@@ -1,5 +1,23 @@
 # AgentOps implementation status
 
+## Step 6.3 autonomous agent tool calling
+
+Creative Developer Edition deployment `0Afaj00000wrY5aCAE` passed 43/43 focused tests and deployed four classes. Jest passed 98/98. [Execution and manual verification](repository-tool-calling.md) cover instruction access, provider replay, recovery and limits.
+
+Initial regression `707aj00001eJpvSAAS` exposed six failures in the simulated revision and correction sequences. Both fixtures needed to advance through the instruction checkpoint before sending the first model request on an existing snapshot. Test-only deployment `0Afaj00000wrrXpCAI` updated three test classes and passed all 229 tests across 28 AgentOps classes, including the verified PR head assertion and malformed response cases. Application code remained unchanged after the live run.
+
+The authorized live check used an isolated text-only Code Reviewer with the three exploration grants. RUN-000027 completed on project `a1Gaj0000GcIFk5EQG` at commit `9c73a06e58c7d0b2f117763e2371b567bb0257c1`. The requirement asked how CI works without specifying a directory, file or tool. Root AGENTS.md loaded in 159 ms. The model chose four reads and returned a final answer in round five, using 5,801 reported tokens and no retries.
+
+| Round | Selected operation | Result |
+| --- | --- | --- |
+| 1 | list_files at root | OK, 264 ms |
+| 2 | list_files at .github | OK, 306 ms |
+| 3 | list_files at .github/workflows | OK, 274 ms |
+| 4 | read_file at .github/workflows/agentops-ci.yml | OK, 252 ms |
+| 5 | Final analysis | Saved and transitioned to Completed |
+
+The saved output identified the automated-tests job, ubuntu-latest runner, PR and manual triggers, documentation checks and git integrity check. Comparison with the pinned YAML confirmed those details. The agent did not need search_code. Mocked sequential calls covered all three tools. The test workflow is archived and its reader inactive with empty grants. The requirement, run and test configuration remain in Creative. No target repository changes or CI dispatch occurred.
+
 ## Step 6.2 repository exploration
 
 Creative Developer Edition deployment `0Afaj00000wmD3BCAU` succeeded with 6/6 components and 37/37 focused tests. [Three read-only tools](repository-exploration.md) extend the existing GitHub handler and use the existing workflow snapshot. Creative regression `707aj00001e9z6LAAQ` passed all 28 AgentOps classes (225 tests plus 18 setup methods). Jest passed 98/98 across 10 suites.

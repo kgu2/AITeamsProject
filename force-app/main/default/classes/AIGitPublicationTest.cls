@@ -401,6 +401,8 @@ public class AIGitPublicationTest {
     );
     AIWorkflowDispatcher.claim(original.run, original.run);
     Test.startTest();
+    // Reuse the original SHA and initialize guidance for this revision.
+    advanceCheckpoint(original.run);
     advanceCheckpoint(original.run);
     advanceCheckpoint(original.run);
     generate(original.run, false);

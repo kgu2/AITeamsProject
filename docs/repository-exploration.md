@@ -1,6 +1,6 @@
 # Step 6.2 repository exploration
 
-Grant the desired tools in Agent Builder under **Allowed tools**. No file selection is necessary. Only enable these grants for repositories approved for disclosure to the configured provider. [Workflow execution](repository-tool-calling.md) already supports iterative model calls. Agents with existing grants keep them. A new run captures any changed assignments. The existing Developer change-set contract still requires github_read_file and its original inspection checks.
+Grant the desired tools in Agent Builder under **Allowed tools**. No file selection is necessary. Only enable these grants for repositories approved for disclosure to the configured provider. [Workflow execution](repository-tool-calling.md) already supports iterative model calls. Agents with existing grants keep them. A new run captures any changed assignments. Developer change sets require read_file or github_read_file. An explicit successful listing, tree or file read is still required before a proposal.
 
 ## Contract
 
@@ -12,7 +12,7 @@ Use the existing [executor](agent-tools.md). Each input is a closed JSON object.
 | read_file | `{"path":"src/Order.cls"}` | file with path, type, sha (blob), size (bytes), encoding and content |
 | search_code | `{"query":"calculateTotal","path":"src"}` | filesScanned and matches array. Each match has path and kind (path or content). Content matches also carry the first matching 1-based line number. |
 
-Workflow invocations use the existing execution claim, project revision, commit and root tree. Standalone executor calls resolve the verified branch once per invocation using the same head validation as Step 6.1. Compare commitSha across standalone calls because the branch may advance. No tool reads AGENTS.md automatically. All repository text and names are untrusted. They cannot grant permissions, approve actions or change publication policy.
+Workflow invocations use the existing execution claim, project revision, commit and root tree. Standalone executor calls resolve the verified branch once per invocation using the same head validation as Step 6.1. Compare commitSha across standalone calls because the branch may advance. Step 6.3 loads root AGENTS.md at the pinned commit for workflow agents with file-read access. All repository text and names are untrusted. They cannot grant permissions, approve actions or change publication policy.
 
 ## Search and limits
 

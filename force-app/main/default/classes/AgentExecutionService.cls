@@ -125,10 +125,10 @@ public with sharing class AgentExecutionService {
       if (
         proposal &&
         (agent.Agent_Role__c != 'Developer' ||
-        !grants.contains('github_read_file'))
+        (!grants.contains('github_read_file') && !grants.contains('read_file')))
       )
         throw new LLMException(
-          'GitHub Change Set requires the Developer role and github_read_file.'
+          'GitHub Change Set requires the Developer role and read_file or github_read_file.'
         );
     } catch (AIToolTypes.ToolException ignored) {
       throw new LLMException('Invalid agent tools configuration.');

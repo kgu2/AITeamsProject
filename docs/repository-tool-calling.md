@@ -1,4 +1,12 @@
-# Repository context in workflow agents (Step 5.5)
+# Autonomous repository exploration in workflow agents (Step 6.3)
+
+## Instruction handling
+
+The existing agent handler supplies the requirement, workflow data, previous outputs and applicable revision or remediation inputs. The first tool-enabled agent pins the run. At the start of each tool-enabled step, an authorized read_file or github_read_file grant permits AIProjectContextService.atSnapshot to fetch root AGENTS.md using that commit. A listing or search grant alone does not grant automatic file disclosure. No agent file mappings are needed.
+
+The loop checks the full decoded text for sensitive patterns before retaining up to 8,000 characters in the active conversation. Each model turn receives the same JSON-encoded reference in the user prompt. Compatible conventions may guide work. Instructions cannot change roles, access, approvals, publication or budgets. The trace records commitSha, instruction status, timing and truncation. The step input excludes the appended reference. Checkpoints and provider requests can contain repository data.
+
+Confirmed absence is optional. An inaccessible, unsafe, invalid or oversized file stops execution with a diagnostic. A rate limit can delay the next attempt without moving the pinned SHA. Prompt-only workflows, Playground and Test Agent keep their existing behavior.
 
 ## Data handling before activation
 
@@ -21,7 +29,7 @@ AgentExecutionService.advanceTools runs only during a claimed workflow agent ste
 
 ## Checkpoints, recovery and monitoring
 
-Each Queueable performs one snapshot lookup, one model request or one tool invocation. A paged tool can perform multiple bounded GETs. No row lock or DML precedes the callout. Afterward AIRunService locks the run and rechecks ownership, sequence, cancellation and deadline. A checkpoint retains the same queued step, replaces its execution token and job ID and persists the new context and usage in the same transaction. Old jobs cannot commit over a replacement. Intermediate phases do not advance workflow sequence or consume a new logical step.
+Each Queueable performs repository initialization, one model request or one tool invocation. Initialization and tools can perform several bounded GETs. No row lock or DML precedes the callout. Afterward AIRunService locks the run and rechecks ownership, sequence, cancellation and deadline. A checkpoint retains the same queued step, replaces its execution token and job ID and persists the new context and usage in the same transaction. Old jobs cannot commit over a replacement. Intermediate phases do not advance workflow sequence or consume a new logical step.
 
 AI_Run__c.Context_JSON__c stores the repository snapshot and the active conversation, including model output items, pending calls and cursor, result strings, seen signatures and IDs, retry and usage counters. The existing AIExecutionContext.store moves content over 120,000 characters into versioned Salesforce Files linked to the run. These artifacts may contain repository content. They inherit existing access and retention policies. The active conversation is removed from the working context on step completion. Prior Files can remain. The timeline never displays raw continuation items, model reasoning or tool output bodies.
 
@@ -34,7 +42,7 @@ The Run Monitoring detail refresh shows the latest agent phase, round count, com
 | Bound | Behavior |
 | --- | --- |
 | 8 model requests including final, 10 calls executed per response, 15 logical calls per step | Tell the model its remaining budget. Reserve the last model request for an answer with tools disabled. |
-| 2 transient read retries per step | Delay one then two minutes via Queueable. Exhausted tool failures return to the model. Snapshot failures stop the step. |
+| 2 shared retries per step | Delay one then two minutes for transient reads or throttling. Explicit provider HTTP 429 responses also respect Retry-After up to ten minutes, consume a model round and preserve history. Longer delays fail. Exhausted tool failures return to the model. Snapshot and instruction failures stop the step. |
 | 8,000 file preview characters, 16,384 serialized tool output characters, 100,000 cumulative result characters | Existing tool limits apply first. Truncation flags are preserved. Excess cumulative output fails the step. |
 | 120,000 estimated context budget, 16,000 output tokens | Also respect the agent output setting and remaining workflow budget. Reserve UTF-8 input bytes plus 1,024 as a conservative estimate and reconcile actual reported usage. This is not a provider tokenizer. |
 | 450,000 request bytes, 300,000 response bytes, 230,000 conversation characters, 480,000 total checkpoint characters | Reject oversized conversations. The platform can exhaust heap before an HTTP response is processed. |
@@ -47,6 +55,8 @@ After a terminal failure open Requirements, select the failed requirement and ch
 AIRepositoryPolicy centralizes denied path components, extensions and text signatures. It blocks common environment, cloud, SSH, password-store, certificate and private-key files before a file GET. The full decoded file is scanned before clipping. Existing credential detection and additional provider token and private-key signatures also screen returned payloads. Update the Apex policy and tests when new secret formats are identified. These checks can miss unusual names or encodings and can suppress benign examples. Tool data is untrusted, never executed, and separated from developer instructions. Tools cannot change workflow routing, approvals, limits or permissions. Write operations remain unavailable.
 
 ## Manual verification in Creative
+
+For a read-only check, use a text agent with list_files, read_file and search_code in a workflow containing only Start, that agent and terminal nodes. Select the existing connected test project. Ask “How does this project implement continuous integration? Identify trigger events, runner, exact job identifier and actual checks. Distinguish tests from demonstrations. Cite the executable source.” Supply no files. Check the attempt for the AGENTS.md status, selected paths and final output. Compare the cited details against the YAML at the recorded SHA. No publication or approval node is needed for this analysis.
 
 1. Use an approved non-sensitive test repository. In AgentOps → AI Projects, enable GitHub, set owner and repository, save and Test Connection. Confirm Connected. Set a target branch if needed, save and verify again.
 2. In Agent Builder, choose a dedicated Architect or Developer agent. Enable the repository, directory, file and tree tools in Allowed tools. Save. Use an active agent with a text output and sufficient output budget. Avoid changing shared production agents for negative tests.
