@@ -137,6 +137,16 @@ public with sharing class AIRunService {
       c.maxTokens = Math.min(c.maxTokens, tokenCeiling);
     }
     c.metadata.put('version', w.Developer_Key__c);
+    for (AIWorkflowDefinition.Node node : c.workflow.nodes)
+      if (node.type == 'runAutomatedTests') {
+        try {
+          c.ciPolicy = AICiConfig.resolve(q.Project__c, node);
+        } catch (Exception e) {
+          throw new AIExecutionContext.ExecutionException(
+            'Configure the test workflow on the connected project. Check mode, correlation input and timeout.'
+          );
+        }
+      }
     for (AIWorkflowDefinition.Node action : c.workflow.nodes)
       if (action.type == 'publishChanges') {
         try {
@@ -643,6 +653,7 @@ public with sharing class AIRunService {
         if (
           AIGitAction.supports(n?.type) &&
           r.status == 'Failed' &&
+          r.nextNode == null &&
           retryAt == null
         )
           r.fatal = true;
@@ -799,7 +810,7 @@ public with sharing class AIRunService {
           }
         )
       ),
-      Started_At__c = started,
+      Started_At__c = claim?.Started_At__c ?? started,
       Completed_At__c = System.now(),
       Input_Tokens__c = c.conversation?.input ?? r.inputTokens,
       Output_Tokens__c = c.conversation?.output ?? r.outputTokens,

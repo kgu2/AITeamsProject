@@ -107,8 +107,72 @@
           onclick={refresh}
         ></lightning-button>
       </template>
+      <section lwc:if={manageCI} class="slds-box slds-m-vertical_medium">
+        <h3 class="slds-text-heading_small">GitHub Actions testing</h3>
+        <p>
+          Disabled until saved. Select an isolated test workflow without
+          deployment access. Dispatch requires approval in the run.
+        </p>
+        <lightning-combobox
+          label="Execution mode"
+          name="mode"
+          options={ciModes}
+          value={ci.mode}
+          onchange={changeCI}
+          disabled={busy}
+        ></lightning-combobox>
+        <lightning-button
+          label="Load workflows"
+          onclick={listCI}
+          disabled={busy}
+        ></lightning-button>
+        <lightning-combobox
+          label="Approved test workflow"
+          name="workflowId"
+          options={ciOptions}
+          value={selectedWorkflow}
+          onchange={changeCI}
+          disabled={busy}
+        ></lightning-combobox>
+        <lightning-input
+          type="number"
+          label="Timeout (minutes)"
+          name="minutes"
+          min="1"
+          max="30"
+          value={ci.minutes}
+          onchange={changeCI}
+          disabled={busy}
+        ></lightning-input>
+        <lightning-input
+          type="number"
+          label="Polling interval (minutes)"
+          name="intervalMinutes"
+          min="1"
+          max="5"
+          value={ci.intervalMinutes}
+          onchange={changeCI}
+          disabled={busy}
+        ></lightning-input>
+        <lightning-input
+          lwc:if={dispatching}
+          type="checkbox"
+          label="Workflow accepts agentops_execution and includes it in run-name"
+          name="correlation"
+          checked={ci.correlation}
+          onchange={changeCI}
+          disabled={busy}
+        ></lightning-input>
+        <lightning-button
+          label="Save testing policy"
+          variant="brand"
+          onclick={saveCI}
+          disabled={busy}
+        ></lightning-button>
+      </section>
       <lightning-button
         label="Reload saved settings"
+        title="Reload saved settings"
         disabled={busy}
         onclick={reload}
       ></lightning-button></div></lightning-card

@@ -79,7 +79,11 @@ public with sharing class AIWorkflowDispatcher {
     if (System.isQueueable())
       return System.enqueueJob(work);
     AsyncOptions opts = new AsyncOptions();
-    opts.MaximumQueueableStackDepth = 16;
+    opts.MaximumQueueableStackDepth = AIRunService.state(runId)
+        .Workflow_Snapshot__c
+        ?.contains('runAutomatedTests') == true
+      ? 64
+      : 16;
     return System.enqueueJob(work, opts);
   }
   public static void start(Id runId) {
@@ -489,6 +493,13 @@ public with sharing class AIWorkflowDispatcher {
       );
       if ((resume.gitRecoveries ?? 0) < 2) {
         resume.gitRecoveries = (resume.gitRecoveries ?? 0) + 1;
+        if (
+          step.Node_Type__c == 'runAutomatedTests' &&
+          resume.ci?.phase == 'DISPATCHING'
+        ) {
+          resume.ci.phase = 'WAITING_FOR_RUN';
+          resume.ci.problem = 'CI_DISPATCH_UNCONFIRMED';
+        }
         if (step.Node_Type__c == 'createPullRequest')
           resume.reconcileOnly = resume.pullNonce != null;
         resume.claim = step;

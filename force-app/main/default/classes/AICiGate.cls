@@ -1,0 +1,557 @@
+public with sharing class AICiGate {
+  public class Report {
+    public String schemaVersion = '1',
+      phase,
+      mode,
+      owner,
+      repo,
+      repositoryId,
+      workflowName,
+      workflowPath,
+      event,
+      branch,
+      target,
+      parent,
+      published,
+      tested,
+      mergeSha,
+      correlation,
+      externalStatus,
+      conclusion,
+      url,
+      problem,
+      kind;
+    public Id stepId, runId, approval, publicationStep, artifactVersion;
+    public Long workflowId, externalId, runNumber, durationSeconds;
+    public Integer attempt, prNumber, polls = 0, retries = 0;
+    public Datetime since, deadline, checked, nextPoll, started, finished;
+    public Boolean truncated = false;
+    public List<AICiApi.Job> jobs = new List<AICiApi.Job>();
+    public List<AICiApi.Asset> artifacts = new List<AICiApi.Asset>();
+    public List<String> failures = new List<String>();
+  }
+  private static AIExecutionContext dispatchContext;
+  public static Boolean authorized(AIExecutionContext c) {
+    return dispatchContext != null && dispatchContext === c;
+  }
+  private static void check(Boolean ok, String message) {
+    AIChangeSet.check(ok, message);
+  }
+  public static String clean(String value) {
+    if (String.isBlank(value))
+      return 'Unnamed';
+    if (
+      value.length() > 300 ||
+      AIRepositoryPolicy.sensitive(value) ||
+      Pattern.compile(
+          '(?i)(https?://|password|token|secret|bearer|authorization|[a-z0-9_+/=-]{28,})'
+        )
+        .matcher(value)
+        .find()
+    )
+      return 'Withheld';
+    return value.replaceAll('[^a-zA-Z0-9_ ()./-]', ' ').left(100);
+  }
+  private static String github(Report r) {
+    return 'https://github.com/' +
+      r.owner +
+      '/' +
+      r.repo +
+      '/actions/runs/' +
+      r.externalId;
+  }
+  public static void policy(AIExecutionContext c) {
+    if (c.ciPolicy == null)
+      return;
+    String saved = AICiConfig.read(c.requirement.Project__c);
+    check(
+      saved != null && saved.equals(JSON.serialize(c.ciPolicy)),
+      'CI_POLICY_CHANGED'
+    );
+  }
+  private static Report initialize(
+    AIExecutionContext c,
+    AIGitPublication.State s
+  ) {
+    AICiConfig.Policy cfg = c.ciPolicy;
+    Report r = new Report();
+    r.runId = c.runId;
+    r.stepId = c.claim.Id;
+    r.approval = s.approval;
+    r.publicationStep = s.publicationStep;
+    r.artifactVersion = s.version;
+    r.owner = s.snap.owner;
+    r.repo = s.snap.repo;
+    r.repositoryId = s.repositoryId;
+    r.workflowName = cfg.name;
+    r.workflowId = cfg.workflowId;
+    r.workflowPath = cfg.path;
+    r.branch = s.branch;
+    r.published = s.revision;
+    r.target = s.snap.branch;
+    r.parent = s.snap.commitSha;
+    r.mode = cfg.mode;
+    r.phase = 'VALIDATING';
+    Map<String, Object> options = c.workflow.getNode(c.currentNode).config;
+    String pull = (String) options.get('pullNodeId');
+    r.since = Datetime.valueOfGmt(s.stamp.replace('T', ' ').replace('Z', ''));
+    if (pull != null) {
+      AIGitPull.Result pr = (AIGitPull.Result) JSON.deserialize(
+        c.getOutput(pull),
+        AIGitPull.Result.class
+      );
+      check(
+        pr.run == s.run &&
+          pr.publicationStep == s.publicationStep &&
+          pr.revision == s.revision &&
+          pr.approval == s.approval &&
+          pr.prNumber > 0 &&
+          pr.created != null,
+        'CI_PR_SOURCE'
+      );
+      r.prNumber = pr.prNumber;
+      r.since = pr.created;
+    }
+    r.event = cfg.mode == 'DISPATCH_WORKFLOW'
+      ? 'workflow_dispatch'
+      : pull == null ? 'push' : 'pull_request';
+    r.deadline = AIWorkflowDispatcher.clockNow()
+      .addMinutes((Integer) options.get('minutes') ?? cfg.minutes);
+    r.correlation =
+      'agentops-' + EncodingUtil.convertToHex(Crypto.generateAesKey(128));
+    return r;
+  }
+  private static void livePull(Report r) {
+    if (r.prNumber == null)
+      return;
+    AIGitHubClient.Response response = new AIGitHubClient.Response();
+    AIGitPull.Pull p = (AIGitPull.Pull) AIGitHubClient.get(
+      new List<String>{
+        'repos',
+        r.owner,
+        r.repo,
+        'pulls',
+        String.valueOf(r.prNumber)
+      },
+      null,
+      AIGitPull.Pull.class,
+      response
+    );
+    check(response.error == null, response.error?.code);
+    check(
+      p.prNumber == r.prNumber &&
+        p.state == 'open' &&
+        String.valueOf(p.head?.repo?.id) == r.repositoryId &&
+        String.valueOf(p.base?.repo?.id) == r.repositoryId &&
+        r.branch.equals(p.head.ref) &&
+        r.target.equals(p.base.ref) &&
+        r.published == p.head.sha &&
+        r.parent == p.base.sha,
+      'CI_PR_CHANGED'
+    );
+    if (r.event == 'pull_request') {
+      check(
+        r.mergeSha == null || r.mergeSha == p.merge_commit_sha,
+        'CI_MERGE_CHANGED'
+      );
+      r.mergeSha = p.merge_commit_sha;
+    }
+  }
+  @TestVisible
+  private static Boolean matches(
+    Report r,
+    AICiApi.RunData data,
+    Boolean correlate
+  ) {
+    if (
+      data?.id == null ||
+      data.workflow_id != r.workflowId ||
+      String.valueOf(data.repository?.id) != r.repositoryId ||
+      String.valueOf(data.head_repository?.id) != r.repositoryId ||
+      data.event != r.event ||
+      !r.branch.equals(data.head_branch) ||
+      data.created_at == null ||
+      data.created_at < r.since ||
+      data.created_at > r.deadline ||
+      data.run_attempt == null ||
+      data.run_attempt < 1
+    )
+      return false;
+    if (r.event == 'pull_request') {
+      if (data.pull_requests == null || data.pull_requests.size() != 1)
+        return false;
+      AIGitPull.Pull link = data.pull_requests[0];
+      if (
+        link.prNumber != r.prNumber ||
+        link.head?.sha != r.published ||
+        link.base?.sha != r.parent ||
+        !r.branch.equals(link.head?.ref) ||
+        !r.target.equals(link.base?.ref) ||
+        String.valueOf(link.head.repo?.id) != r.repositoryId ||
+        String.valueOf(link.base.repo?.id) != r.repositoryId
+      )
+        return false;
+      return data.head_sha == r.published ||
+        (r.mergeSha != null &&
+        data.head_sha == r.mergeSha);
+    }
+    return data.head_sha == r.published &&
+      (!correlate || data.display_title?.contains(r.correlation) == true);
+  }
+  @TestVisible
+  private static Long discover(
+    Report r,
+    AICiApi.Runs batch,
+    Boolean correlate
+  ) {
+    check(
+      batch?.workflow_runs != null &&
+        batch.total_count == batch.workflow_runs.size() &&
+        batch.total_count <= 10,
+      'CI_DISCOVERY_OVERFLOW'
+    );
+    Long found;
+    for (AICiApi.RunData item : batch.workflow_runs)
+      if (matches(r, item, correlate)) {
+        check(found == null, 'CI_AMBIGUOUS_RUN');
+        found = item.id;
+      }
+    return found;
+  }
+  private static AINodeResult pause(Report r, Integer minutes) {
+    AINodeResult result = new AINodeResult('success');
+    result.checkpoint = true;
+    if (minutes > 0 && r.deadline != null)
+      minutes = Math.min(
+        minutes,
+        Math.max(
+          1,
+          Integer.valueOf(
+            (r.deadline.getTime() -
+            AIWorkflowDispatcher.clockNow().getTime() +
+            59999) / 60000
+          )
+        )
+      );
+    result.delayMinutes = minutes;
+    r.nextPoll = AIWorkflowDispatcher.clockNow().addMinutes(minutes);
+    return result;
+  }
+  private static AINodeResult finish(Report r, String problem, String kind) {
+    r.kind = kind;
+    r.problem = problem;
+    r.nextPoll = null;
+    r.phase = problem == null
+      ? 'COMPLETED'
+      : problem == 'CI_TIMEOUT' ? 'TIMED_OUT' : 'FAILED';
+    AINodeResult result = problem == null
+      ? new AINodeResult('success')
+      : AINodeResult.failure(problem, true);
+    if (problem != null)
+      result.metadata.put('errorCode', problem);
+    result.output.text = JSON.serialize(r);
+    result.output.proposalHash = AIChangeSet.hash(result.output.text);
+    return result;
+  }
+  public static AINodeResult failure(AIExecutionContext c, String code) {
+    Report r = c.ci;
+    if (r == null) {
+      r = new Report();
+      r.runId = c.runId;
+      r.stepId = c.claim?.Id;
+      c.ci = r;
+    }
+    if (
+      new Set<String>{
+          'TIMEOUT',
+          'CALLOUT_FAILED',
+          'SERVER_ERROR',
+          'RATE_LIMITED',
+          'NOT_FOUND_OR_HIDDEN'
+        }
+        .contains(code) &&
+      r.deadline != null &&
+      r.retries < Math.min(3, c.maxRetries)
+    ) {
+      r.retries++;
+      r.problem = code;
+      Integer delay = Math.max(
+        r.retries,
+        ((AICiApi.retrySeconds ?? 0) + 59) / 60
+      );
+      if (
+        delay <= 10 &&
+        AIWorkflowDispatcher.clockNow().addMinutes(delay) < r.deadline
+      )
+        return pause(r, delay);
+    }
+    return finish(r, code, 'Monitoring failure');
+  }
+  @TestVisible
+  private static Boolean passed(AICiApi.RunData data) {
+    return 'completed'.equals(data.status) && 'success'.equals(data.conclusion);
+  }
+  private static void observe(
+    Report r,
+    AICiApi.RunData data,
+    Boolean correlate
+  ) {
+    check(
+      data?.id == r.externalId && matches(r, data, correlate),
+      'CI_RUN_MISMATCH'
+    );
+    check(
+      r.attempt == null || r.attempt == data.run_attempt,
+      'CI_ATTEMPT_CHANGED'
+    );
+    r.attempt = data.run_attempt;
+    r.runNumber = data.run_number;
+    r.tested = data.head_sha;
+    r.externalStatus = clean(data.status);
+    r.conclusion = data.conclusion == null ? null : clean(data.conclusion);
+    r.started = data.run_started_at;
+    r.checked = AIWorkflowDispatcher.clockNow();
+    r.url = github(r) + '/attempts/' + r.attempt;
+    if (data.status == 'completed') {
+      r.finished = data.updated_at;
+      if (r.started != null && r.finished != null && r.finished >= r.started)
+        r.durationSeconds = (r.finished.getTime() - r.started.getTime()) / 1000;
+    }
+  }
+  private static void collect(Report r, AICiApi api) {
+    AICiApi.Jobs details = api.jobs(r.externalId, r.attempt);
+    AICiApi.Assets assets = api.artifacts(r.externalId);
+    r.jobs.clear();
+    r.artifacts.clear();
+    r.failures.clear();
+    r.truncated =
+      details.total_count > details.jobs.size() ||
+      assets.total_count > assets.artifacts.size();
+    for (AICiApi.Job job : details.jobs) {
+      check(
+        job.id > 0 &&
+          job.run_id == r.externalId &&
+          (job.run_attempt == null ||
+          job.run_attempt == r.attempt),
+        'CI_JOB_MISMATCH'
+      );
+      job.name = clean(job.name);
+      job.url = github(r) + '/job/' + job.id;
+      job.status = clean(job.status);
+      job.conclusion = job.conclusion == null ? null : clean(job.conclusion);
+      if (job.conclusion == 'failure')
+        r.failures.add(job.name);
+      List<AICiApi.JobStep> steps = new List<AICiApi.JobStep>();
+      if (job.steps != null)
+        for (AICiApi.JobStep item : job.steps) {
+          item.name = clean(item.name);
+          item.status = clean(item.status);
+          item.conclusion = item.conclusion == null
+            ? null
+            : clean(item.conclusion);
+          if (item.conclusion == 'failure' && r.failures.size() < 40)
+            r.failures.add(job.name + ' / ' + item.name);
+          if (steps.size() < 15)
+            steps.add(item);
+          else
+            r.truncated = true;
+        }
+      job.steps = steps;
+      r.jobs.add(job);
+    }
+    for (AICiApi.Asset asset : assets.artifacts) {
+      asset.name = clean(asset.name);
+      r.artifacts.add(asset);
+    }
+  }
+  public static AINodeResult execute(
+    AIExecutionContext c,
+    AIGitPublication.State s
+  ) {
+    AIGitAction.current(c);
+    policy(c);
+    AICiConfig.Policy cfg = c.ciPolicy;
+    check(
+      cfg != null &&
+        cfg.repositoryId == s.repositoryId &&
+        s.phase == 'Verified',
+      'CI_POLICY_CHANGED'
+    );
+    if (c.ci == null)
+      c.ci = initialize(c, s);
+    Report r = c.ci;
+    check(
+      c.claim.Id == r.stepId && s.revision == r.published && r.runId == s.run,
+      'CI_STALE_CHECKPOINT'
+    );
+    if (r.deadline <= AIWorkflowDispatcher.clockNow() || r.polls >= 32)
+      return finish(r, 'CI_TIMEOUT', 'Monitoring failure');
+    if (r.nextPoll != null && r.nextPoll > AIWorkflowDispatcher.clockNow())
+      return pause(
+        r,
+        Math.max(
+          1,
+          Integer.valueOf(
+            (r.nextPoll.getTime() -
+            AIWorkflowDispatcher.clockNow().getTime() +
+            59999) / 60000
+          )
+        )
+      );
+    AIGitPublication.verifyCI(r);
+    AICiApi api = new AICiApi(r.owner, r.repo);
+    AICiApi.Workflow w = api.workflow(r.workflowId);
+    check(
+      w.id == r.workflowId && w.state == 'active' && cfg.path.equals(w.path),
+      'CI_WORKFLOW_CHANGED'
+    );
+    livePull(r);
+    if (r.phase == 'VALIDATING') {
+      check(
+        cfg.blobSha == AICiConfig.fingerprint(cfg, r.published),
+        'CI_WORKFLOW_CHANGED'
+      );
+      if (r.event == 'workflow_dispatch') {
+        r.since = AIWorkflowDispatcher.clockNow().addSeconds(-1);
+        r.phase = 'DISPATCHING';
+        return pause(r, 0);
+      }
+      r.phase = 'DISCOVERING_RUN';
+    }
+    if (r.phase == 'DISPATCHING') {
+      check(
+        cfg.blobSha == AICiConfig.fingerprint(cfg, null),
+        'CI_WORKFLOW_CHANGED'
+      );
+      AIGitPublication.verifyCI(r);
+      livePull(r);
+      AIGitPublication.beforePull(c, s);
+      r.since = AIWorkflowDispatcher.clockNow().addSeconds(-1);
+      r.phase = 'WAITING_FOR_RUN';
+      dispatchContext = c;
+      try {
+        AICiApi.Dispatched receipt = api.dispatch(c);
+        r.externalId = receipt.workflow_run_id;
+        if (r.externalId != null)
+          c.externalReceipt = 'GitHub Actions run ' + github(r);
+      } catch (AIChangeSet.InvalidException e) {
+        if (
+          !new Set<String>{
+              'TIMEOUT',
+              'SERVER_ERROR',
+              'CALLOUT_FAILED',
+              'INVALID_RESPONSE',
+              'RESPONSE_TOO_LARGE'
+            }
+            .contains(e.getMessage())
+        )
+          throw e;
+        r.problem = 'CI_DISPATCH_UNCONFIRMED';
+      } finally {
+        dispatchContext = null;
+      }
+      return pause(r, cfg.intervalMinutes);
+    }
+    r.polls++;
+    r.checked = AIWorkflowDispatcher.clockNow();
+    if (r.externalId == null)
+      r.externalId = discover(r, api.runs(r), cfg.correlation == true);
+    if (r.externalId == null) {
+      r.phase = 'DISCOVERING_RUN';
+      return pause(r, cfg.intervalMinutes);
+    }
+    AICiApi.RunData data = api.getRun(r.externalId);
+    observe(r, data, cfg.correlation == true);
+    r.problem = null;
+    if (data.status != 'completed') {
+      check(
+        new Set<String>{
+            'queued',
+            'in_progress',
+            'requested',
+            'waiting',
+            'pending'
+          }
+          .contains(data.status),
+        'CI_UNKNOWN_STATUS'
+      );
+      r.phase = 'MONITORING';
+      return pause(r, cfg.intervalMinutes);
+    }
+    r.phase = 'COLLECTING_RESULTS';
+    collect(r, api);
+    AICiApi.RunData finalRun = api.getRun(r.externalId);
+    check(
+      finalRun.status == 'completed' &&
+        finalRun.conclusion == data.conclusion &&
+        finalRun.run_attempt == r.attempt &&
+        matches(r, finalRun, cfg.correlation == true),
+      'CI_ATTEMPT_CHANGED'
+    );
+    AIGitPublication.verifyCI(r);
+    livePull(r);
+    if (r.deadline <= AIWorkflowDispatcher.clockNow())
+      return finish(r, 'CI_TIMEOUT', 'Monitoring failure');
+    if (passed(data))
+      return finish(r, null, 'Workflow succeeded');
+    AINodeResult result = finish(r, 'CI_GATE_FAILED', 'Workflow did not pass');
+    if (
+      c.workflow.getNode(c.currentNode).config.get('analyzeFailure') == true
+    ) {
+      result.fatal = false;
+      result.nextNode = AITransitionService.resolve(
+        c,
+        c.workflow.getNode(c.currentNode),
+        result
+      );
+    }
+    return result;
+  }
+  public static String view(Id runId, Id stepId, Boolean refresh) {
+    AI_Run__c row = AIRunService.state(runId);
+    AIExecutionContext c = AIExecutionContext.load(row);
+    AI_Step_Run__c claim = [
+      SELECT Status__c, Node_Key__c
+      FROM AI_Step_Run__c
+      WHERE
+        Id = :stepId
+        AND Run__c = :runId
+        AND Node_Type__c = 'runAutomatedTests'
+      WITH USER_MODE
+    ];
+    Report r = c.ci;
+    if (r == null || r.stepId != stepId)
+      return row.Status__c == 'Cancelled'
+        ? '{"phase":"CANCELLED","problem":"External execution may continue"}'
+        : null;
+    if (row.Status__c == 'Cancelled' && claim.Status__c != 'Completed') {
+      r.phase = 'CANCELLED';
+      r.problem = 'External execution may continue';
+      return JSON.serialize(r);
+    }
+    if (refresh == true && r.approval != null) {
+      try {
+        policy(c);
+        AIGitPublication.verifyCI(r);
+        livePull(r);
+        AICiApi api = new AICiApi(r.owner, r.repo);
+        if (
+          r.externalId == null &&
+          r.phase != 'DISPATCHING' &&
+          r.phase != 'VALIDATING'
+        )
+          r.externalId = discover(
+            r,
+            api.runs(r),
+            c.ciPolicy.correlation == true
+          );
+        if (r.externalId != null)
+          observe(r, api.getRun(r.externalId), c.ciPolicy.correlation == true);
+      } catch (AIChangeSet.InvalidException e) {
+        r.problem = e.getMessage();
+        r.phase = 'STALE_OR_UNVERIFIED';
+      }
+    }
+    return JSON.serialize(r);
+  }
+}

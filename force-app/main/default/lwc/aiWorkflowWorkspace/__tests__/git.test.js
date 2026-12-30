@@ -17,3 +17,19 @@ it("keeps publication and context references stable across renames", () => {
     draft: true
   });
 });
+
+it("renames CI dependencies without changing monitoring mode", () => {
+  const pub = createNode("publishChanges", []),
+    pr = createNode("createPullRequest", [pub]),
+    ci = createNode("runAutomatedTests", [pub, pr]);
+  ci.config.sourceNodeId = pub.id;
+  ci.config.pullNodeId = pr.id;
+  const graph = { nodes: [pub, pr, ci] };
+  expect(references(graph, pr.id)).toContain(ci);
+  const renamed = replaceNode(graph, 1, { ...pr, id: "pull" });
+  expect(renamed.nodes[2].config).toEqual({
+    sourceNodeId: pub.id,
+    pullNodeId: "pull",
+    mode: "MONITOR_EXISTING_RUN"
+  });
+});

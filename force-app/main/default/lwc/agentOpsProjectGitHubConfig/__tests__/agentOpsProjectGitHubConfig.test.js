@@ -1,3 +1,15 @@
+import ciWorkflows from "@salesforce/apex/AIProjectGitHubController.ciWorkflows";
+import configureCI from "@salesforce/apex/AIProjectGitHubController.configureCI";
+jest.mock(
+  "@salesforce/apex/AIProjectGitHubController.ciWorkflows",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+jest.mock(
+  "@salesforce/apex/AIProjectGitHubController.configureCI",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
 import { createElement } from "lwc";
 import Component from "c/agentOpsProjectGitHubConfig";
 import { getRecord } from "lightning/uiRecordApi";
@@ -152,4 +164,26 @@ it("refreshes after a standard Salesforce edit", async () => {
   await flush();
   expect(getInput("repo").value).toBe("updated");
   expect(find("lightning-badge").label).toBe("Not Verified");
+});
+
+it("selects approved project CI by id and defaults to monitoring", async () => {
+  await mount({ ...config, canManageCI: true });
+  ciWorkflows.mockResolvedValue(JSON.stringify([{ label: "CI", value: "42" }]));
+  button("Load workflows").click();
+  await flush();
+  const picker = Array.from(
+    el.shadowRoot.querySelectorAll("lightning-combobox")
+  ).find((x) => x.name === "workflowId");
+  expect(picker.options[0].value).toBe("42");
+  picker.dispatchEvent(new CustomEvent("change", { detail: { value: "42" } }));
+  await flush();
+  configureCI.mockResolvedValue(config);
+  button("Save testing policy").click();
+  await flush();
+  expect(JSON.parse(configureCI.mock.calls[0][0].settings)).toMatchObject({
+    workflowId: 42,
+    mode: "MONITOR_EXISTING_RUN",
+    minutes: 30,
+    intervalMinutes: 1
+  });
 });

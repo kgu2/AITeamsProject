@@ -61,3 +61,7 @@ Require a successful upstream publication on every path. Block target advancemen
 ## Step 5.8 workflow safeguards
 
 Keep the protected approval and Salesforce Files authoritative. Only the initiating reviewer may authorize workflow GitHub writes. Reuse the retry budget and original deadline when resuming a failed PR. Retain historical attempts and never replay an uncertain PR creation. Cancellation can record a returned receipt without reactivating the run. Preserve the seven objects and existing permission model. See [gap analysis, operating limits and verification](workflow-safeguards.md).
+
+## Step 5.9 GitHub Actions
+
+Default to monitoring and require explicit opt-in at project, action and approval for dispatch. Persist dispatch intent before the call and reconcile ambiguous outcomes without replay. Reject uncertain run identity and changed attempts. A failure analysis route must end Failed. Store bounded metadata and trusted links instead of raw redirected archives. See [configuration, evidence and limits](github-actions.md).

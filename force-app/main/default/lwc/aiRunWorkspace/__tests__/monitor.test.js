@@ -1,3 +1,9 @@
+import testStatus from "@salesforce/apex/AIRunController.testStatus";
+jest.mock(
+  "@salesforce/apex/AIRunController.testStatus",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
 import retryPull from "@salesforce/apex/AIRunController.retryPull";
 jest.mock(
   "@salesforce/apex/AIRunController.retryPull",
@@ -488,4 +494,33 @@ it("confirms a PR-only retry and sends only the failed attempt and run", async (
   btn("Retry Pull Request").click();
   await flush();
   expect(retryPull).toHaveBeenCalledWith({ runId: "r", stepId: "step" });
+});
+
+it("shows CI evidence and refreshes without a dispatch", async () => {
+  detail.mockResolvedValue({
+    ...done,
+    attempts: [{ ...done.attempts[0], Node_Type__c: "runAutomatedTests" }]
+  });
+  testStatus
+    .mockResolvedValueOnce(
+      JSON.stringify({
+        phase: "FAILED",
+        conclusion: "failure",
+        failures: ["Unit / Assertions"],
+        jobs: [{ id: 1, name: "Unit", steps: [] }]
+      })
+    )
+    .mockResolvedValueOnce(JSON.stringify({ phase: "STALE_OR_UNVERIFIED" }));
+  await select();
+  root.querySelector('[data-step="second"]').click();
+  await flush();
+  expect(root.textContent).toContain("Unit / Assertions");
+  btn("Refresh Test Status").click();
+  await flush();
+  expect(testStatus).toHaveBeenLastCalledWith({
+    runId: "r",
+    stepId: "second",
+    refresh: true
+  });
+  expect(root.textContent).toContain("STALE_OR_UNVERIFIED");
 });

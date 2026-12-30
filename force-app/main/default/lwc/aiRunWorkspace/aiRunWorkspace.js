@@ -1,3 +1,4 @@
+import testStatus from "@salesforce/apex/AIRunController.testStatus";
 import retryPull from "@salesforce/apex/AIRunController.retryPull";
 import pullStatus from "@salesforce/apex/AIRunController.pullStatus";
 import { LightningElement, wire } from "lwc";
@@ -352,7 +353,11 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
       const updated = t.groups
         .flatMap((g) => g.items)
         .find((a) => a.Id === this.attempt.Id);
-      if (updated && updated.Status__c !== this.attempt.Status__c)
+      if (
+        updated &&
+        (updated.Status__c !== this.attempt.Status__c ||
+          updated.Node_Type__c === "runAutomatedTests")
+      )
         await this.loadAttempt(updated);
     }
   }
@@ -456,6 +461,10 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
       return;
     }
     const data = await inspect({ runId, stepId: item.Id });
+    const ci =
+      item.Node_Type__c === "runAutomatedTests"
+        ? await this.getCI(runId, item.Id, false)
+        : null;
     const pull =
       item.Node_Type__c === "createPullRequest" &&
       item.Status__c === "Completed"
@@ -466,7 +475,38 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
     if (runId !== this.runId || this.linked) return;
     this.attempt = item;
     this.reviewTarget = null;
-    this.artifact = { ...data, pull, trace: this.traceText(data.toolTrace) };
+    this.artifact = {
+      ...data,
+      ci,
+      staticOutput: item.Node_Type__c === "agent",
+      pull,
+      trace: this.traceText(data.toolTrace)
+    };
+  }
+  async getCI(runId, stepId, refresh) {
+    const raw = await testStatus({ runId, stepId, refresh });
+    if (!raw) return { phase: "Awaiting first checkpoint" };
+    const r = JSON.parse(raw);
+    return {
+      ...r,
+      mode: r.mode,
+      summary: (r.failures || []).join(" / "),
+      jobs: (r.jobs || []).map((j) => ({
+        ...j,
+        details: (j.steps || [])
+          .map((s) => s.name + " - " + (s.conclusion || s.status))
+          .join(", ")
+      }))
+    };
+  }
+  refreshCI() {
+    const runId = this.runId,
+      stepId = this.attempt.Id;
+    return this.request(async () => {
+      const ci = await this.getCI(runId, stepId, true);
+      if (this.runId === runId && this.attempt?.Id === stepId)
+        this.artifact = { ...this.artifact, ci };
+    });
   }
   retryPublicationPull() {
     const runId = this.runId,

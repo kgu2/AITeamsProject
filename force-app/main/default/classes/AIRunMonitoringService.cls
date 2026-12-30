@@ -510,14 +510,16 @@ public with sharing class AIRunMonitoringService {
         String code = s.Error_Code__c;
         result.put(
           'error',
-          code == 'BASE_ADVANCED_REFRESH_PROPOSAL'
-            ? 'Target advanced. Start a new run and review the new base.'
-            : code == 'FORBIDDEN' ||
-                code == 'UNAUTHORIZED'
-                ? 'Check repository access and token permissions. A PR retry reuses the published commit.'
-                : code == 'PR_UNCONFIRMED_CHECK_GITHUB'
-                    ? 'Inspect GitHub. Retry will only search for the existing PR.'
-                    : 'Inspect the feature branch and any existing PR before resubmitting. No rollback was attempted.'
+          s.Node_Type__c == 'runAutomatedTests'
+            ? 'Check CI status and the pinned workflow. No automatic remediation or external cancellation.'
+            : code == 'BASE_ADVANCED_REFRESH_PROPOSAL'
+                ? 'Target advanced. Start a new run and review the new base.'
+                : code == 'FORBIDDEN' ||
+                    code == 'UNAUTHORIZED'
+                    ? 'Check repository access and token permissions. A PR retry reuses the published commit.'
+                    : code == 'PR_UNCONFIRMED_CHECK_GITHUB'
+                        ? 'Inspect GitHub. Retry will only search for the existing PR.'
+                        : 'Inspect the feature branch and any existing PR before resubmitting. No rollback was attempted.'
         );
       }
     }

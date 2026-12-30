@@ -1,5 +1,11 @@
 # AgentOps implementation status
 
+## Step 5.9 GitHub Actions
+
+Deployed to Creative via validation 0Afaj00000wlLijCAE (205/205 Apex tests) and quick deployment 0Afaj00000wl7r5CAA. All 94 local Jest tests passed. Existing hourly recovery job 08eaj00001KJ1XRAA1 remained scheduled.
+
+The optional Run Automated Tests gate monitors push or PR executions or dispatches an approved workflow. Existing projects default to disabled. See [configuration, recovery and manual verification](github-actions.md). GitHub tests used mocks. Live CI verification remains pending an authorized repository pipeline and change.
+
 ## Step 5.8 workflow safeguards
 
 Creative validation 0Afaj00000wh2pyCAA passed 191/191 AgentOps Apex tests across 24 classes. Quick deployment 0Afaj00000whFVSCA2 succeeded using that validation. Coverage included 232/246 locations for AIWorkflowValidator, 533/551 for AIGitPublication, 336/347 for AIGitPull, 512/565 for AIRunService and 303/368 for AIWorkflowDispatcher. Jest passed 91/91 tests across ten suites and ESLint passed. The original hourly job 08eaj00001KJ1XRAA1 remained WAITING with a next fire time. No live GitHub mutations or live end-to-end run were performed.

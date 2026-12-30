@@ -92,6 +92,11 @@ public with sharing class AIWorkflowValidator {
           r.fail(n.id, e.getMessage());
         }
       } else if (AIGitAction.supports(n.type)) {
+        if (
+          n.type == 'runAutomatedTests' &&
+          n.config.get('analyzeFailure') == true
+        )
+          required.add('failure');
         required.add('success');
       } else if (n.type == 'approval') {
         required.add('approved');
@@ -198,10 +203,21 @@ public with sharing class AIWorkflowValidator {
       if (AIGitAction.supports(node.type) && !gitKinds.add(node.type))
         r.fail(
           node.id,
-          'Only one publication and one pull request are supported per workflow.'
+          'Only one publication, one PR and one automated test step are supported per workflow.'
         );
       if (AIGitAction.supports(node.type)) {
         try {
+          if (
+            node.type == 'runAutomatedTests' &&
+            node.config.get('analyzeFailure') == true &&
+            producers.contains(
+              d.getNode(node.transitions.get('failure'))?.agentKey
+            )
+          )
+            r.fail(
+              node.id,
+              'Choose a text analysis agent for failed CI results.'
+            );
           for (String key : AIGitAction.sources(d, node)) {
             AIWorkflowDefinition.Node src = d.getNode(key);
             Map<String, List<String>> bypass = new Map<String, List<String>>(
@@ -233,9 +249,11 @@ public with sharing class AIWorkflowValidator {
         } catch (Exception e) {
           r.fail(
             node.id,
-            node.type == 'publishChanges'
-              ? 'Select an upstream human approval with a GitHub Change Set source.'
-              : 'Select an upstream Publish Approved Changes step, up to six distinct agent summaries, valid templates and a Boolean draft setting.'
+            node.type == 'runAutomatedTests'
+              ? 'Choose a publication and matching optional PR, mode and timeout. Failure analysis must route both agent outcomes to Failed.'
+              : node.type == 'publishChanges'
+                  ? 'Select an upstream human approval with a GitHub Change Set source.'
+                  : 'Select an upstream Publish Approved Changes step, up to six distinct agent summaries, valid templates and a Boolean draft setting.'
           );
         }
       }

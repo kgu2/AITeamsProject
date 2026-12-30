@@ -162,6 +162,18 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
             (pr.config.get('draft') == false ? 'ready-for-review' : 'draft') +
             ' pull request with requirement and agent summaries.';
     }
+    if (c.ciPolicy != null && s.workflowNotice != null) {
+      AICiGate.policy(c);
+      s.workflowNotice +=
+        ' Automated tests: ' +
+        c.ciPolicy.name +
+        ' (' +
+        c.ciPolicy.mode +
+        '). ' +
+        (c.ciPolicy.mode == 'DISPATCH_WORKFLOW'
+          ? 'Approval authorizes a live GitHub Actions dispatch on this feature branch.'
+          : 'AgentOps will only monitor existing CI.');
+    }
     s.repositoryId = artifact(s).evidence.repositoryId;
     save(s);
   }
@@ -361,6 +373,26 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     );
     save(s);
   }
+  public static void verifyCI(AICiGate.Report r) {
+    AI_Approval__c row = read(r.approval, false);
+    State s = state(row);
+    check(
+      s.phase == 'Verified' &&
+        s.run == r.runId &&
+        s.revision == r.published &&
+        s.publicationStep == r.publicationStep &&
+        s.repositoryId == r.repositoryId &&
+        s.branch.equals(r.branch) &&
+        row.Run__r.Requirement__r.Project__c == s.snap.projectId &&
+        AIToolLoop.current(s.snap) &&
+        AIProjectGitHubService.editable(s.snap.projectId),
+      'CI_PUBLICATION_CHANGED'
+    );
+    AIGitPublication worker = new AIGitPublication(r.approval);
+    worker.work = s;
+    worker.base();
+    check(worker.head() == s.revision, 'CI_BRANCH_CHANGED');
+  }
   public static AINodeResult action(
     AIExecutionContext c,
     Id key,
@@ -371,6 +403,7 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     AI_Approval__c row = read(key, false);
     State s = state(row);
     permission(row, s, 'In Progress');
+    AICiGate.policy(c);
     String gate = (String) pub.config.get('sourceNodeId');
     AIExecutionContext.NodeOutput dev = c.outputs.get(
       (String) c.workflow.getNode(gate).config.get('changeSetSourceNodeId')
@@ -441,6 +474,9 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
           published.snap.branch.equals(s.snap.branch),
         'PUBLICATION_MISMATCH'
       );
+      if (c.workflow.getNode(c.currentNode).type == 'runAutomatedTests') {
+        return AICiGate.execute(c, s);
+      }
       if (c.pullNonce == null) {
         c.pullNonce = EncodingUtil.convertToHex(Crypto.generateAesKey(128));
         r.checkpoint = true;

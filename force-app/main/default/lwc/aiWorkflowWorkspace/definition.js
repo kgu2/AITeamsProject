@@ -3,6 +3,7 @@ export const names = {
   agent: ["success", "failure"],
   decision: ["match", "otherwise"],
   approval: ["approved"],
+  runAutomatedTests: ["success"],
   publishChanges: ["success"],
   createPullRequest: ["success"],
   end: []
@@ -70,6 +71,10 @@ export function createNode(type, nodes) {
     node.label = "Publish Approved Changes";
     node.config = {};
   }
+  if (type === "runAutomatedTests") {
+    node.label = "Run Automated Tests";
+    node.config = { mode: "MONITOR_EXISTING_RUN" };
+  }
   if (type === "createPullRequest") {
     node.label = "Create Pull Request";
     node.config = { draft: true };
@@ -91,7 +96,8 @@ export function references(graph, id) {
   return graph.nodes.filter(
     (n) =>
       n.id !== id &&
-      (n.config?.sourceNodeId === id ||
+      (n.config?.pullNodeId === id ||
+        n.config?.sourceNodeId === id ||
         n.config?.contextNodeIds?.includes(id) ||
         Object.values(n.transitions || {}).includes(id) ||
         (n.type === "approval" &&
@@ -121,6 +127,8 @@ export function replaceNode(graph, index, next) {
     const n = i === index ? next : item;
     if (!renamed) return n;
     const copy = { ...n };
+    if (n.config?.pullNodeId === old.id)
+      copy.config = { ...n.config, pullNodeId: next.id };
     if (n.config?.sourceNodeId === old.id)
       copy.config = { ...n.config, sourceNodeId: next.id };
     if (n.config?.contextNodeIds?.includes(old.id))

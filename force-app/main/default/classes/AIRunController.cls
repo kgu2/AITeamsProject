@@ -1,5 +1,15 @@
 public with sharing class AIRunController {
   @AuraEnabled
+  public static String testStatus(Id runId, Id stepId, Boolean refresh) {
+    try {
+      return AICiGate.view(runId, stepId, refresh);
+    } catch (Exception e) {
+      throw new AuraHandledException(
+        'Test status unavailable. Check project and run access.'
+      );
+    }
+  }
+  @AuraEnabled
   public static void retryPull(Id runId, Id stepId) {
     try {
       AIRunService.retryPull(runId, stepId);

@@ -167,12 +167,16 @@ public class AIGitPublicationTest {
   }
   @future(callout=true)
   private static void advanceCheckpoint(Id run) {
+    if (run == null)
+      run = [SELECT Id FROM AI_Run__c LIMIT 1].Id;
     AIWorkflowDispatcher.simulate = true;
     Test.setMock(HttpCalloutMock.class, new Mock());
     Assert.areEqual('In Progress', step(run));
   }
   @future(callout=true)
   private static void generate(Id run, Boolean last) {
+    if (run == null)
+      run = [SELECT Id FROM AI_Run__c LIMIT 1].Id;
     AIWorkflowDispatcher.simulate = true;
     Test.setMock(HttpCalloutMock.class, new Mock());
     Assert.areEqual('In Progress', step(run));
@@ -185,6 +189,9 @@ public class AIGitPublicationTest {
     setupWorkflow(false);
   }
   public static void setupWorkflow(Boolean actions) {
+    setupWorkflow(actions, null);
+  }
+  public static void setupWorkflow(Boolean actions, String ciMode) {
     AIWorkflowTest.grant();
     System.runAs(new User(Id = UserInfo.getUserId())) {
       insert new AI_Agent__c(
@@ -216,6 +223,18 @@ public class AIGitPublicationTest {
             '{"id":"done"',
             '{"id":"pub","type":"publishChanges","config":{"sourceNodeId":"review"},"transitions":{"success":"pr"}},{"id":"pr","type":"createPullRequest","config":{"sourceNodeId":"pub","contextNodeIds":["qa"]},"transitions":{"success":"done"}},{"id":"done"'
           );
+      if (ciMode != null) {
+        w.Definition_JSON__c = w.Definition_JSON__c.replace(
+            '"success":"pr"',
+            '"success":"ci"'
+          )
+          .replace(
+            '{"id":"pr","type":"createPullRequest","config":{"sourceNodeId":"pub","contextNodeIds":["qa"]}',
+            '{"id":"ci","type":"runAutomatedTests","config":{"sourceNodeId":"pub","mode":"' +
+              ciMode +
+              '"}'
+          );
+      }
       insert w;
       Assert.isTrue(AIWorkflowService.publish(w.Id).isValid);
       AI_Project__c p = new AI_Project__c(
@@ -243,12 +262,17 @@ public class AIGitPublicationTest {
         Workflow__c = w.Id
       );
       insert q;
-      Id run = AIRunService.initialize(q.Id);
-      AIWorkflowDispatcher.simulate = true;
-      AIWorkflowDispatcher.start(run);
-      AIWorkflowDispatcher.claim(run, run);
-      step(run);
-      AIWorkflowDispatcher.claim(run, run);
+      Id run;
+      if (ciMode != null) {
+        AICiTest.startCI(q.Id, p.Id, ciMode);
+      } else {
+        run = AIRunService.initialize(q.Id);
+        AIWorkflowDispatcher.simulate = true;
+        AIWorkflowDispatcher.start(run);
+        AIWorkflowDispatcher.claim(run, run);
+        step(run);
+        AIWorkflowDispatcher.claim(run, run);
+      }
       advanceCheckpoint(run);
       advanceCheckpoint(run);
       advanceCheckpoint(run);

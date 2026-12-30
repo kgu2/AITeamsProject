@@ -45,6 +45,65 @@
           </option>
         </select></label
       >
+      <template lwc:if={isCI}>
+        <p>
+          Uses the test workflow approved on the requirement's project. Mode and
+          input must match that project.
+        </p>
+        <label
+          >Optional pull request<select
+            name="pullNodeId"
+            class="slds-select"
+            onchange={ciOption}
+          >
+            <option value="">None (monitor push)</option>
+            <option for:each={pulls} for:item="pr" key={pr.id} value={pr.id}>
+              {pr.id}
+            </option>
+          </select></label
+        >
+        <label
+          >Execution mode<select
+            name="mode"
+            class="slds-select"
+            onchange={ciOption}
+          >
+            <option value="MONITOR_EXISTING_RUN">Monitor existing CI</option>
+            <option value="DISPATCH_WORKFLOW">
+              Dispatch approved workflow
+            </option>
+          </select></label
+        >
+        <label lwc:if={dispatchCI}
+          ><input
+            type="checkbox"
+            name="correlation"
+            checked={cfg.correlation}
+            onchange={ciOption}
+          />
+          Send agentops_execution identifier</label
+        >
+        <label
+          >Timeout in minutes (blank inherits project)<input
+            class="slds-input"
+            name="minutes"
+            type="number"
+            min="1"
+            max="30"
+            value={cfg.minutes}
+            onchange={ciOption}
+        /></label>
+        <label
+          ><input
+            type="checkbox"
+            name="analyzeFailure"
+            checked={cfg.analyzeFailure}
+            onchange={ciOption}
+          />
+          Send unsuccessful CI results to an analysis agent before ending
+          Failed</label
+        >
+      </template>
       <template lwc:if={isPull}>
         <label
           ><input

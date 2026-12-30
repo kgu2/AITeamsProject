@@ -42,6 +42,8 @@ public with sharing class AIExecutionContext {
       );
   }
   public Id runId;
+  public AICiConfig.Policy ciPolicy;
+  public AICiGate.Report ci;
   public Integer gitRecoveries;
   public String pullNonce;
   public Boolean reconcileOnly;

@@ -71,6 +71,10 @@ public with sharing class AIProjectGitHubService {
   ) {
     for (AI_Project__c p : rows) {
       AI_Project__c old = prior?.get(p.Id);
+      if (old == null || !config(old).equals(config(p)))
+        p.CI_Config__c = null;
+      else if (!AICiConfig.permitted(p))
+        p.CI_Config__c = old.CI_Config__c;
       String issue = problem(p);
       if (issue != null) {
         p.addError(issue);
@@ -149,7 +153,7 @@ public with sharing class AIProjectGitHubService {
       ]
       .isEmpty();
   }
-  private static AI_Project__c checked(
+  public static AI_Project__c checked(
     Id recordId,
     String expected,
     Boolean lockRow,
@@ -180,6 +184,10 @@ public with sharing class AIProjectGitHubService {
       'status' => p.GitHub_Connection_Status__c,
       'checked' => p.GitHub_Last_Connection_Check__c,
       'version' => version(p),
+      'ciPolicy' => AICiConfig.read(recordId),
+      'canManageCI' => FeatureManagement.checkPermission(
+        'Manage_AI_Workflows'
+      ) && editable(recordId),
       'canEdit' => editable(recordId)
     };
   }

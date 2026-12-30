@@ -243,6 +243,89 @@
             </template>
             <h2 lwc:else>Attempt details</h2>
             <section lwc:if={artifact} class="inspect">
+              <p lwc:if={artifact.staticOutput}>
+                AI-generated assessment or output. Automated execution is
+                recorded separately.
+              </p>
+              <section lwc:if={artifact.ci} class="slds-box slds-hyphenate">
+                <h3 class="slds-text-heading_small">
+                  GitHub Actions &middot; {artifact.ci.workflowName}
+                </h3>
+                <p>
+                  {artifact.ci.owner}/{artifact.ci.repo} &middot;
+                  {artifact.ci.mode} &middot; {artifact.ci.event}
+                </p>
+                <p>
+                  AgentOps checkpoint {artifact.ci.phase} &middot;
+                  {artifact.ci.kind}
+                </p>
+                <p>
+                  GitHub run #{artifact.ci.runNumber} (ID
+                  {artifact.ci.externalId}) &middot; Attempt
+                  {artifact.ci.attempt}
+                </p>
+                <p>
+                  GitHub status {artifact.ci.externalStatus} &middot; Conclusion
+                  {artifact.ci.conclusion}
+                </p>
+                <p>Published {artifact.ci.published}</p>
+                <p>GitHub run SHA {artifact.ci.tested}</p>
+                <p lwc:if={artifact.ci.prNumber}>
+                  PR #{artifact.ci.prNumber} &middot; Merge context
+                  {artifact.ci.mergeSha}
+                </p>
+                <p>
+                  Duration (seconds) {artifact.ci.durationSeconds} &middot;
+                  Polls {artifact.ci.polls} &middot; Retries
+                  {artifact.ci.retries}
+                </p>
+                <p>
+                  Last check {artifact.ci.checked} &middot; Next
+                  {artifact.ci.nextPoll} &middot; Deadline
+                  {artifact.ci.deadline}
+                </p>
+                <p class="slds-text-color_error" role="alert">
+                  {artifact.ci.problem} {artifact.ci.summary}
+                </p>
+                <p lwc:if={artifact.ci.truncated}>
+                  Partial metadata. Open GitHub for full details.
+                </p>
+                <article
+                  for:each={artifact.ci.jobs}
+                  for:item="job"
+                  key={job.id}
+                >
+                  <a href={job.url} target="_blank" rel="noopener noreferrer"
+                    >{job.name}</a
+                  >
+                  &middot; {job.status} {job.conclusion}
+                  <p>{job.details}</p>
+                </article>
+                <p
+                  for:each={artifact.ci.artifacts}
+                  for:item="asset"
+                  key={asset.id}
+                >
+                  Artifact {asset.name} ({asset.size_in_bytes} bytes)
+                </p>
+                <a
+                  lwc:if={artifact.ci.url}
+                  href={artifact.ci.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  >Open GitHub Actions Run</a
+                >
+                <lightning-button
+                  label="Refresh Test Status"
+                  onclick={refreshCI}
+                  disabled={busy}
+                ></lightning-button>
+                <p>
+                  Refresh checks GitHub without changing the saved result or
+                  dispatching another run. GitHub may continue after
+                  cancellation.
+                </p>
+              </section>
               <section
                 lwc:if={artifact.pull}
                 class="slds-box slds-m-bottom_medium slds-hyphenate"

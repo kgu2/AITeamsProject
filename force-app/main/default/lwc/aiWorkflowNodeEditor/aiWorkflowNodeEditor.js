@@ -18,14 +18,42 @@ export default class AiWorkflowNodeEditor extends LightningElement {
   activeFilter = {
     criteria: [{ fieldPath: "IsActive", operator: "eq", value: true }]
   };
+  get isCI() {
+    return this.node.type === "runAutomatedTests";
+  }
+  get dispatchCI() {
+    return this.cfg.mode === "DISPATCH_WORKFLOW";
+  }
+  get pulls() {
+    return this.nodes.filter(
+      (n) =>
+        n.type === "createPullRequest" &&
+        n.config?.sourceNodeId === this.cfg.sourceNodeId &&
+        this.upstream(n)
+    );
+  }
+  ciOption(e) {
+    const { name, value, checked, type } = e.target;
+    const config = { ...this.cfg },
+      transitions = { ...this.node.transitions };
+    if (type === "checkbox") config[name] = checked;
+    else if (!value) delete config[name];
+    else if (name === "minutes") config.minutes = Number(value);
+    else config[name] = value;
+    if (!config.analyzeFailure) delete transitions.failure;
+    if (config.mode !== "DISPATCH_WORKFLOW") delete config.correlation;
+    this.emit({ ...this.node, config, transitions });
+  }
   get isPull() {
     return this.node.type === "createPullRequest";
   }
   get gitAction() {
-    return this.isPull || this.node.type === "publishChanges";
+    return this.isCI || this.isPull || this.node.type === "publishChanges";
   }
   get sourceLabel() {
-    return this.isPull ? "Publication source step" : "Change-set approval step";
+    return this.isCI || this.isPull
+      ? "Publication source step"
+      : "Change-set approval step";
   }
   upstream(n) {
     if (this.reachable(this.node.id, n.id)) return false;
@@ -46,7 +74,7 @@ export default class AiWorkflowNodeEditor extends LightningElement {
     return this.nodes
       .filter((n) => {
         if (!this.upstream(n)) return false;
-        return this.isPull
+        return this.isCI || this.isPull
           ? n.type === "publishChanges"
           : n.type === "approval" && n.config?.changeSetSourceNodeId;
       })
@@ -219,13 +247,15 @@ export default class AiWorkflowNodeEditor extends LightningElement {
     return this.types.map((value) => ({
       value,
       label:
-        value === "publishChanges"
-          ? "Publish Approved Changes"
-          : value === "createPullRequest"
-            ? "Create Pull Request"
-            : value === "approval"
-              ? "Human Approval"
-              : value,
+        value === "runAutomatedTests"
+          ? "Run Automated Tests"
+          : value === "publishChanges"
+            ? "Publish Approved Changes"
+            : value === "createPullRequest"
+              ? "Create Pull Request"
+              : value === "approval"
+                ? "Human Approval"
+                : value,
       selected: value === this.node.type
     }));
   }
@@ -356,6 +386,8 @@ export default class AiWorkflowNodeEditor extends LightningElement {
       delete updated.agentKey;
       delete updated.config;
       delete updated.outcome;
+      if (type === "runAutomatedTests")
+        updated.config = { mode: "MONITOR_EXISTING_RUN" };
       if (type === "createPullRequest") updated.config = { draft: true };
       if (type === "approval")
         updated.config = { assignment: "runInitiator", instructions: "" };
@@ -378,6 +410,8 @@ export default class AiWorkflowNodeEditor extends LightningElement {
               "path",
               "operator",
               "assignment",
+              "mode",
+              "pullNodeId",
               "sourceNodeId",
               "revisionTargetNodeId",
               "changeSetSourceNodeId"
@@ -396,6 +430,7 @@ export default class AiWorkflowNodeEditor extends LightningElement {
   config(e) {
     const { name, value } = e.target;
     const config = { ...this.cfg };
+    if (this.isCI && name === "sourceNodeId") delete config.pullNodeId;
     if (name === "maxTokens" && !value) delete config.maxTokens;
     else
       config[name] =

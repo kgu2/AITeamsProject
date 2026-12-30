@@ -87,3 +87,7 @@ The workflow engine routes optional publishChanges and createPullRequest nodes t
 ## Step 5.8 workflow safeguards
 
 Existing run snapshots now carry proposal input versions for successful downstream agents. Approval checks those inputs on new publication runs. Git writes recheck the executing principal and completed gate. The same dispatcher can resume a publication phase or retry only a failed PR. Run inspection shows superseded attempts, receipts and source references. See [gap analysis, operating limits and verification](workflow-safeguards.md).
+
+## Step 5.9 GitHub Actions
+
+AICiConfig pins one reviewed test workflow in the protected project policy. AICiApi uses the existing Named Credential and client. AICiGate runs inside the existing claimed GitHub action, checks the sealed publication and optional PR, and stores a versioned result File for downstream consumers. Queueable handoffs and the existing recovery sweep handle waiting. AI summaries remain distinct from external conclusions. See [configuration, evidence and limits](github-actions.md).

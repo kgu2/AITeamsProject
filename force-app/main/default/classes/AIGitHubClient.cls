@@ -64,6 +64,21 @@ public with sharing class AIGitHubClient {
       throw new AIChangeSet.InvalidException('ACTION_REQUIRED');
     return send(parts, null, AIGitPull.Pull.class, result, 'POST', payload);
   }
+  public static Object dispatchCI(
+    List<String> parts,
+    AICiApi.Dispatch payload,
+    Response result
+  ) {
+    if (
+      !AICiApi.dispatching() ||
+      parts.size() != 7 ||
+      parts[3] != 'actions' ||
+      parts[4] != 'workflows' ||
+      parts[6] != 'dispatches'
+    )
+      throw new AIChangeSet.InvalidException('CI_DISPATCH_DENIED');
+    return send(parts, null, AICiApi.Dispatched.class, result, 'POST', payload);
+  }
   private static Object send(
     List<String> parts,
     Map<String, String> params,
@@ -111,6 +126,10 @@ public with sharing class AIGitHubClient {
               'state',
               'ref',
               'recursive',
+              'branch',
+              'event',
+              'head_sha',
+              'created',
               'page',
               'per_page'
             }
@@ -181,6 +200,11 @@ public with sharing class AIGitHubClient {
       return null;
     }
     String body = res.getBody();
+    if (
+      model == AICiApi.Dispatched.class &&
+      (status == 204 || (status == 200 && String.isBlank(body)))
+    )
+      return new AICiApi.Dispatched();
     if (status != 200 && !(verb == 'POST' && status == 201)) {
       handleError(result, body);
       return null;
@@ -189,7 +213,7 @@ public with sharing class AIGitHubClient {
       // Apex reserves "commit". Map the branch JSON key to Branch.head.
       if (parts.size() >= 4 && parts[3] == 'branches')
         body = body.replaceAll('"commit"\\s*:', '"head":');
-      if (parts.size() >= 4 && parts[3] == 'pulls')
+      if (parts.size() >= 4 && (parts[3] == 'pulls' || parts[3] == 'actions'))
         body = body.replaceAll('"number"\\s*:', '"prNumber":');
       Object parsed = model == Map<String, Object>.class
         ? JSON.deserializeUntyped(body)

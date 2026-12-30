@@ -1,11 +1,15 @@
 public with sharing class AIGitAction implements AINodeHandler {
   public static Boolean supports(String kind) {
-    return kind == 'publishChanges' || kind == 'createPullRequest';
+    return kind == 'runAutomatedTests' ||
+      kind == 'publishChanges' ||
+      kind == 'createPullRequest';
   }
   public static List<String> sources(
     AIWorkflowDefinition d,
     AIWorkflowDefinition.Node n
   ) {
+    if (n.type == 'runAutomatedTests')
+      return AICiConfig.sources(d, n);
     Map<String, Object> cfg = n.config;
     Boolean pr = n.type == 'createPullRequest';
     String key = (String) cfg.get('sourceNodeId');
@@ -97,7 +101,9 @@ public with sharing class AIGitAction implements AINodeHandler {
           (c.workflow.getNode(key).type == 'approval' ? 'approved' : 'success'),
           'MISSING_SOURCE'
         );
-      Boolean pr = n.type == 'createPullRequest';
+      Boolean pr =
+        n.type == 'createPullRequest' ||
+        n.type == 'runAutomatedTests';
       AIWorkflowDefinition.Node pub = pr ? c.workflow.getNode(refs[0]) : n;
       String gate = (String) pub.config.get('sourceNodeId');
       List<AI_Approval__c> rows = [
@@ -114,6 +120,8 @@ public with sharing class AIGitAction implements AINodeHandler {
       return AIGitPublication.action(c, rows[0].Id, pub, pr);
     } catch (AIChangeSet.InvalidException e) {
       String code = e.getMessage();
+      if (n.type == 'runAutomatedTests')
+        return AICiGate.failure(c, code);
       if (
         new Set<String>{
             'TIMEOUT',

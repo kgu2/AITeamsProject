@@ -40,13 +40,15 @@ export default class AiWorkflowWorkspace extends LightningElement {
   typeOptions = this.types.map((value) => ({
     value,
     label:
-      value === "publishChanges"
-        ? "Publish Approved Changes"
-        : value === "createPullRequest"
-          ? "Create Pull Request"
-          : value === "approval"
-            ? "Human Approval"
-            : value
+      value === "runAutomatedTests"
+        ? "Run Automated Tests"
+        : value === "publishChanges"
+          ? "Publish Approved Changes"
+          : value === "createPullRequest"
+            ? "Create Pull Request"
+            : value === "approval"
+              ? "Human Approval"
+              : value
   }));
   renderedCallback() {
     // Native textareas and selects use their live value, not a value attribute.
@@ -185,7 +187,10 @@ export default class AiWorkflowWorkspace extends LightningElement {
   }
   get edges() {
     return Object.hasOwn(names, this.selected?.type)
-      ? names[this.selected.type]
+      ? this.selected.type === "runAutomatedTests" &&
+        this.selected.config?.analyzeFailure
+        ? ["success", "failure"]
+        : names[this.selected.type]
       : [];
   }
   get nodes() {

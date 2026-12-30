@@ -1,3 +1,5 @@
+import ciWorkflows from "@salesforce/apex/AIProjectGitHubController.ciWorkflows";
+import configureCI from "@salesforce/apex/AIProjectGitHubController.configureCI";
 import { LightningElement, api, wire } from "lwc";
 import load from "@salesforce/apex/AIProjectGitHubController.load";
 import save from "@salesforce/apex/AIProjectGitHubController.save";
@@ -47,6 +49,7 @@ export default class AgentOpsProjectGitHubConfig extends LightningElement {
   }
   set recordId(value) {
     if (value === this.idValue) return;
+    this.ciOptions = [];
     this.idValue = value;
     this.version++;
     this.busy = false;
@@ -55,6 +58,43 @@ export default class AgentOpsProjectGitHubConfig extends LightningElement {
     this.options = [];
     this.dirty = false;
     if (value) this.reload();
+  }
+  ci = {};
+  ciOptions = [];
+  get manageCI() {
+    return (
+      this.saved?.canManageCI &&
+      this.saved.status === "Connected" &&
+      !this.dirty
+    );
+  }
+  get dispatching() {
+    return this.ci.mode === "DISPATCH_WORKFLOW";
+  }
+  get ciModes() {
+    return [
+      { label: "Disabled", value: "DISABLED" },
+      { label: "Monitor existing CI", value: "MONITOR_EXISTING_RUN" },
+      { label: "Dispatch approved workflow", value: "DISPATCH_WORKFLOW" }
+    ];
+  }
+  changeCI(e) {
+    const { name, checked } = e.target;
+    const ci = { ...this.ci };
+    if (name === "correlation") ci.correlation = checked;
+    else if (name === "mode") ci.mode = e.detail.value;
+    else ci[name] = Number(e.detail?.value ?? e.target.value);
+    if (ci.mode !== "DISPATCH_WORKFLOW") ci.correlation = false;
+    this.ci = ci;
+  }
+  get selectedWorkflow() {
+    return String(this.ci.workflowId || "");
+  }
+  listCI() {
+    return this.run(ciWorkflows);
+  }
+  saveCI() {
+    return this.run(configureCI);
   }
   get locked() {
     return this.busy || !this.saved?.canEdit;
@@ -109,6 +149,7 @@ export default class AgentOpsProjectGitHubConfig extends LightningElement {
     const seq = ++this.version;
     const args = { recordId: this.recordId };
     if (action !== load) args.expected = this.saved.version;
+    if (action === configureCI) args.settings = JSON.stringify(this.ci);
     if (action === save) Object.assign(args, this.draft);
     this.busy = true;
     this.error = undefined;
@@ -116,6 +157,12 @@ export default class AgentOpsProjectGitHubConfig extends LightningElement {
     try {
       const result = await action(args);
       if (seq !== this.version) return;
+      if (action === ciWorkflows) {
+        this.ciOptions = JSON.parse(result);
+        if (!this.ciOptions.length)
+          this.notice = "No eligible active test workflows found.";
+        return;
+      }
       if (action === branches) {
         this.options = (result.names || []).map((value) => ({
           label: value,
@@ -126,6 +173,22 @@ export default class AgentOpsProjectGitHubConfig extends LightningElement {
           : "Branches refreshed.";
       } else {
         this.saved = result;
+        const policy = result.ciPolicy ? JSON.parse(result.ciPolicy) : null;
+        this.ci = policy || {
+          mode: "MONITOR_EXISTING_RUN",
+          minutes: 30,
+          intervalMinutes: 1,
+          correlation: false
+        };
+        this.ciOptions = policy
+          ? [
+              {
+                label: policy.name + " (" + policy.path + ")",
+                value: String(policy.workflowId)
+              }
+            ]
+          : [];
+        if (action === configureCI) this.notice = "Testing policy saved.";
         this.draft = {
           enabled: result.enabled,
           owner: result.owner || "",
@@ -152,7 +215,8 @@ export default class AgentOpsProjectGitHubConfig extends LightningElement {
       if (seq === this.version) {
         this.error =
           e.body?.message || "Request failed. Reload and check project access.";
-        if (action !== save) this.saved = undefined;
+        if (action !== save && action !== configureCI && action !== ciWorkflows)
+          this.saved = undefined;
         this.options = [];
       }
     } finally {

@@ -1,5 +1,28 @@
 public with sharing class AIProjectGitHubController {
+  @AuraEnabled
+  public static String ciWorkflows(Id recordId, String expected) {
+    try {
+      return AICiConfig.catalog(recordId, expected);
+    } catch (Exception e) {
+      throw handled(e);
+    }
+  }
+  @AuraEnabled
+  public static Map<String, Object> configureCI(
+    Id recordId,
+    String expected,
+    String settings
+  ) {
+    try {
+      AICiConfig.save(recordId, expected, settings);
+      return AIProjectGitHubService.load(recordId);
+    } catch (Exception e) {
+      throw handled(e);
+    }
+  }
   private static AuraHandledException handled(Exception e) {
+    if (e instanceof AIChangeSet.InvalidException)
+      return new AuraHandledException('GitHub Actions: ' + e.getMessage());
     String message = e instanceof AIProjectGitHubService.InvalidRequestException
       ? e.getMessage()
       : 'Request failed. Check project and field access, then reload.';
