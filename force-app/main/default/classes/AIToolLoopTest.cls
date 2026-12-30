@@ -122,7 +122,28 @@ private class AIToolLoopTest {
               'content' => new List<Object>{
                 new Map<String, Object>{
                   'type' => 'output_text',
-                  'text' => 'See README.md'
+                  'text' => scenario == 'blockedDocs'
+                    ? '{"files":null,"limitations":"CONFLICTING_SCOPE"}'
+                    : scenario == 'newDocs'
+                        ? JSON.serialize(
+                            new Map<String, Object>{
+                              'schemaVersion' => '1',
+                              'changeSetId' => 'doc',
+                              'summary' => 'New documentation',
+                              'tests' => 'Read the file',
+                              'limitations' => 'None',
+                              'commitMessage' => 'Add docs',
+                              'files' => new List<Object>{
+                                new Map<String, Object>{
+                                  'operation' => 'CREATE',
+                                  'path' => 'docs/check.md',
+                                  'originalSha' => null,
+                                  'content' => 'Check.\n'
+                                }
+                              }
+                            }
+                          )
+                        : 'See README.md'
                 }
               }
             }
@@ -144,7 +165,7 @@ private class AIToolLoopTest {
           )
         );
       } else if (path.endsWith('/repos/org/demo'))
-        res.setBody('{"full_name":"org/demo","default_branch":"main"}');
+        res.setBody('{"id":12,"full_name":"org/demo","default_branch":"main"}');
       else if (path.endsWith('/branches/main'))
         res.setBody(
           '{"name":"main","commit":{"sha":"' +
@@ -153,7 +174,7 @@ private class AIToolLoopTest {
             TREE +
             '"}}}}'
         );
-      else if (path.endsWith('/git/trees/' + TREE))
+      else if (path.contains('/git/trees/' + TREE))
         res.setBody('{"sha":"' + TREE + '","tree":[],"truncated":false}');
       else {
         if (scenario == 'six' || scenario == 'overflow') {
@@ -266,6 +287,48 @@ private class AIToolLoopTest {
   private static void expectPause(AIExecutionContext c) {
     AINodeResult r = next(c);
     Assert.isTrue(r.checkpoint, JSON.serialize(r.metadata) + ' ' + r.error);
+  }
+  private static AINodeResult docsAttempt(String scenario) {
+    AIExecutionContext c = context(scenario);
+    AI_Agent__c a = c.agents.get(c.workflow.getNode(c.currentNode).agentKey);
+    a.Agent_Role__c = 'Developer';
+    a.Output_Format__c = 'GitHub Change Set';
+    expectPause(c);
+    expectPause(c);
+    expectPause(c);
+    AINodeResult result = next(c);
+    if (scenario == 'blockedDocs')
+      Assert.isTrue(c.conversation.trace().contains('approved file list'));
+    return result;
+  }
+  @IsTest
+  static void documentationOnly() {
+    Test.startTest();
+    AINodeResult result = docsAttempt('newDocs');
+    Assert.isNotNull(
+      result.output.proposalHash,
+      JSON.serialize(result.metadata)
+    );
+    AIChangeSet.Artifact artifact = (AIChangeSet.Artifact) JSON.deserialize(
+      result.output.text,
+      AIChangeSet.Artifact.class
+    );
+    Assert.areEqual(1, artifact.proposal.files.size());
+    Assert.areEqual('Check.\n', artifact.proposal.files[0].content);
+    Test.stopTest();
+  }
+  @IsTest
+  static void safeBlocker() {
+    Test.startTest();
+    Assert.areEqual(
+      'PROPOSAL_UNAVAILABLE',
+      docsAttempt('blockedDocs').metadata.get('errorCode')
+    );
+    Assert.isFalse(
+      AIToolLoop.blocker('{"files":null,"limitations":"private content"}')
+        .contains('private content')
+    );
+    Test.stopTest();
   }
   @IsTest
   static void proposalMustInspectFirst() {

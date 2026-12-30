@@ -80,6 +80,23 @@ public with sharing class AIToolLoop {
     r.delayMinutes = delay;
     return r;
   }
+  // Only application-owned messages reach the trace. Model prose may contain secrets.
+  private static final Map<String, String> BLOCKERS = new Map<String, String>{
+    'PATH_EXISTS' => 'The requested CREATE destination appears to exist. Verify the pinned path.',
+    'MISSING_SOURCE' => 'An existing source file or its original SHA could not be verified. Check the path and read access.',
+    'INCOMPLETE_TREE' => 'The repository listing was incomplete. Check the target directory.',
+    'CONFLICTING_SCOPE' => 'The requested scope and design appear inconsistent. Review the approved file list.',
+    'UNSAFE_CHANGE' => 'The requested change appears restricted. Review protected paths and content.',
+    'MISSING_DETAILS' => 'Required implementation details appear missing. Review the requirement and design.'
+  };
+  @TestVisible
+  private static String blocker(String raw) {
+    String key = ((AIChangeSet) JSON.deserializeStrict(raw, AIChangeSet.class))
+      .limitations;
+    return 'Developer reported: ' +
+      (BLOCKERS.get(key ?? '') ??
+        'No recognized reason supplied. Review the requirement and repository evidence.');
+  }
   public static AINodeResult failure(State s, String code) {
     if (s != null) {
       s.phase = 'Failed';
@@ -146,7 +163,10 @@ public with sharing class AIToolLoop {
             request.instructions += '\nFirst inspect the pinned repository using an authorized read tool. Start with github_get_repository_tree if available, otherwise read a relevant known file. Do not propose changes in this round.';
           } else {
             request.responseFormat = AIChangeSet.responseFormat();
-            request.instructions += '\nPropose only the complete files explicitly requested. Use the supplied change-set schema. Publication is handled separately after approval. Read existing files before changing them and use verified original blob SHAs for UPDATE and DELETE. For CREATE include complete content and set originalSha to null. For DELETE set content to null. Do not invent hashes or new tasks. Use a short ID such as docs-01, a printable ASCII commit subject, and nonblank summary, tests and limitations strings. Describe manual checks in tests. If there are no known limitations say so. Do not add test files unless requested. Return 1-5 changes. If evidence is missing, request the relevant authorized reads. For CREATE, a missing destination is expected. If the entire request cannot safely be fulfilled, set files to null and describe the limitation. On revision return only the replacement proposal without prior evidence.';
+            request.instructions +=
+              '\nPropose only the complete files explicitly requested. Use the supplied change-set schema. Publication is handled separately after approval. Read existing files before changing them and use verified original blob SHAs for UPDATE and DELETE. For CREATE include complete content and set originalSha to null. For DELETE set content to null. Do not invent hashes or new tasks. Use a short ID such as docs-01, a printable ASCII commit subject, and nonblank summary, tests and limitations strings. Describe manual checks in tests. If there are no known limitations say so. Do not add test files unless requested. Return 1-5 changes. If evidence is missing, request the relevant authorized reads. For CREATE, a missing destination is expected. A documentation-only CREATE is complete with just the requested file. Missing parent directories are allowed. Preserve exact text and final newline. No application code, unit tests or additional documentation are required for that task. Describe manual verification in tests without claiming execution. Use the response schema even when design examples use other keys. Only if blocked, set files to null and set limitations to exactly one of these reason codes: ' +
+              String.join(new List<String>(BLOCKERS.keySet()), ', ') +
+              '. On revision return only the replacement proposal without prior evidence.';
           }
         }
         r = model(c, request, definitions);
@@ -157,6 +177,8 @@ public with sharing class AIToolLoop {
             r.output.proposalHash = AIChangeSet.hash(r.output.text);
             s.events.add('Validated change set');
           } catch (AIChangeSet.InvalidException ex) {
+            if (ex.getMessage() == 'PROPOSAL_UNAVAILABLE')
+              s.events.add(blocker(r.output.text));
             require(false, ex.getMessage());
           } catch (Exception ex) {
             require(false, 'INVALID_CHANGE_JSON');
