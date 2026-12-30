@@ -1,4 +1,4 @@
-# Agent tools (Sprint 5.4)
+# Agent tools
 
 ## Configure an agent
 
@@ -35,10 +35,13 @@ Trusted Apex supplies agent and project IDs separately from the function name an
 
 ## GitHub tools
 
-All six tools require an enabled Connected [project](project-github.md). The project supplies owner, repository and effective target. Branch names can be listed, but only the exact target can be inspected or read. There is no owner, URL, repository, commit, ref, SHA or caller-supplied Salesforce ID parameter.
+All nine tools require an enabled Connected [project](project-github.md). The project supplies owner, repository and effective target. Branch names can be listed, but only the exact target can be inspected or read. There is no owner, URL, repository, commit, ref, SHA or caller-supplied Salesforce ID parameter.
 
 | Name | Arguments | Result |
 | --- | --- | --- |
+| list_files | Optional string path | Commit SHA and direct child paths and types |
+| read_file | Required string path | Commit SHA and UTF-8 file preview with blob SHA |
+| search_code | Required string query, optional string path | Commit SHA, file count and bounded path and line matches |
 | github_get_repository | {} | Repository metadata |
 | github_list_branches | {} | Names, up to three pages of 100 |
 | github_get_branch | Optional string branch | Target branch and commit |
@@ -46,7 +49,7 @@ All six tools require an enabled Connected [project](project-github.md). The pro
 | github_read_file | Required string path | UTF-8 file preview and original byte size |
 | github_get_repository_tree | Optional boolean recursive, default false | Target branch's nested commit tree SHA and entries |
 
-Pass relative unencoded paths. URLs, traversal, percent escapes, backslashes and control characters are rejected. The tree operation obtains the tree SHA from getBranch, then calls getRepositoryTree with that SHA. File and directory requests use the project branch directly. Each read observes current GitHub state, not a multi-call snapshot.
+Pass relative unencoded paths. URLs, traversal, percent escapes, backslashes and control characters are rejected. Workflow file, directory and tree operations use the pinned run snapshot. Outside workflows, the original github_read_file and github_list_directory use the configured branch directly. The three exploration tools resolve the branch to an exact commit for each standalone invocation and return that SHA.
 
 ## Limits and security
 
@@ -62,7 +65,9 @@ Pass relative unencoded paths. URLs, traversal, percent escapes, backslashes and
 3. Test valid calls and rejection of unsupported operations, unsafe arguments, missing context, sensitive output and excessive sizes. Update the initial catalog tests for the new inventory.
 4. Deploy, activate and grant to selected agents in Agent Builder. Metadata alone cannot introduce new executable code.
 
-## Execute Anonymous
+## Execute Anonymous for the original six tools
+
+See [repository exploration](repository-exploration.md) for the three Step 6.2 tools and their verification script.
 
 Use a dedicated active reader with all six grants, a second active agent with no grants and an accessible verified test project containing README.md on its target. Copy [verifyAgentTools.apex](../scripts/apex/verifyAgentTools.apex) into Developer Console → Debug → Open Execute Anonymous Window. Replace the three ID placeholders. Execute with Open Log and filter USER_DEBUG.
 

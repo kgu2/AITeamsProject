@@ -47,6 +47,210 @@ private class AIToolTest {
       return res;
     }
   }
+  private class ExploreMock implements HttpCalloutMock {
+    String scenario;
+    ExploreMock(String scenario) {
+      this.scenario = scenario;
+    }
+    public HttpResponse respond(HttpRequest req) {
+      Assert.areEqual('GET', req.getMethod());
+      String base = 'callout:AgentOps_GitHub/repos/org/demo';
+      String url = req.getEndpoint();
+      HttpResponse res = new HttpResponse();
+      res.setStatusCode(200);
+      if (url == base + '/branches/release%2Fv1')
+        res.setBody(
+          '{"name":"release/v1","commit":{"sha":"' +
+            SHA +
+            '","commit":{"tree":{"sha":"' +
+            'b'.repeat(40) +
+            '"}}}}'
+        );
+      else if (url == base + '/git/trees/' + 'b'.repeat(40) + '?recursive=1') {
+        List<Object> files = new List<Object>();
+        for (Integer i = 0; i < 7; i++)
+          files.add(
+            new Map<String, Object>{
+              'path' => i == 6 ? 'src/Hello.cls' : 'src/F' + i + '.cls',
+              'type' => 'blob',
+              'sha' => 'abc'
+            }
+          );
+        files.add(
+          new Map<String, Object>{
+            'path' => '.env',
+            'type' => 'blob',
+            'sha' => 'abc'
+          }
+        );
+        res.setBody(
+          JSON.serialize(
+            new Map<String, Object>{
+              'tree' => files,
+              'sha' => scenario == 'mismatch' ? SHA : 'b'.repeat(40),
+              'truncated' => scenario == 'partial'
+            }
+          )
+        );
+      } else if (
+        url == base + '/contents?ref=' + SHA ||
+        url == base + '/contents/src?ref=' + SHA
+      )
+        res.setBody(
+          '[{"type":"file","name":"Hello.cls","path":"src/Hello.cls","sha":"abc"},{"type":"file","name":".env","path":".env","sha":"abc"}]'
+        );
+      else {
+        Assert.isTrue(url.startsWith(base + '/contents/src/'));
+        Assert.isTrue(url.endsWith('?ref=' + SHA));
+        if (scenario == 'rate' || scenario == 'missing' || scenario == 'auth') {
+          res.setStatusCode(
+            scenario == 'rate' ? 429 : scenario == 'missing' ? 404 : 401
+          );
+          res.setBody('{}');
+        } else {
+          String value = scenario == 'secret'
+            ? 'password=example'
+            : 'first\nHello world';
+          res.setBody(
+            JSON.serialize(
+                new Map<String, Object>{
+                  'path' => url.substringBetween('/contents/', '?ref='),
+                  'type' => 'file',
+                  'sha' => 'abc',
+                  'encoding' => 'base64',
+                  'size' => scenario == 'large'
+                    ? 65537
+                    : Blob.valueOf(value).size(),
+                  'content' => scenario == 'binary'
+                    ? '/w=='
+                    : EncodingUtil.base64Encode(Blob.valueOf(value))
+                }
+              )
+              .replace(
+                '"size":17',
+                '"size":' + (scenario == 'binary' ? '1' : '17')
+              )
+          );
+        }
+      }
+      return res;
+    }
+  }
+  private static AIToolTypes.Context explorer() {
+    AIToolTypes.Context c = context();
+    update new AI_Agent__c(
+      Id = c.agentId,
+      Tool_Configuration__c = '["list_files","read_file","search_code"]'
+    );
+    Test.startTest();
+    Test.setMock(HttpCalloutMock.class, new ExploreMock('ok'));
+    return c;
+  }
+  @IsTest
+  static void exploration() {
+    AIToolTypes.Context c = explorer();
+    Assert.areEqual(3, AIToolRegistry.functions(c.agentId).size());
+    for (
+      String name : new List<String>{ 'list_files', 'read_file', 'search_code' }
+    ) {
+      Map<String, Object> args = empty();
+      if (name == 'read_file')
+        args.put('path', 'src/Hello.cls');
+      if (name == 'search_code')
+        args.put('query', 'hello');
+      AIToolTypes.Result r = callTool(c, name, args);
+      Assert.isTrue(r.success, name + ' ' + r.errorCode);
+      String output = JSON.serialize(r.output);
+      Assert.isTrue(output.contains(SHA));
+      Assert.isTrue(output.contains('Hello.cls'));
+      Assert.isFalse(output.contains('.env'));
+      if (name == 'read_file')
+        Assert.isTrue(output.contains('Hello world'));
+      if (name == 'search_code') {
+        Assert.isTrue(r.truncated);
+        Assert.isTrue(output.contains('"line":2'));
+        Assert.isTrue(output.contains('"filesScanned":5'));
+        Assert.isTrue(output.contains('"kind":"path"'));
+      }
+    }
+    AIToolTypes.Result scoped = callTool(
+      c,
+      'search_code',
+      new Map<String, Object>{ 'query' => 'world', 'path' => 'src' }
+    );
+    Assert.isTrue(scoped.success && !scoped.truncated);
+    Assert.isTrue(JSON.serialize(scoped.output).contains('"line":2'));
+    Test.stopTest();
+  }
+  @IsTest
+  static void explorationDenied() {
+    reject(context(), 'search_code', empty(), 'NOT_AUTHORIZED');
+    AIToolTypes.Context c = explorer();
+    reject(c, 'search_code', empty(), 'INVALID_ARGUMENTS');
+    reject(
+      c,
+      'search_code',
+      new Map<String, Object>{ 'query' => 'a', 'ref' => 'main' },
+      'INVALID_ARGUMENTS'
+    );
+    reject(
+      c,
+      'list_files',
+      new Map<String, Object>{ 'path' => '../src' },
+      'INVALID_ARGUMENTS'
+    );
+    reject(
+      c,
+      'read_file',
+      new Map<String, Object>{ 'path' => '.env' },
+      'SENSITIVE_FILE'
+    );
+    reject(
+      c,
+      'search_code',
+      new Map<String, Object>{ 'path' => '.aws', 'query' => 'x' },
+      'SENSITIVE_FILE'
+    );
+    Assert.areEqual(0, Limits.getCallouts());
+    Test.stopTest();
+  }
+  @IsTest
+  static void explorationErrors() {
+    AIToolTypes.Context c = explorer();
+    Map<String, String> errors = new Map<String, String>{
+      'secret' => 'SENSITIVE_OUTPUT',
+      'rate' => 'RATE_LIMITED',
+      'auth' => 'UNAUTHORIZED',
+      'missing' => 'NOT_FOUND_OR_HIDDEN',
+      'large' => 'FILE_TOO_LARGE',
+      'binary' => 'BINARY_FILE'
+    };
+    for (String scenario : errors.keySet()) {
+      Test.setMock(HttpCalloutMock.class, new ExploreMock(scenario));
+      reject(
+        c,
+        'read_file',
+        new Map<String, Object>{ 'path' => 'src/Hello.cls' },
+        errors.get(scenario)
+      );
+    }
+    Test.setMock(HttpCalloutMock.class, new ExploreMock('partial'));
+    AIToolTypes.Result partial = callTool(
+      c,
+      'search_code',
+      new Map<String, Object>{ 'query' => 'x' }
+    );
+    Assert.areEqual('TRUNCATED_TREE', partial.errorCode);
+    Assert.isTrue(partial.truncated);
+    Test.setMock(HttpCalloutMock.class, new ExploreMock('mismatch'));
+    reject(
+      c,
+      'search_code',
+      new Map<String, Object>{ 'query' => 'x' },
+      'INVALID_RESPONSE'
+    );
+    Test.stopTest();
+  }
   @TestSetup
   static void setup() {
     insert new AI_Agent__c(
@@ -94,7 +298,7 @@ private class AIToolTest {
   static void discovery() {
     Id agent = context().agentId;
     Assert.areEqual(6, AIToolRegistry.authorized(agent).size());
-    Assert.areEqual(6, AgentBuilderController.listTools().size());
+    Assert.areEqual(9, AgentBuilderController.listTools().size());
     List<Map<String, Object>> functions = AIToolRegistry.functions(agent);
     Assert.areEqual(6, functions.size());
     Assert.isNotNull(functions[0].get('parameters'));

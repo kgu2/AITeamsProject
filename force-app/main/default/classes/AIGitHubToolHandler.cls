@@ -1,5 +1,8 @@
 public with sharing class AIGitHubToolHandler implements AIToolHandler {
   private static final Map<String, String> keys = new Map<String, String>{
+    'list_files' => 'path',
+    'read_file' => 'path',
+    'search_code' => 'query',
     'github_get_repository' => '',
     'github_list_branches' => '',
     'github_get_branch' => 'branch',
@@ -15,20 +18,34 @@ public with sharing class AIGitHubToolHandler implements AIToolHandler {
     Map<String, Object> schema = d.parameters;
     Map<String, Object> props = (Map<String, Object>) schema.get('properties');
     List<Object> required = (List<Object>) schema.get('required');
+    Boolean search = d.name == 'search_code';
+    Boolean mandatory =
+      search ||
+      d.name == 'read_file' ||
+      d.name == 'github_read_file';
     if (
       schema.size() != 4 ||
       !'object'.equals((String) schema.get('type')) ||
       (Boolean) schema.get('additionalProperties') != false ||
       props == null ||
-      required.size() != (d.name == 'github_read_file' ? 1 : 0) ||
-      (!required.isEmpty() && !'path'.equals((String) required[0]))
+      required.size() != (mandatory ? 1 : 0) ||
+      (mandatory && !key.equals((String) required[0]))
     )
       return false;
     if (key == '')
       return props.isEmpty();
     Map<String, Object> spec = (Map<String, Object>) props.get(key);
     String kind = key == 'recursive' ? 'boolean' : 'string';
-    return props.size() == 1 &&
+    if (search) {
+      Map<String, Object> scope = (Map<String, Object>) props.get('path');
+      if (
+        scope == null ||
+        scope.size() != 1 ||
+        !'string'.equals((String) scope.get('type'))
+      )
+        return false;
+    }
+    return props.size() == (search ? 2 : 1) &&
       spec.size() == 1 &&
       kind.equals((String) spec.get('type'));
   }
@@ -78,6 +95,129 @@ public with sharing class AIGitHubToolHandler implements AIToolHandler {
         return false;
     return true;
   }
+  // GitHub code search cannot constrain results to the authorized snapshot.
+  private AIToolTypes.Result searchCode(
+    AIProjectGitHubService.Context c,
+    String ref,
+    String tree,
+    String path,
+    String query
+  ) {
+    AIToolTypes.Result r = new AIToolTypes.Result();
+    List<AIGitHubService.Entry> entries = new List<AIGitHubService.Entry>();
+    if (path == null || path == '') {
+      if (String.isBlank(tree) || !Pattern.matches('[a-fA-F0-9]{40}', tree))
+        return r.fail('INVALID_RESPONSE', 'Missing pinned tree.');
+      AIGitHubService.Result index = AIGitHubService.getRepositoryTree(
+        c.owner,
+        c.repo,
+        tree,
+        true
+      );
+      if (index.error != null)
+        return failed(index);
+      if (index.tree.sha != tree)
+        return r.fail('INVALID_RESPONSE', 'Tree SHA mismatch.');
+      for (AIGitHubService.TreeEntry e : index.tree.tree)
+        if (e.type == 'blob' && e.mode != '120000')
+          entries.add(e);
+    } else {
+      AIGitHubService.Result dir = AIGitHubService.listDirectoryContents(
+        c.owner,
+        c.repo,
+        path,
+        ref
+      );
+      if (dir.error != null)
+        return failed(dir);
+      for (AIGitHubService.DirectoryEntry e : dir.entries)
+        if (e.type == 'file')
+          entries.add(e);
+    }
+    List<Object> hits = new List<Object>();
+    List<String> candidates = new List<String>();
+    List<String> others = new List<String>();
+    for (AIGitHubService.Entry e : entries) {
+      if (Limits.getCpuTime() + 1000 >= Limits.getLimitCpuTime()) {
+        r.truncated = true;
+        break;
+      }
+      if (!validPath(e.path, true) || AIRepositoryPolicy.blocked(e.path))
+        continue;
+      Boolean matched = e.path.containsIgnoreCase(query);
+      if (matched)
+        append(
+          r,
+          hits,
+          new Map<String, Object>{ 'path' => e.path, 'kind' => 'path' }
+        );
+      if (e.size > AIGitHubService.MAX_FILE_BYTES)
+        r.truncated = true;
+      else if (matched)
+        candidates.add(e.path);
+      else
+        others.add(e.path);
+    }
+    candidates.addAll(others);
+    Integer scanned = 0, attempts = 0;
+    for (String candidate : candidates) {
+      if (
+        attempts >= 5 ||
+        remainingChars <= 0 ||
+        Limits.getCallouts() >= Limits.getLimitCallouts() ||
+        Limits.getCpuTime() + 1500 >= Limits.getLimitCpuTime() ||
+        Limits.getHeapSize() + 2000000 >= Limits.getLimitHeapSize()
+      ) {
+        r.truncated = true;
+        break;
+      }
+      attempts++;
+      AIGitHubService.Result file = AIGitHubService.getFileContents(
+        c.owner,
+        c.repo,
+        candidate,
+        ref
+      );
+      if (file.error != null) {
+        if (
+          !new Set<String>{
+              'BINARY_FILE',
+              'UNSUPPORTED_ENCODING',
+              'FILE_TOO_LARGE',
+              'RESPONSE_TOO_LARGE'
+            }
+            .contains(file.error.code)
+        )
+          return failed(file);
+        r.truncated = true;
+        continue;
+      }
+      String content = file.file.content;
+      if (AIRepositoryPolicy.sensitive(content)) {
+        r.truncated = true;
+        continue;
+      }
+      scanned++;
+      Integer pos = content.toLowerCase().indexOf(query.toLowerCase());
+      if (pos >= 0)
+        append(
+          r,
+          hits,
+          new Map<String, Object>{
+            'path' => candidate,
+            'kind' => 'content',
+            'line' => 1 + content.left(pos).countMatches('\n')
+          }
+        );
+    }
+    r.output = new Map<String, Object>{
+      'commitSha' => ref,
+      'matches' => hits,
+      'filesScanned' => scanned
+    };
+    r.success = true;
+    return r;
+  }
   public AIToolTypes.Result run(AIToolExecutor.Invocation invocation) {
     AIToolTypes.Result result = new AIToolTypes.Result();
     AIProjectGitHubService.Context c;
@@ -103,6 +243,48 @@ public with sharing class AIGitHubToolHandler implements AIToolHandler {
     String path = (String) args.get('path');
     List<Object> items = new List<Object>();
     AIGitHubService.Result data;
+    Boolean explore =
+      name == 'list_files' ||
+      name == 'read_file' ||
+      name == 'search_code';
+    String tree = invocation.treeSha;
+    if (explore) {
+      if (!validPath(path, name == 'read_file'))
+        return result.fail(
+          'INVALID_ARGUMENTS',
+          'Use a relative repository path.'
+        );
+      if (
+        String.isNotBlank(path) &&
+        path != '/' &&
+        AIRepositoryPolicy.blocked(path)
+      )
+        return result.fail(
+          'SENSITIVE_FILE',
+          'Credential paths are restricted.'
+        );
+      String query = (String) args.get('query');
+      if (
+        name == 'search_code' &&
+        (String.isBlank(query) ||
+        query.length() > 128 ||
+        Pattern.compile('[\\x00-\\x1f\\x7f]').matcher(query).find() ||
+        AIRepositoryPolicy.sensitive(query))
+      )
+        return result.fail(
+          'INVALID_ARGUMENTS',
+          'Use a non-sensitive single-line query of 1-128 characters.'
+        );
+      if (invocation.commitSha == null) {
+        data = AIProjectContextService.resolveHead(c);
+        if (data.error != null)
+          return failed(data);
+        ref = data.branch.head.sha;
+        tree = data.branch.head.head?.tree?.sha;
+      }
+      if (name == 'search_code')
+        return searchCode(c, ref, tree, path, query);
+    }
     switch on name {
       when 'github_get_repository' {
         data = AIGitHubService.getRepository(c.owner, c.repo);
@@ -180,8 +362,11 @@ public with sharing class AIGitHubToolHandler implements AIToolHandler {
           }
         }
       }
-      when 'github_list_directory', 'github_read_file' {
-        Boolean file = name == 'github_read_file';
+      when 'github_list_directory',
+        'github_read_file',
+        'list_files',
+        'read_file' {
+        Boolean file = name == 'github_read_file' || name == 'read_file';
         if (!validPath(path, file))
           return result.fail(
             'INVALID_ARGUMENTS',
@@ -214,7 +399,9 @@ public with sharing class AIGitHubToolHandler implements AIToolHandler {
           );
           if (data.error == null) {
             for (AIGitHubService.DirectoryEntry entry : data.entries) {
-              if (invocation.commitSha == null)
+              if (explore && AIRepositoryPolicy.blocked(entry.path))
+                continue;
+              if (!explore && invocation.commitSha == null)
                 append(result, items, entry);
               else
                 append(
@@ -238,6 +425,11 @@ public with sharing class AIGitHubToolHandler implements AIToolHandler {
     }
     if (data.error != null)
       return failed(data);
+    if (explore)
+      result.output = new Map<String, Object>{
+        'commitSha' => ref,
+        (name == 'read_file' ? 'file' : 'entries') => result.output
+      };
     result.success = true;
     return result;
   }

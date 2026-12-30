@@ -2,6 +2,10 @@
 
 The [Sprint 5 review](SPRINT_5_REVIEW.md#final-architecture) summarizes the current seven objects, workflow nodes, tools and safeguards. The sections below record each step.
 
+## Step 6.2 repository exploration
+
+The existing [tool framework](agent-tools.md) exposes [list_files, read_file and search_code](repository-exploration.md) through the GitHub handler. Agents choose paths and queries within their authorized workflow snapshot. Only the configured project and trusted Apex supply repository identity and revision. No new storage, indexing service, credentials, provider adapter or loop is required. Step 6.1 instruction retrieval remains separate from prompt assembly.
+
 ## Step 6.1 repository-based context
 
 GitHub owns project technical knowledge and provider-independent development instructions. [AIProjectContextService](project-context.md) reads optional root AGENTS.md at a resolved commit. The result exists only in the calling transaction. Salesforce retains agent configuration, orchestration, approvals, tracking and artifacts through the same seven objects and AgentOps_Access. Repository text has no authority over permissions, security controls or approvals. No tool registration, prompt assembly or agent execution path consumes this result.

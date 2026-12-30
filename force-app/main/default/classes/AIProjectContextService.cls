@@ -37,6 +37,22 @@ public with sharing class AIProjectContextService {
     }
   }
 
+  public static AIGitHubService.Result resolveHead(
+    AIProjectGitHubService.Context config
+  ) {
+    AIGitHubService.Result head = AIGitHubService.getBranch(
+      config.owner,
+      config.repo,
+      config.branch
+    );
+    if (
+      head.error == null &&
+      !Pattern.matches('[0-9a-fA-F]{40}', head.branch.head.sha)
+    )
+      head.fail('INVALID_RESPONSE', 'Invalid commit SHA.');
+    return head;
+  }
+
   public static Result retrieve(Id projectId) {
     Result r = new Result();
     r.projectId = projectId;
@@ -55,11 +71,7 @@ public with sharing class AIProjectContextService {
     r.owner = config.owner;
     r.repository = config.repo;
     r.branch = config.branch;
-    AIGitHubService.Result head = AIGitHubService.getBranch(
-      r.owner,
-      r.repository,
-      r.branch
-    );
+    AIGitHubService.Result head = resolveHead(config);
     if (head.error != null) {
       if (head.error.code != 'NOT_FOUND_OR_HIDDEN')
         return r.failure(head);
@@ -69,8 +81,6 @@ public with sharing class AIProjectContextService {
       );
       return repo.error == null ? r.outcome('INVALID_BRANCH') : r.failure(repo);
     }
-    if (!Pattern.matches('[0-9a-fA-F]{40}', head.branch.head.sha))
-      return r;
     r.commitSha = head.branch.head.sha;
     AIGitHubService.Result file = AIGitHubService.getFileContents(
       r.owner,
