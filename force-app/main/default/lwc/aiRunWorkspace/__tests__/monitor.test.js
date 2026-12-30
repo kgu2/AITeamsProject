@@ -524,3 +524,27 @@ it("shows CI evidence and refreshes without a dispatch", async () => {
   });
   expect(root.textContent).toContain("STALE_OR_UNVERIFIED");
 });
+
+it.each([
+  [null, "Awaiting first checkpoint"],
+  [
+    '{"phase":"CANCELLED","problem":"External execution may continue"}',
+    "CANCELLED"
+  ]
+])("renders a test status without jobs or artifacts", async (raw, phase) => {
+  const log = jest.spyOn(console, "error").mockImplementation(() => {});
+  const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+  detail.mockResolvedValue({
+    ...done,
+    attempts: [{ ...done.attempts[0], Node_Type__c: "runAutomatedTests" }]
+  });
+  testStatus.mockResolvedValue(raw);
+  await select();
+  root.querySelector('[data-step="second"]').click();
+  await flush();
+  const messages = [...log.mock.calls, ...warn.mock.calls].flat().join(" ");
+  log.mockRestore();
+  warn.mockRestore();
+  expect(root.textContent).toContain(phase);
+  expect(messages).not.toContain("Invalid template iteration");
+});

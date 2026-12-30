@@ -425,6 +425,63 @@ public class AICiTest {
     item.pull_requests[0].prNumber = 9;
     Assert.isFalse(AICiGate.matches(r, item, false));
   }
+  private class PullMock implements HttpCalloutMock {
+    String mergeCommit, head = 'published';
+    public HttpResponse respond(HttpRequest req) {
+      Assert.areEqual('GET', req.getMethod());
+      HttpResponse res = new HttpResponse();
+      res.setStatusCode(200);
+      res.setBody(
+        '{"number":7,"state":"open","merge_commit_sha":"' +
+          mergeCommit +
+          '","head":{"ref":"feature","sha":"' +
+          head +
+          '","repo":{"id":14}},"base":{"ref":"main","sha":"parent","repo":{"id":14}}}'
+      );
+      return res;
+    }
+  }
+  private static String pullProblem(AICiGate.Report r) {
+    try {
+      AICiGate.livePull(r);
+      return null;
+    } catch (AIChangeSet.InvalidException e) {
+      return e.getMessage();
+    }
+  }
+  @IsTest
+  static void mergeRefresh() {
+    AICiGate.Report r = new AICiGate.Report();
+    r.owner = 'org';
+    r.repo = 'demo';
+    r.repositoryId = '14';
+    r.branch = 'feature';
+    r.target = 'main';
+    r.event = 'pull_request';
+    r.prNumber = 7;
+    r.published = 'published';
+    r.parent = 'parent';
+    PullMock api = new PullMock();
+    Test.setMock(HttpCalloutMock.class, api);
+    Test.startTest();
+    // GitHub replaces the previous test merge asynchronously after a push.
+    api.mergeCommit = 'stale';
+    Assert.isNull(pullProblem(r));
+    api.mergeCommit = 'current';
+    Assert.isNull(pullProblem(r));
+    Assert.areEqual('current', r.mergeSha);
+    r.tested = 'published';
+    api.mergeCommit = 'refreshed';
+    Assert.isNull(pullProblem(r));
+    // A result for the merge commit itself must still match the live merge.
+    r.tested = 'refreshed';
+    Assert.isNull(pullProblem(r));
+    api.mergeCommit = 'replaced';
+    Assert.areEqual('CI_MERGE_CHANGED', pullProblem(r));
+    api.head = 'other';
+    Assert.areEqual('CI_PR_CHANGED', pullProblem(r));
+    Test.stopTest();
+  }
   @IsTest
   static void safeguards() {
     try {

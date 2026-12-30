@@ -319,6 +319,9 @@ private class AIOrchestrationTest {
     agent.User_Prompt_Template__c = 'Read {{requirement}} {{projectContext}} {{businessRequirements}} {{technicalDesign}} {{implementation}} {{qaResults}} {{previousOutputs}} {{ba}}';
     c.maxTokens = 100000;
     c.totalTokens = 44342;
+    // A resubmitted requirement still carries the earlier run's status.
+    c.requirement.Status__c = 'Failed';
+    c.requirement.Additional_Context__c = 'Project background';
     // The shared fixture already completed Start, which has no deliverable.
     c.outputs.clear();
     Test.startTest();
@@ -338,6 +341,8 @@ private class AIOrchestrationTest {
       AINodeResult result = new AIAgentNodeHandler().execute(c, n);
       Assert.areEqual('Completed', result.status, key + ' ' + result.error);
       Assert.areEqual(1, result.input.countMatches('Original request'));
+      Assert.areEqual(1, result.input.countMatches('Project background'));
+      Assert.isFalse(result.input.contains('Status__c'));
       for (String prior : c.outputs.keySet())
         Assert.areEqual(1, result.input.countMatches('marker-' + prior + '!'));
       Assert.isTrue(result.input.length() < 90000);

@@ -69,3 +69,7 @@ Default to monitoring and require explicit opt-in at project, action and approva
 ## Step 5.9.1 remediation
 
 Keep stopping as the default. Reuse the configured revision path and current run, with a distinct post-publication cycle counter and a required PR. Select exact eligible CI step names, limit changes to originally approved implementation paths and stop on ambiguous evidence. Use the existing project policy and Run Initiator approval for each new commit. New paths, test modifications and material design changes require separate human scoping. See [decision details](remediation.md).
+
+## Step 5.10 stabilization
+
+Send business fields instead of the whole requirement record, because an old record status misled reviewers in RUN-000026. Let a human revision keep the content of its own corrective cycle while still blocking content from earlier cycles. Do not treat a recomputed GitHub merge commit as drift when head and base are unchanged. Keep repeated failures of the same step as a stop condition. See the [defect register](SPRINT_5_REVIEW.md#defect-register).

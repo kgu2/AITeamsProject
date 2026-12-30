@@ -42,6 +42,20 @@ private class AIChangeSetTest {
         );
       }
     }
+    for (
+      String known : new List<String>{
+        'Correction requires human investigation.',
+        'Insufficient workflow token budget. Remaining: 5, estimated input with overhead: 900, minimum output: 16. No request sent.',
+        'Workflow token budget exceeded. Provider reported 90 tokens with 10 remaining.'
+      }
+    )
+      Assert.areEqual(known, AIRunMonitoringService.failure(known));
+    Assert.isFalse(
+      AIRunMonitoringService.failure(
+          'Workflow token budget exceeded. untrusted diagnostics'
+        )
+        .contains('untrusted')
+    );
     Assert.isFalse(
       AIRunMonitoringService.failure('untrusted diagnostics')
         .contains('untrusted')

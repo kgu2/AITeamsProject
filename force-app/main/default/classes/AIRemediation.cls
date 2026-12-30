@@ -334,8 +334,15 @@ public with sharing class AIRemediation {
     }
     hashes.sort();
     String digest = AIChangeSet.hash(JSON.serialize(hashes));
+    // A human revision may keep the content of its own cycle, for example to
+    // change the commit message. Earlier cycles always stay blocked.
     for (Cycle prior : f.history)
-      AIChangeSet.check(prior.correctionHash != digest, 'REPEATED_CORRECTION');
+      AIChangeSet.check(
+        prior.correctionHash != digest ||
+        (c.revision != null &&
+        prior === f.latest()),
+        'REPEATED_CORRECTION'
+      );
     f.latest().correctionHash = digest;
     a.history = f.history;
     a.correction = f.latest();

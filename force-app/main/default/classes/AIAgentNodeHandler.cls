@@ -14,6 +14,20 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
     return bytes - asciiFloor / 2;
   }
 
+  // Send business fields only. Record status, owner and submitter describe
+  // Salesforce state and can be mistaken for part of the request.
+  private static AI_Requirement__c businessFields(AI_Requirement__c source) {
+    if (source == null)
+      return null;
+    return new AI_Requirement__c(
+      Name = source.Name,
+      Description__c = source.Description__c,
+      Acceptance_Criteria__c = source.Acceptance_Criteria__c,
+      Additional_Context__c = source.Additional_Context__c,
+      Priority__c = source.Priority__c
+    );
+  }
+
   public AINodeResult execute(
     AIExecutionContext c,
     AIWorkflowDefinition.Node n
@@ -43,7 +57,7 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
     }
     String data = JSON.serialize(
       new Map<String, Object>{
-        'requirement' => c.requirement,
+        'requirement' => businessFields(c.requirement),
         'previousOutputs' => previous
       }
     );

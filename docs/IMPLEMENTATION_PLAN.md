@@ -15,6 +15,14 @@ The [root master plan](../AgentOps%20%E2%80%94%20Master%20Implementation%20Plan.
 - [ ] Record scenarios A–I including delivery, reviewer access and scheduler pickup.
 - [ ] Resolve architecture exceptions and obtain Sprint 4 acceptance.
 
+## Sprint 5 exit
+
+- [x] Implement Steps 5.1–5.9.1 and deploy them to Creative.
+- [x] Complete one live run through publication, draft pull request and passing CI (RUN-000026).
+- [x] Run the [Step 5.10 regression and defect review](SPRINT_5_REVIEW.md) with no open Critical or High defects.
+- [ ] Pass manual tests [T1–T5](SPRINT_5_REVIEW.md#manual-test-script), including Final Approval revision, rejection and remediation.
+- [ ] Obtain Sprint 5 acceptance. Do not start Sprint 6 before this.
+
 ## Sprint 5 step 5.9.1
 
 [Automated test failure remediation](remediation.md) adds an opt-in corrective cycle after verified CI failure. Preserve v5 and configure a separate draft for controlled verification. No automatic merging.

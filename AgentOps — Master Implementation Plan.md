@@ -1,4 +1,4 @@
-**Current sprint: 2 — Agent framework.** Sprint 1 is complete per project owner. Steps 1 through 5 are implemented in agentops-dev. The original Sprint 2 exit criteria remain open.
+**Current sprint: 5 — GitHub integration, awaiting manual acceptance.** Steps 5.1 through 5.10 are implemented and deployed to agentops-dev. See the [Sprint 5 review](docs/SPRINT_5_REVIEW.md) for evidence and open tests. Formal acceptance of Sprints 3 and 4 is still open in their [own](docs/SPRINT_3_REVIEW.md) [reviews](docs/SPRINT_4_REVIEW.md). Checked items are implemented and tested. Notes mark anything not verified live.
 
 # Architecture and scope
 
@@ -105,32 +105,32 @@ Run `707aj00001d4IVr` passed 26/26 Apex tests with 99% run coverage. All 25 Jest
 
 ### Remaining original Sprint 2 work
 
-The five text agents do not satisfy the structured output, tool execution and persistence requirements below.
+Unchecked items below are still open. Later sprints delivered the rest.
 
-- [ ] Create AI_Run__c and AI_Step_Run__c.
+- [x] Create AI_Run__c and AI_Step_Run__c.
 
-- [ ] Implement AIAgentQueueable, AITool interface and allowlisted registry.
+- [x] Implement Queueable agent execution and an allowlisted tool registry. Delivered as AIWorkflowExecutionQueueable and AIToolRegistry.
 
-- [ ] Add read-only describe and restricted query tools; enforce CRUD/FLS and sharing.
+- [ ] Add read-only describe and restricted query tools; enforce CRUD/FLS and sharing. Not built. Current tools read GitHub only.
 
-- [ ] Persist model/tool iterations and token usage; enforce iteration and cost limits.
+- [x] Persist model/tool iterations and token usage; enforce iteration and cost limits. Limits are token based, not currency based.
 
-- [ ] Configure BA and Architect agents with structured outputs.
+- [ ] Configure BA and Architect agents with structured outputs. Both agents work with text output. Only Developer is structured.
 
-- [ ] Test invalid tool arguments, unauthorized tools and iteration exhaustion.\
+- [x] Test invalid tool arguments, unauthorized tools and iteration exhaustion. Covered by AIToolTest and AIToolLoopTest.\
   **Exit:** Configurable agent executes a tool and produces a persisted result.
 
 # Sprint 3 — Custom orchestration
 
-- [ ] Create AI_Workflow__c and AI_Requirement__c.
+- [x] Create AI_Workflow__c and AI_Requirement__c.
 
 - [ ] Define JSON graph schema: start, agent, approval, decision, action, external job and end nodes; named outcomes and bounded loops.
 
-- [ ] Implement AIOrchestrationEngine, AITransitionService, AIWorkflowValidator and AIRunService.
+- [x] Implement AIOrchestrationEngine, AITransitionService, AIWorkflowValidator and AIRunService.
 
-- [ ] Persist immutable published workflow and agent configuration snapshots for each run.
+- [x] Persist immutable published workflow and agent configuration snapshots for each run.
 
-- [ ] Implement sequential Queueable dispatch, transaction boundaries, idempotency, locking, retry limits and cancellation.
+- [x] Implement sequential Queueable dispatch, transaction boundaries, idempotency, locking, retry limits and cancellation.
 
 - [x] Build the requirement submission workspace and execution history (Step 3.6).
 
@@ -141,15 +141,15 @@ The five text agents do not satisfy the structured output, tool execution and pe
 
 # Sprint 4 — Human approvals
 
-- [ ] Create AI_Approval__c and approval service.
+- [x] Create AI_Approval__c and approval service.
 
-- [ ] Build approval workspace with artifact preview, approve, request changes and reject actions.
+- [x] Build approval workspace with artifact preview, approve, request changes and reject actions.
 
-- [ ] Pause workflow without holding a transaction open; resume from persisted state.
+- [x] Pause workflow without holding a transaction open; resume from persisted state.
 
-- [ ] Verify assigned reviewer, bind decisions to artifact version, prevent duplicate decisions and audit feedback.
+- [x] Verify assigned reviewer, bind decisions to artifact version, prevent duplicate decisions and audit feedback.
 
-- [ ] Route requested changes to Architect and enforce bounded revision cycles.\
+- [x] Route requested changes to Architect and enforce bounded revision cycles. Verified live in RUN-000024.\
   **Exit:** Requirement → BA → Architect → human approval → resume works across sessions. MVP 1 complete.
 
 # Sprint 5 — GitHub integration
@@ -157,16 +157,20 @@ The five text agents do not satisfy the structured output, tool execution and pe
 - [x] Step 5.9.1 implement [bounded human-approved CI remediation](docs/remediation.md) on the original PR.
 - [ ] Verify corrective publication in an explicitly authorized isolated repository.
 
-- [ ] Create AI_Project__c and restricted GitHub credential; use dedicated repository.
+- [x] Create AI_Project__c and restricted GitHub credential; use dedicated repository.
 
-- [ ] Implement GitHubService for tree/file retrieval, feature branches, atomic multi-file commits and diffs.
+- [x] Implement GitHubService for tree/file retrieval, feature branches, atomic multi-file commits and diffs.
 
-- [ ] Configure Developer Agent with approved design and repository context.
+- [x] Configure Developer Agent with approved design and repository context.
 
-- [ ] Validate file paths, restrict write permissions and protect main branch.
+- [x] Validate file paths and restrict write permissions.
 
-- [ ] Store branch and commit SHA on execution records; handle duplicate requests and conflicts.\
-  **Exit:** Agent generates a small Salesforce feature on an isolated branch.
+- [ ] Confirm branch protection on main in GitHub. AgentOps never writes to main.
+
+- [x] Store branch and commit SHA on execution records; handle duplicate requests and conflicts.\
+  **Exit:** Agent generates a small Salesforce feature on an isolated branch. Live evidence so far is a documentation file, not a Salesforce feature.
+
+- [ ] Pass Sprint 5 [manual acceptance](docs/SPRINT_5_REVIEW.md#manual-test-script).
 
 # Sprint 6 — Automated testing and retries
 

@@ -134,6 +134,7 @@ public with sharing class AICiGate {
       'agentops-' + EncodingUtil.convertToHex(Crypto.generateAesKey(128));
     return r;
   }
+  @TestVisible
   private static void livePull(Report r) {
     if (r.prNumber == null)
       return;
@@ -163,8 +164,13 @@ public with sharing class AICiGate {
       'CI_PR_CHANGED'
     );
     if (r.event == 'pull_request') {
+      // GitHub recomputes the test merge asynchronously after a push. The head
+      // and base above are pinned, so only a result for the merge commit itself
+      // depends on it.
       check(
-        r.mergeSha == null || r.mergeSha == p.merge_commit_sha,
+        r.tested == null ||
+          r.tested == r.published ||
+          r.tested == p.merge_commit_sha,
         'CI_MERGE_CHANGED'
       );
       r.mergeSha = p.merge_commit_sha;

@@ -229,9 +229,14 @@ public with sharing class AIRunMonitoringService {
           'Insufficient workflow token budget.',
           'Provider usage unavailable.',
           'Repository execution stopped. Review the tool trace and configuration.',
-          'Model output rejected by artifact policy.'
+          'Model output rejected by artifact policy.',
+          'Correction requires human investigation.'
         }
-        .contains(value)
+        .contains(value) ||
+      Pattern.matches(
+        'Insufficient workflow token budget\\. Remaining: -?[0-9]+, estimated input with overhead: [0-9]+, minimum output: 16\\. No request sent\\.|Workflow token budget exceeded\\. Provider reported [0-9]+ tokens with -?[0-9]+ remaining\\.',
+        value
+      )
     )
       return value;
     return 'Execution error. Review the attempt code and workflow configuration.';
@@ -533,7 +538,7 @@ public with sharing class AIRunMonitoringService {
         result.put(
           'error',
           s.Node_Type__c == 'runAutomatedTests'
-            ? 'Check CI status and the pinned workflow. No automatic remediation or external cancellation.'
+            ? 'Check the CI status, classification and pinned workflow. Later attempts show any correction. External execution is never cancelled.'
             : code == 'BASE_ADVANCED_REFRESH_PROPOSAL'
                 ? 'Target advanced. Start a new run and review the new base.'
                 : code == 'FORBIDDEN' ||

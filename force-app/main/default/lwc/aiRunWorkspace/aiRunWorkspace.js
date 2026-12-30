@@ -485,10 +485,10 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
   }
   async getCI(runId, stepId, refresh) {
     const raw = await testStatus({ runId, stepId, refresh });
-    if (!raw) return { phase: "Awaiting first checkpoint" };
-    const r = JSON.parse(raw);
+    const r = raw ? JSON.parse(raw) : { phase: "Awaiting first checkpoint" };
     return {
       ...r,
+      artifacts: r.artifacts || [],
       mode: r.mode,
       summary: (r.failures || []).join(" / "),
       jobs: (r.jobs || []).map((j) => ({

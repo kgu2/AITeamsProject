@@ -1,5 +1,11 @@
 # AgentOps architecture
 
+The [Sprint 5 review](SPRINT_5_REVIEW.md#final-architecture) summarizes the current seven objects, workflow nodes, tools and safeguards. The sections below record each step.
+
+## Step 5.10 stabilization
+
+Agent prompts receive only the requirement's name, description, acceptance criteria, additional context and priority. The CI gate still pins the PR head and base. It requires a current merge commit only when GitHub reports a result for the merge commit itself.
+
 ## Sprint 5.5 repository context
 
 [Native function calling and recovery](repository-tool-calling.md) link an optional requirement project to a run snapshot. Tool-enabled agents use the existing claimed Queueable to pin the commit and alternate provider rounds with individually authorized reads. Each checkpoint rotates the job token and leaves the node incomplete. A terminal response follows existing artifact, approval, revision and transition rules. Model continuation items and repository results stay in protected run state or Salesforce Files. Step traces contain only bounded summaries. Repository excerpts are transmitted to the configured model provider.

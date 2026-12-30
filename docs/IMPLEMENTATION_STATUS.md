@@ -1,5 +1,11 @@
 # AgentOps implementation status
 
+## Step 5.10 end-to-end testing and closure
+
+**READY FOR MANUAL ACCEPTANCE.** Sprint 5 stays open until the [manual test script](SPRINT_5_REVIEW.md#manual-test-script) passes. Creative deployment 0Afaj00000wlzY5CAI fixed five Medium and Low defects. The full Apex regression afterwards passed 215/215 unique methods with 92.1% coverage of repository classes. A later test-only deployment, 0Afaj00000wm1jZCAQ, added one method and passed 8/8. Jest passed 98/98. The recovery job, credentials and workflow v5 were unchanged.
+
+RUN-000026 completed the publication, pull request and CI path live, which resolves the live PR and CI checks listed as pending under Steps 5.7 and 5.9 below. Final Approval revision, rejection and remediation are still unverified live. See the [Sprint 5 review](SPRINT_5_REVIEW.md).
+
 ## Step 5.9.1 automated test failure remediation
 
 Creative validation 0Afaj00000wlpTtCAI passed 214/214 Apex tests. Quick deployment 0Afaj00000wlE7nCAE succeeded. Local Jest passed 96/96. AIRemediation covered 260 of 269 executable lines. The existing hourly recovery job remained scheduled. Full SDLC v5 remains active and unchanged at 33 steps. An in-memory one-cycle configuration using qa, Validate documentation and 53 steps passed server validation after deployment. [Configuration and manual verification](remediation.md) cover remaining live acceptance. GitHub and model traffic in tests used mocks.

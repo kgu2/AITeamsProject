@@ -35,7 +35,9 @@ private class AIRemediationTest {
             '{"ref":"refs/heads/' +
               url.substringAfter('/heads/') +
               '","object":{"sha":"' +
-              (mode == 'fixed' ? next : parent) +
+              (mode == 'fixed'
+                ? next
+                : mode == 'fixmoved' ? '9'.repeat(40) : parent) +
               '"}}'
           );
         } else if (url.endsWith('/git/trees')) {
@@ -57,6 +59,7 @@ private class AIRemediationTest {
               '"}]}'
           );
         } else if (url.contains('/git/refs/heads/')) {
+          Assert.areNotEqual('fixmoved', mode);
           Assert.areEqual('PATCH', req.getMethod());
           Assert.isTrue(req.getBody().contains('"force":false'));
           res.setBody('{}');
@@ -121,7 +124,9 @@ private class AIRemediationTest {
     Assert.areEqual(
       mode == 'gate'
         ? 'Waiting for Approval'
-        : mode == 'finish' ? 'Completed' : 'In Progress',
+        : mode == 'finish'
+            ? 'Completed'
+            : mode == 'fixmoved' ? 'Failed' : 'In Progress',
       result,
       mode + ' ' + row.Current_Node_Key__c + ' ' + row.Error_Details__c
     );
@@ -129,6 +134,9 @@ private class AIRemediationTest {
       AIWorkflowDispatcher.claim(run, run);
   }
   private static Id prepare(Boolean finish) {
+    return prepare(finish, false);
+  }
+  private static Id prepare(Boolean finish, Boolean moved) {
     AIGitPublication.State s = AIGitPublicationTest.saved();
     Id run = s.run;
     AIApprovalService.approve(s.approval, 'Approved');
@@ -146,7 +154,10 @@ private class AIRemediationTest {
     go(run, 'review', true);
     go(run, 'review', true);
     go(run, 'gate', false);
-    if (finish) {
+    if (moved) {
+      go(run, 'fixbuild', false);
+      go(run, 'fixmoved', false);
+    } else if (finish) {
       go(run, 'fixbuild', false);
       go(run, 'fix', false);
       go(run, 'fix', false);
@@ -182,6 +193,25 @@ private class AIRemediationTest {
     Assert.areEqual(1, c.fix.history.size());
     Assert.isFalse(c.outputs.containsKey('qa'));
     Assert.isNotNull(c.fix.latest().analysisVersion);
+    // A reviewer can ask for new wording while the corrected content stays.
+    AIChangeSet.Artifact same = (AIChangeSet.Artifact) JSON.deserialize(
+      AIRemediation.file(s.version),
+      AIChangeSet.Artifact.class
+    );
+    String digest = c.fix.latest().correctionHash;
+    Assert.isNotNull(digest);
+    AIRemediation.protect(c, same);
+    Assert.areEqual(digest, c.fix.latest().correctionHash);
+    // The content of an earlier corrective cycle stays blocked in a revision.
+    AIRemediation.Cycle later = new AIRemediation.Cycle();
+    later.proposalVersion = c.fix.latest().proposalVersion;
+    c.fix.history.add(later);
+    try {
+      AIRemediation.protect(c, same);
+      Assert.fail('Earlier correction');
+    } catch (AIChangeSet.InvalidException ex) {
+      Assert.areEqual('REPEATED_CORRECTION', ex.getMessage());
+    }
   }
   @IsTest
   static void reject() {
@@ -191,6 +221,25 @@ private class AIRemediationTest {
       'Outside design'
     );
     Assert.areNotEqual('In Progress', AIRunService.state(run).Status__c);
+  }
+  @IsTest
+  static void movedBranch() {
+    Id run = prepare(false, true);
+    Assert.areEqual('Failed', AIRunService.state(run).Status__c);
+    AIGitPublication.State s = AIGitPublicationTest.saved();
+    Assert.areEqual(1, s.correctionAttempt);
+    Assert.isNull(s.revision);
+    Assert.areEqual(
+      'UNEXPECTED_BRANCH_HEAD',
+      [
+        SELECT Error_Code__c
+        FROM AI_Step_Run__c
+        WHERE Run__c = :run AND Status__c = 'Failed'
+        ORDER BY Sequence__c DESC
+        LIMIT 1
+      ]
+      .Error_Code__c
+    );
   }
   @IsTest
   static void cancellation() {

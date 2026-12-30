@@ -40,7 +40,7 @@ AICiApi provides typed workflows, workflow, dispatch, runs, getRun, jobs and art
 
 Discovery matches workflow ID, both repository IDs, event, exact branch, creation window, SHA and attempt. The window begins at publication, PR creation or dispatch preparation. Discovery filters by workflow, event, branch, time and non-PR head SHA. More than ten candidates, incomplete pages or multiple eligible matches stop execution. A returned ID still requires identity checks. Without an ID or correlation input one otherwise identical concurrent dispatch cannot be distinguished with certainty. Avoid competing dispatches.
 
-For pull_request, verify one linked PR, its number, branches, repository IDs and head/base SHAs. The live PR must be open. Accept either the published head or the verified [synthetic merge SHA](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows). Missing PR associations or unverifiable merge commits are rejected. The reported run SHA and PR merge context do not establish which files a workflow script actually checked out.
+For pull_request, verify one linked PR, its number, branches, repository IDs and head/base SHAs. The live PR must be open. Accept either the published head or the current [synthetic merge SHA](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows). Missing PR associations or unverifiable merge commits are rejected. The reported run SHA and PR merge context do not establish which files a workflow script actually checked out.
 
 ## Polling, recovery and cancellation
 
