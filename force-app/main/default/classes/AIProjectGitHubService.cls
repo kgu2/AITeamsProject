@@ -1,5 +1,6 @@
 public with sharing class AIProjectGitHubService {
   public class InvalidRequestException extends Exception {
+    public Boolean configurationRequired = false;
   }
   public class Context {
     public String revision;
@@ -198,10 +199,13 @@ public with sharing class AIProjectGitHubService {
       problem(p) != null ||
       p.GitHub_Connection_Status__c != 'Connected' ||
       String.isBlank(p.GitHub_Default_Branch__c)
-    )
-      throw new InvalidRequestException(
+    ) {
+      InvalidRequestException issue = new InvalidRequestException(
         'Test the enabled repository and branch before use.'
       );
+      issue.configurationRequired = true;
+      throw issue;
+    }
     return new Context(p);
   }
   private static String clean(String value) {

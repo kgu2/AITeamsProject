@@ -2,6 +2,10 @@
 
 The [Sprint 5 review](SPRINT_5_REVIEW.md#final-architecture) summarizes the current seven objects, workflow nodes, tools and safeguards. The sections below record each step.
 
+## Step 6.1 repository-based context
+
+GitHub owns project technical knowledge and provider-independent development instructions. [AIProjectContextService](project-context.md) reads optional root AGENTS.md at a resolved commit. The result exists only in the calling transaction. Salesforce retains agent configuration, orchestration, approvals, tracking and artifacts through the same seven objects and AgentOps_Access. Repository text has no authority over permissions, security controls or approvals. No tool registration, prompt assembly or agent execution path consumes this result.
+
 ## Step 5.10 stabilization
 
 Agent prompts receive only the requirement's name, description, acceptance criteria, additional context and priority. The CI gate still pins the PR head and base. It requires a current merge commit only when GitHub reports a result for the merge commit itself.

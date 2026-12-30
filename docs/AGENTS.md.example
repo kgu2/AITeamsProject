@@ -1,0 +1,12 @@
+# Development notes
+
+Use the existing Salesforce DX package under force-app/main/default.
+Keep service logic in Apex and presentation logic in Lightning Web Components.
+Use sharing and user-mode queries for project data.
+
+## Testing
+
+Cover both success and failure paths with isolated Apex tests.
+Mock HTTP requests and avoid live credentials in fixtures.
+Run npm run test:unit for Lightning changes.
+Describe the tests run and any checks still pending in the pull request.

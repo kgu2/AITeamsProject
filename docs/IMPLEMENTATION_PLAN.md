@@ -21,7 +21,11 @@ The [root master plan](../AgentOps%20%E2%80%94%20Master%20Implementation%20Plan.
 - [x] Complete one live run through publication, draft pull request and passing CI (RUN-000026).
 - [x] Run the [Step 5.10 regression and defect review](SPRINT_5_REVIEW.md) with no open Critical or High defects.
 - [ ] Pass manual tests [T1–T5](SPRINT_5_REVIEW.md#manual-test-script), including Final Approval revision, rejection and remediation.
-- [ ] Obtain Sprint 5 acceptance. Do not start Sprint 6 before this.
+- [ ] Obtain Sprint 5 acceptance. The separately authorized Step 6.1 leaves these checks open.
+
+## Sprint 6
+
+- [x] 6.1 [Repository-based project context](project-context.md). Keep project knowledge in GitHub and use root AGENTS.md across providers. Salesforce retains configuration, orchestration, approvals, tracking and artifacts. Live agent integration is outside this step.
 
 ## Sprint 5 step 5.9.1
 

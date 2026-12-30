@@ -1,5 +1,13 @@
 # AgentOps implementation status
 
+## Step 6.1 repository-based project context
+
+[Service contract and manual verification](project-context.md). Creative Developer Edition deployment `0Afaj00000wm6zNCAQ` succeeded for 3/3 Apex classes and 26/26 focused tests. The first attempt `0Afaj00000wm6g1CAA` rolled back after the mock connection setup failed. The retry isolated verification with Test.startTest and Test.stopTest.
+
+Creative RunLocalTests `707aj00001e9ElzAAE` passed 316/321 results overall. All 28 repository classes passed with 240 successful results including 18 setup methods (222 tests). Five failures outside this repository remain in DataGenerationTest (contact count), DailyLeadProcessorTest (expired schedule) and TestPropertyController (three missing street address failures). Jest passed 98/98 across 10 suites.
+
+The read-only example returned MISSING_INSTRUCTIONS with one warning for project `a1Gaj0000GcIFk5EQG` at `ac178d1d68f2c98f636dccd89fe643d1e0c628b6`. Successful decoding was tested with mocks. No sample was added to the target repository. Sprint 5 manual acceptance remains open.
+
 ## Step 5.10 end-to-end testing and closure
 
 **READY FOR MANUAL ACCEPTANCE.** Sprint 5 stays open until the [manual test script](SPRINT_5_REVIEW.md#manual-test-script) passes. Creative deployment 0Afaj00000wlzY5CAI fixed five Medium and Low defects. The full Apex regression afterwards passed 215/215 unique methods with 92.1% coverage of repository classes. A later test-only deployment, 0Afaj00000wm1jZCAQ, added one method and passed 8/8. Jest passed 98/98. The recovery job, credentials and workflow v5 were unchanged.
