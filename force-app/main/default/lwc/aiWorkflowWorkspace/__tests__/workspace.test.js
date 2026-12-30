@@ -79,7 +79,11 @@ const edit = async (el, value, event = "change") => {
 const child = () => find("c-ai-workflow-node-editor").shadowRoot;
 async function mount(status = "Draft", definition = graph, agents = []) {
   workspace.mockResolvedValue({
-    workflows: [row, { ...row, Id: "two", Name: "Second" }],
+    workflows: [
+      row,
+      { ...row, Id: "two", Name: "Second" },
+      { ...row, Id: "old", Name: "Historical", Status__c: "Archived" }
+    ],
     agents,
     createable: true,
     manager: true
@@ -465,6 +469,20 @@ it("retries invalid node configuration without dropping additional properties", 
   expect(JSON.parse(find(".code").value).nodes[0].config.nested.flag).toBe(
     true
   );
+});
+it("hides history by default and synchronizes the archived filter", async () => {
+  await mount();
+  const checkbox = '.filters input[type="checkbox"]';
+  expect(find("[data-id=old]")).toBeNull();
+  await click(checkbox);
+  expect(find("[data-id=old]")).toBeTruthy();
+  await click(checkbox);
+  await edit(find(".filters select"), "Archived");
+  expect(find(checkbox).checked).toBe(true);
+  expect(find("[data-id=one]")).toBeNull();
+  await click(checkbox);
+  expect(find("[data-id=old]")).toBeNull();
+  expect(find("[data-id=one]")).toBeTruthy();
 });
 it("filters list and handles a failed refresh", async () => {
   await mount();

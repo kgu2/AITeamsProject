@@ -22,6 +22,7 @@ export default class AiWorkflowWorkspace extends LightningElement {
   catalog = { workflows: [], agents: [] };
   query = "";
   status = "";
+  showArchived = false;
   record;
   revision;
   editable = false;
@@ -129,6 +130,7 @@ export default class AiWorkflowWorkspace extends LightningElement {
     return this.catalog.workflows
       .filter(
         (w) =>
+          (this.showArchived || w.Status__c !== "Archived") &&
           (!this.status || w.Status__c === this.status) &&
           [w.Name, w.Workflow_Key__c, w.Developer_Key__c].some((s) =>
             s?.toLowerCase().includes(q)
@@ -226,6 +228,11 @@ export default class AiWorkflowWorkspace extends LightningElement {
   }
   filter(e) {
     this.status = e.target.value;
+    if (this.status === "Archived") this.showArchived = true;
+  }
+  toggleArchived(e) {
+    this.showArchived = e.target.checked;
+    if (!this.showArchived && this.status === "Archived") this.status = "";
   }
   async discard() {
     return (

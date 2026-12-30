@@ -28,6 +28,14 @@
             <option>Archived</option>
           </select></label
         >
+        <label
+          ><input
+            type="checkbox"
+            checked={showArchived}
+            onchange={toggleArchived}
+          />
+          Show archived versions</label
+        >
         <button
           class="slds-button slds-button_brand"
           onclick={newWorkflow}
