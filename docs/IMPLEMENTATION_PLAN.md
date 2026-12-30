@@ -25,6 +25,8 @@ The [root master plan](../AgentOps%20%E2%80%94%20Master%20Implementation%20Plan.
 
 ## Sprint 6
 
+See [Step 6.6 validation and acceptance](sprint-6-validation.md) for the regression evidence and remaining live gates.
+
 - [x] 6.1 [Repository-based project context](project-context.md). Keep project knowledge in GitHub and use root AGENTS.md across providers. Salesforce retains configuration, orchestration, approvals, tracking and artifacts. Live agent integration is outside this step.
 
 - [x] 6.2 [Read-only repository exploration](repository-exploration.md). Use existing agent grants, the pinned workflow snapshot and the existing iterative loop. No file mappings or additional storage.

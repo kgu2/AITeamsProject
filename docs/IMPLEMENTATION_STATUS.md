@@ -1,5 +1,11 @@
 # AgentOps implementation status
 
+## Step 6.6 integration review
+
+Creative Developer Edition test run `707aj00001eKqlRAAS` completed 237/237 methods across 28/28 classes with zero failures. Jest passed 99/99 tests in 10 suites with the API version check skipped. The first CLI invocation rejected the class argument before execution. The corrected comma-separated selection ran the full suite. No runtime metadata fix was required.
+
+Live GitHub reads verified root AGENTS.md at `9c73a06e58c7d0b2f117763e2371b567bb0257c1`. The complete main tree had only README.md, AGENTS.md and the Actions workflow. Both existing PR branches also lacked application code. The active workflow requires requirements, design and final approval. Its shared QA and reviewer agents have no tool grants. See [Sprint 6 validation](sprint-6-validation.md) for the acceptance gates.
+
 ## Step 6.5 context versioning and traceability
 
 Creative Developer Edition (`agentops-dev`) deployment `0Afaj00000wsci1CAA` succeeded with all 13 components and 237 Apex tests across 28 classes. The earlier attempt `0Afaj00000wsY1hCAE` rolled back after a test selected the wrong active run. The corrected fixture passes with the authorization guard intact. All 99 Jest tests in 10 suites passed with the runner's API version check skipped (runner 60, project 67). ESLint and formatting checks passed.
