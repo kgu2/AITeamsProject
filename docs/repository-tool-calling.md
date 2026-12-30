@@ -1,5 +1,7 @@
 # Autonomous repository exploration in workflow agents (Step 6.3)
 
+See [context versioning and traceability](context-traceability.md) for the run baseline, per-call manifest and the difference between a retrieved file and retained evidence.
+
 ## Instruction handling
 
 The existing agent handler supplies the requirement, workflow data, previous outputs and applicable revision or remediation inputs. The first tool-enabled agent pins the run. At the start of each tool-enabled step, an authorized read_file or github_read_file grant permits AIProjectContextService.atSnapshot to fetch root AGENTS.md using that commit. A listing or search grant alone does not grant automatic file disclosure. No agent file mappings are needed.

@@ -224,12 +224,15 @@ private class AIToolLoopTest {
       else if (path.endsWith('/branches/main'))
         res.setBody(
           '{"name":"main","commit":{"sha":"' +
-            SHA +
+            (scenario == 'advanced' ? 'd'.repeat(40) : SHA) +
             '","commit":{"tree":{"sha":"' +
             TREE +
             '"}}}}'
         );
-      else if (path.endsWith('/contents/AGENTS.md?ref=' + SHA)) {
+      else if (
+        path.endsWith('/contents/AGENTS.md?ref=' + SHA) ||
+        path.endsWith('/contents/AGENTS.md?ref=' + 'd'.repeat(40))
+      ) {
         if (scenario == 'missing') {
           res.setStatusCode(404);
           res.setBody('{}');
@@ -242,7 +245,7 @@ private class AIToolLoopTest {
               new Map<String, Object>{
                 'type' => 'file',
                 'path' => 'AGENTS.md',
-                'sha' => 'abc',
+                'sha' => 'e'.repeat(40),
                 'size' => notes.size(),
                 'encoding' => 'base64',
                 'content' => EncodingUtil.base64Encode(notes)
@@ -274,7 +277,9 @@ private class AIToolLoopTest {
           res.setBody('private');
         } else
           res.setBody(
-            '{"path":"README.md","type":"file","size":11,"encoding":"base64","sha":"abc","content":"c2FtcGxlIHRleHQ="}'
+            '{"path":"README.md","type":"file","size":11,"encoding":"base64","sha":"' +
+              'f'.repeat(40) +
+              '","content":"c2FtcGxlIHRleHQ="}'
           );
       }
       return res;
@@ -298,7 +303,7 @@ private class AIToolLoopTest {
           System_Prompt__c = 'Test',
           Tool_Configuration__c = key == 'business_analyst'
             ? '["github_read_file","github_get_repository_tree","list_files","read_file","search_code"]'
-            : null
+            : '["github_read_file"]'
         );
       AI_Workflow__c w = AIWorkflowTest.draft();
       insert w;
@@ -470,6 +475,8 @@ private class AIToolLoopTest {
       AIRunService.state(c.runId)
     );
     Assert.areEqual(1, saved.conversation.recoveries);
+    Assert.areEqual(SHA, saved.repository.commitSha);
+    Assert.areEqual('e'.repeat(40), saved.repository.instructionBlobSha);
     Assert.areEqual('call_1_0', saved.conversation.pending[0].callId);
     execute(previous);
     Assert.areEqual(
@@ -557,6 +564,95 @@ private class AIToolLoopTest {
     Test.stopTest();
   }
   @IsTest
+  static void pinnedAcrossAgents() {
+    Test.startTest();
+    AIExecutionContext c = context('final');
+    expectPause(c);
+    Datetime initialized = c.repository.initializedAt;
+    Assert.isNotNull(initialized);
+    Assert.areEqual('e'.repeat(40), c.repository.instructionBlobSha);
+    Assert.areEqual('Completed', next(c).status);
+    c.conversation = null;
+    c.currentNode = 'architect';
+    c.claim.Agent__c = c.agents.get('solution_architect').Id;
+    Test.setMock(HttpCalloutMock.class, new Mock('advanced'));
+    Integer before = Limits.getCallouts();
+    expectPause(c);
+    Assert.areEqual(before + 1, Limits.getCallouts());
+    Assert.areEqual(SHA, c.conversation.commitSha);
+    Assert.areEqual(initialized, c.repository.initializedAt);
+    Assert.areEqual('e'.repeat(40), c.conversation.instructionBlobSha);
+    Test.stopTest();
+  }
+  @IsTest
+  static void newRunBaseline() {
+    AIExecutionContext old = context('final');
+    AI_Requirement__c q = new AI_Requirement__c(
+      Name = 'New run',
+      Description__c = 'Read files',
+      Project__c = old.repository.projectId,
+      Workflow__c = [SELECT Id FROM AI_Workflow__c LIMIT 1]
+      .Id
+    );
+    insert q;
+    Id fresh = AIRunService.initialize(q.Id);
+    AIWorkflowDispatcher.start(fresh);
+    AIWorkflowDispatcher.claim(fresh, fresh);
+    execute(step(fresh));
+    AIWorkflowDispatcher.claim(fresh, fresh);
+    Test.startTest();
+    AIRunService.active = old;
+    Test.setMock(HttpCalloutMock.class, new Mock('final'));
+    expectPause(old);
+    AIExecutionContext newer = AIExecutionContext.load(
+      AIRunService.state(fresh)
+    );
+    newer.claim = step(fresh);
+    AIRunService.active = newer;
+    Test.setMock(HttpCalloutMock.class, new Mock('advanced'));
+    expectPause(newer);
+    Assert.areEqual(SHA, old.repository.commitSha);
+    Assert.areEqual('d'.repeat(40), newer.repository.commitSha);
+    Test.stopTest();
+  }
+  @IsTest
+  static void activitySafety() {
+    Assert.areEqual('OrderService', AIContextTrace.searchTerm('OrderService'));
+    Assert.areEqual('[redacted]', AIContextTrace.searchTerm('clientSecret'));
+    Assert.areEqual(
+      '[redacted]',
+      AIContextTrace.searchTerm('Authorization: Bearer example')
+    );
+    AIToolLoop.State s = new AIToolLoop.State();
+    AIToolTypes.Result denied = new AIToolTypes.Result()
+      .fail('SENSITIVE_FILE', 'private diagnostic');
+    AIContextTrace.record(s, 'id', 'read_file', '.env', denied, false, null);
+    String first = s.trace();
+    AIContextTrace.record(s, 'id', 'read_file', '.env', denied, false, null);
+    Assert.areEqual(first, s.trace());
+    Assert.isFalse(
+      first.contains('.env') || first.contains('private diagnostic')
+    );
+    Assert.areEqual('SENSITIVE_FILE', s.activity.get('id').status);
+    Assert.isNull(s.activity.get('id').blobSha);
+    denied.truncated = true;
+    AIContextTrace.record(
+      s,
+      'search',
+      'search_code',
+      'src',
+      denied,
+      false,
+      null
+    );
+    Assert.isTrue(s.activity.get('search').truncated);
+    Assert.areEqual('[redacted]', s.activity.get('search').query);
+    s.events.add('x'.repeat(33000));
+    Assert.isTrue(
+      s.trace().length() <= 32768 && s.trace().contains('"limited":true')
+    );
+  }
+  @IsTest
   static void checkpoint() {
     Test.startTest();
     AIExecutionContext c = context('final');
@@ -565,6 +661,14 @@ private class AIToolLoopTest {
       AIRunService.state(c.runId)
     );
     Assert.areEqual(SHA, restored.repository.commitSha);
+    Map<String, Object> baseline = (Map<String, Object>) AIRunMonitoringService.detail(
+        c.runId,
+        true
+      )
+      .get('baseline');
+    Assert.areEqual(SHA, baseline.get('commitSha'));
+    Assert.areEqual('org/demo', baseline.get('repository'));
+    Assert.areEqual('SUCCESS', baseline.get('instructionStatus'));
     Assert.areEqual('Model', restored.conversation.phase);
     execute(c.claim);
     Assert.areEqual(2, Limits.getCallouts());
@@ -600,6 +704,11 @@ private class AIToolLoopTest {
     LLMRequest.ToolOutput cached = c.conversation.history[1].results[0];
     Assert.areEqual('call_2_0', cached.callId);
     Assert.areEqual('call_1_0', cached.sourceCallId);
+    Assert.isTrue(c.conversation.activity.get('call_2_0').cached);
+    Assert.areEqual(
+      'f'.repeat(40),
+      c.conversation.activity.get('call_2_0').blobSha
+    );
     Assert.isFalse(cached.output.contains('sample text'));
     expectPause(c);
     Assert.areEqual('REPEATED_TOOL_CALL', next(c).metadata.get('errorCode'));
@@ -826,6 +935,8 @@ private class AIToolLoopTest {
       result.error ?? 'final'
     );
     Assert.areEqual(1, s.compactions);
+    Assert.isTrue(s.activity.get('call_1_1').compacted);
+    Assert.areEqual('f'.repeat(40), s.activity.get('call_1_0').blobSha);
     Assert.isTrue(
       listing.output.contains('compacted') && listing.output.contains('docs')
     );

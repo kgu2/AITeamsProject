@@ -211,7 +211,7 @@ public with sharing class AIWorkflowDispatcher {
         Input_Tokens__c = s?.input ?? 0,
         Output_Tokens__c = s?.output ?? 0,
         Total_Tokens__c = s?.total ?? 0,
-        Tool_Trace__c = s?.trace()
+        Tool_Trace__c = s?.trace(c, null)
       )
     );
   }

@@ -33,6 +33,8 @@ The [root master plan](../AgentOps%20%E2%80%94%20Master%20Implementation%20Plan.
 
 - [x] 6.4 [Automatic context and token management](context-budget.md). Budget workflow requests, reuse pinned file results, compact supplemental evidence and preserve exact artifacts.
 
+- [x] 6.5 [Context versioning and traceability](context-traceability.md). Preserve baseline and artifact identities, record bounded execution evidence, display it in Run Monitoring and block publication on target drift.
+
 ## Sprint 5 step 5.9.1
 
 [Automated test failure remediation](remediation.md) adds an opt-in corrective cycle after verified CI failure. Preserve v5 and configure a separate draft for controlled verification. No automatic merging.

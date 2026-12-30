@@ -124,6 +124,10 @@ private class AIRemediationTest {
     if (mode == 'instructions') {
       AIExecutionContext restored = AIExecutionContext.load(row);
       Assert.areEqual('d'.repeat(40), restored.conversation.commitSha);
+      Assert.areEqual(
+        'a'.repeat(40),
+        AIContextTrace.baseline(restored).get('commitSha')
+      );
       Assert.areEqual('SUCCESS', restored.conversation.instructionStatus);
       Assert.areEqual(0, restored.conversation.rounds);
     }

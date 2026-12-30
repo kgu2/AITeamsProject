@@ -1,5 +1,13 @@
 # AgentOps implementation status
 
+## Step 6.5 context versioning and traceability
+
+Creative Developer Edition (`agentops-dev`) deployment `0Afaj00000wsci1CAA` succeeded with all 13 components and 237 Apex tests across 28 classes. The earlier attempt `0Afaj00000wsY1hCAE` rolled back after a test selected the wrong active run. The corrected fixture passes with the authorization guard intact. All 99 Jest tests in 10 suites passed with the runner's API version check skipped (runner 60, project 67). ESLint and formatting checks passed.
+
+Run Monitoring now shows the pinned repository baseline, source reads, tool history and artifact versions. A read-only Creative check confirmed that RUN-000027 retained its original commit and tool trace and showed `NOT_RECORDED` for historical instruction status. Drift and approval tests used mocked GitHub responses. UI verification used Jest. No live publication or merge was performed.
+
+See [context traceability](context-traceability.md) for persistence, limits and manual verification.
+
 ## Step 6.4 context and token management
 
 Creative Developer Edition deployment `0Afaj00000wrfrhCAA` succeeded with 8/8 components and 234/234 tests across 28 AgentOps classes. Jest passed 98/98 across 10 suites. [Context budgeting and verification](context-budget.md) describes the automatic output reserve, per-step duplicate prevention, deterministic compaction and diagnostics.

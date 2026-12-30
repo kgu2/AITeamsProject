@@ -172,6 +172,21 @@
             {run.balance}
           </p>
           <p class="slds-text-color_error">{run.Error_Details__c}</p>
+          <section
+            lwc:if={run.baseline}
+            class="slds-box slds-m-top_small slds-hyphenate"
+          >
+            <h3>Repository baseline</h3>
+            <p>{run.baseline.repository} · Base branch {run.baseline.branch}</p>
+            <p>
+              Commit {run.baseline.commitSha} · {run.baseline.status} ·
+              {run.baseline.timestamp}
+            </p>
+            <p>
+              AGENTS.md · {run.baseline.instructionStatus}
+              {run.baseline.instructionBlobSha}
+            </p>
+          </section>
           <section lwc:if={run.toolTrace} class="slds-box slds-m-top_small">
             <h3>Repository tools · {run.toolNode} · {run.toolStatus}</h3>
             <lightning-formatted-text
@@ -419,54 +434,102 @@
               <p>Async job {attempt.Async_Job_Id__c}</p>
               <p>{attempt.span}</p>
               <p>Tokens · {attempt.usage}</p>
-              <lightning-formatted-text
-                lwc:if={artifact.trace}
-                value={artifact.trace}
-              ></lightning-formatted-text>
+              <section
+                lwc:if={artifact.evidence}
+                class="slds-box slds-hyphenate slds-m-vertical_small"
+              >
+                <h3>Execution context</h3>
+                <p>Commit · {artifact.evidence.commit}</p>
+                <p>
+                  AGENTS.md · {artifact.evidence.instructions}
+                  {artifact.evidence.blob}
+                </p>
+                <p>Tool calls · {artifact.evidence.calls}</p>
+                <p lwc:if={artifact.evidence.limited}>
+                  Some trace entries were omitted to fit the storage limit.
+                </p>
+                <details>
+                  <summary>Successful file reads</summary>
+                  <p>
+                    Retrieval history only. A read may have been compacted
+                    before the final response.
+                  </p>
+                  <p lwc:if={artifact.evidence.hasReads}>Path · Git blob SHA</p>
+                  <p lwc:else>No direct file reads recorded.</p>
+                  <p
+                    for:each={artifact.evidence.reads}
+                    for:item="file"
+                    key={file.id}
+                  >
+                    {file.path} · {file.blob} {file.flags}
+                  </p>
+                </details>
+                <details>
+                  <summary>Artifact references</summary>
+                  <p>Available inputs</p>
+                  <lightning-formatted-text
+                    value={artifact.evidence.inputs}
+                  ></lightning-formatted-text>
+                  <p lwc:if={artifact.evidence.output}>
+                    Generated · {artifact.evidence.output}
+                  </p>
+                </details>
+              </section>
+              <details lwc:if={artifact.trace}>
+                <summary>Exploration history and token usage</summary>
+                <lightning-formatted-text
+                  value={artifact.trace}
+                ></lightning-formatted-text>
+              </details>
               <p lwc:if={artifact.error} class="slds-text-color_error">
                 {attempt.Error_Code__c} · {artifact.error} · {attempt.category}
                 · Next retry {attempt.retryAt}
               </p>
-              <h3>Input</h3>
-              <template lwc:if={artifact.input}
-                ><lightning-button
-                  label="Copy input"
-                  data-key="input"
-                  onclick={copy}
-                ></lightning-button>
-                <pre>{artifact.input}</pre>
-              </template>
-              <template lwc:if={artifact.inputFile}
-                ><lightning-button
-                  label="Open input in Files"
-                  data-file={artifact.inputFile.ContentDocumentId}
-                  onclick={openFile}
-                ></lightning-button>
-                <p>
-                  {artifact.inputFile.Title} · {artifact.inputFile.ContentSize}
-                  bytes · Download from Files
-                </p></template
-              >
-              <h3>Output</h3>
-              <template lwc:if={artifact.output}
-                ><lightning-button
-                  label="Copy output"
-                  data-key="output"
-                  onclick={copy}
-                ></lightning-button>
-                <pre>{artifact.output}</pre>
-              </template>
-              <template lwc:if={artifact.outputFile}
-                ><lightning-button
-                  label="Open output in Files"
-                  data-file={artifact.outputFile.ContentDocumentId}
-                  onclick={openFile}
-                ></lightning-button>
-                <p>
-                  {artifact.outputFile.Title} ·
-                  {artifact.outputFile.ContentSize} bytes · Download from Files
-                </p></template
-              >
+              <details>
+                <summary>Input</summary>
+                <template lwc:if={artifact.input}
+                  ><lightning-button
+                    label="Copy input"
+                    data-key="input"
+                    onclick={copy}
+                  ></lightning-button>
+                  <pre>{artifact.input}</pre>
+                </template>
+                <template lwc:if={artifact.inputFile}
+                  ><lightning-button
+                    label="Open input in Files"
+                    data-file={artifact.inputFile.ContentDocumentId}
+                    onclick={openFile}
+                  ></lightning-button>
+                  <p>
+                    {artifact.inputFile.Title} ·
+                    {artifact.inputFile.ContentSize} bytes · Download from Files
+                  </p></template
+                >
+              </details>
+              <details>
+                <summary>Output</summary>
+                <template lwc:if={artifact.output}
+                  ><lightning-button
+                    label="Copy output"
+                    data-key="output"
+                    onclick={copy}
+                  ></lightning-button>
+                  <pre>{artifact.output}</pre>
+                </template>
+                <template lwc:if={artifact.outputFile}
+                  ><lightning-button
+                    label="Open output in Files"
+                    data-file={artifact.outputFile.ContentDocumentId}
+                    onclick={openFile}
+                  ></lightning-button>
+                  <p>
+                    {artifact.outputFile.Title} ·
+                    {artifact.outputFile.ContentSize} bytes · Download from
+                    Files
+                  </p></template
+                >
+              </details>
             </section>
             <p lwc:elseif={showPlaceholder}>
               Choose a recorded attempt. Large artifacts open in Salesforce

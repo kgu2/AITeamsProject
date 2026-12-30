@@ -376,6 +376,22 @@ public class AIGitPublicationTest {
       AIRunService.state(original.run)
     );
     Id priorQA = initial.outputs.get('qa').stepId;
+    String qaTrace = (String) AIRunMonitoringService.inspect(
+        original.run,
+        priorQA
+      )
+      .get('toolTrace');
+    Assert.isTrue(qaTrace.contains(String.valueOf(original.version)));
+    Assert.isTrue(qaTrace.contains(original.digest));
+    String producerTrace = (String) AIRunMonitoringService.inspect(
+        original.run,
+        original.source
+      )
+      .get('toolTrace');
+    Assert.isTrue(producerTrace.contains(String.valueOf(original.version)));
+    Assert.isTrue(producerTrace.contains('"generated"'));
+    Assert.areEqual(BASE, initial.repository.commitSha);
+    Assert.areEqual(OLD, initial.repository.instructionBlobSha);
     Assert.areEqual(
       original.version,
       initial.outputs.get('qa').reviewed.get('dev')
@@ -435,6 +451,11 @@ public class AIGitPublicationTest {
     );
     Assert.areNotEqual(priorQA, afterRevision.outputs.get('qa').stepId);
     Assert.areEqual(original.snap.commitSha, revised.snap.commitSha);
+    Assert.areEqual(original.snap.initializedAt, revised.snap.initializedAt);
+    Assert.areEqual(
+      original.snap.instructionBlobSha,
+      revised.snap.instructionBlobSha
+    );
     Assert.areEqual(null, revised.reviewer);
     AIApprovalReview dto = AIApprovalController.review(fresh.Step_Run__c);
     Assert.areEqual(1, dto.revisionNumber);
@@ -556,10 +577,16 @@ public class AIGitPublicationTest {
   }
   @IsTest
   static void advanced() {
-    Assert.areEqual(
-      'BASE_ADVANCED_REFRESH_PROPOSAL',
-      exercise('advanced').error
+    AIGitPublication.State original = saved();
+    AIGitPublication.State blocked = exercise('advanced');
+    Assert.areEqual('BASE_ADVANCED_REFRESH_PROPOSAL', blocked.error);
+    Assert.isTrue(
+      AIGitPublication.review(blocked.approval).contains('Start a new run')
     );
+    Assert.areEqual(original.version, blocked.version);
+    Assert.areEqual(original.digest, blocked.digest);
+    Assert.isNull(blocked.revision);
+    Assert.areEqual(BASE, blocked.snap.commitSha);
   }
   @IsTest
   static void rate() {

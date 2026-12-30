@@ -4,9 +4,12 @@ public with sharing class AIToolLoop {
   private static final Integer MAX_CALLS = 15;
   public class Snapshot {
     public Id projectId;
+    public Datetime initializedAt;
+    public String status, instructionStatus, instructionBlobSha;
     public String owner, repo, branch, revision, commitSha, treeSha;
   }
   public class State {
+    public Map<String, AIContextTrace.Activity> activity = new Map<String, AIContextTrace.Activity>();
     public Id stepId;
     public String commitSha, instructionStatus, projectNotes;
     public String instructionBlobSha, instructionKey;
@@ -33,6 +36,9 @@ public with sharing class AIToolLoop {
     public Set<String> ids = new Set<String>();
     public List<String> events = new List<String>();
     public String trace() {
+      return trace(null, null);
+    }
+    public String trace(AIExecutionContext c, AINodeResult result) {
       List<String> lines = events.clone();
       lines.add(
         'Estimated input ' +
@@ -53,25 +59,27 @@ public with sharing class AIToolLoop {
             ' · Reserved output ' +
             reservedOutput
         );
-      return JSON.serialize(
-        new Map<String, Object>{
-          'phase' => phase,
-          'commitSha' => commitSha,
-          'instructions' => instructionStatus,
-          'rounds' => rounds,
-          'calls' => calls,
-          'retries' => retries,
-          'tokens' => total,
-          'actualInputTokens' => input,
-          'actualOutputTokens' => output,
-          'estimatedInputTokens' => estimatedInput,
-          'lastEstimatedInput' => lastEstimate,
-          'reservedOutputTokens' => reservedOutput,
-          'compactions' => compactions,
-          'avoidedReads' => avoidedReads,
-          'events' => lines
-        }
-      );
+      Map<String, Object> manifest = new Map<String, Object>{
+        'activity' => activity,
+        'instructionBlobSha' => AIContextTrace.blobId(instructionBlobSha),
+        'phase' => phase,
+        'commitSha' => commitSha,
+        'instructions' => instructionStatus,
+        'rounds' => rounds,
+        'calls' => calls,
+        'retries' => retries,
+        'tokens' => total,
+        'actualInputTokens' => input,
+        'actualOutputTokens' => output,
+        'estimatedInputTokens' => estimatedInput,
+        'lastEstimatedInput' => lastEstimate,
+        'reservedOutputTokens' => reservedOutput,
+        'compactions' => compactions,
+        'avoidedReads' => avoidedReads,
+        'events' => lines
+      };
+      AIContextTrace.artifacts(manifest, c, result);
+      return AIContextTrace.bounded(manifest);
     }
   }
   private class StopException extends Exception {
@@ -99,6 +107,7 @@ public with sharing class AIToolLoop {
     snap.repo = project.repo;
     snap.branch = project.branch;
     snap.revision = project.revision;
+    snap.status = 'PENDING';
     return snap;
   }
   public static Boolean current(Snapshot snap) {
@@ -279,6 +288,8 @@ public with sharing class AIToolLoop {
     s.phase = 'Model';
     if (!grants.contains('read_file') && !grants.contains('github_read_file')) {
       s.instructionStatus = 'NO_FILE_GRANT';
+      if (snap.instructionStatus == null)
+        snap.instructionStatus = s.instructionStatus;
       return pause(0);
     }
     Long started = System.now().getTime();
@@ -298,6 +309,20 @@ public with sharing class AIToolLoop {
       return pause(s.retries);
     }
     s.instructionStatus = notes.status;
+    if (
+      snap.instructionStatus == 'SUCCESS' ||
+      snap.instructionStatus == 'MISSING_INSTRUCTIONS'
+    ) {
+      require(
+        notes.status == snap.instructionStatus &&
+          AIContextTrace.blobId(notes.instructionBlobSha) ==
+          snap.instructionBlobSha,
+        'INSTRUCTION_BASELINE_MISMATCH'
+      );
+    } else {
+      snap.instructionStatus = notes.status;
+      snap.instructionBlobSha = AIContextTrace.blobId(notes.instructionBlobSha);
+    }
     if (notes.status == 'SUCCESS') {
       require(
         !AIRepositoryPolicy.sensitive(notes.instructionContent),
@@ -317,6 +342,7 @@ public with sharing class AIToolLoop {
       snap.branch
     );
     if (data.error != null) {
+      snap.status = data.error.code;
       s.events.add('Snapshot failed: ' + data.error.code);
       if (
         s.retries < 2 &&
@@ -335,6 +361,7 @@ public with sharing class AIToolLoop {
     }
     String commitId = data.branch.head.sha,
       treeId = data.branch.head.head?.tree?.sha;
+    snap.status = 'SNAPSHOT_INVALID';
     require(
       String.isNotBlank(treeId) &&
         Pattern.matches('[a-f0-9]{40}', treeId) &&
@@ -343,6 +370,8 @@ public with sharing class AIToolLoop {
     );
     snap.commitSha = commitId;
     snap.treeSha = treeId;
+    snap.initializedAt = System.now();
+    snap.status = 'PINNED';
     s.phase = 'Model';
     s.events.add('Repository pinned at ' + commitId);
     return pause(0);
@@ -597,24 +626,35 @@ public with sharing class AIToolLoop {
         new AIToolTypes.Request(call.name, args)
       );
     String display = grants.contains(call.name) ? call.name : '[unauthorized]';
-    String detail = args?.containsKey('query') == true
-      ? ' query=[redacted]'
-      : '';
-    if (result.success && args != null) {
+    String term = result.success && display == 'search_code'
+      ? AIContextTrace.searchTerm(args.get('query'))
+      : '[redacted]';
+    String detail = args?.containsKey('query') == true ? ' query=' + term : '';
+    if (grants.contains(call.name) && args != null) {
       for (String key : new List<String>{ 'path', 'branch', 'recursive' })
         if (args.containsKey(key)) {
           String value = String.valueOf(args.get(key));
-          if (
-            Pattern.matches('[a-zA-Z0-9_./ +@-]{1,150}', value) &&
-            !AIRepositoryPolicy.blocked(value) &&
-            !AIRepositoryPolicy.sensitive(value)
-          )
-            detail += ' ' + key + '=' + value;
-          else
-            detail += ' ' + key + '=[redacted]';
+          detail +=
+            ' ' +
+            key +
+            '=' +
+            (result.success || result.errorCode == 'NOT_FOUND_OR_HIDDEN'
+              ? AIContextTrace.safePath(value)
+              : '[redacted]');
         }
     }
     Boolean retry = result.retryable && s.retries < 2;
+    AIContextTrace.record(
+      s,
+      call.callId,
+      display,
+      grants.contains(call.name) ? path : null,
+      result,
+      hit,
+      source
+    );
+    if (display == 'search_code')
+      s.activity.get(call.callId).query = term;
     s.events.add(
       'Round ' +
         s.rounds +

@@ -857,8 +857,19 @@ public with sharing class AIRunService {
       Error_Details__c = r.error
     );
     if (c.conversation != null) {
-      step.Tool_Trace__c = c.conversation.trace();
+      step.Tool_Trace__c = c.conversation.trace(c, r);
       step.Started_At__c = claim.Started_At__c;
+    } else if (n?.type == 'agent' && c.repository != null) {
+      AIToolLoop.State audit = new AIToolLoop.State();
+      audit.phase = r.status;
+      audit.instructionStatus = 'NO_TOOL_CONTEXT';
+      audit.input = r.inputTokens;
+      audit.output = r.outputTokens;
+      audit.total = r.totalTokens;
+      audit.estimatedInput = Integer.valueOf(
+        r.metadata.get('estimatedInputTokens') ?? '0'
+      );
+      step.Tool_Trace__c = audit.trace(c, r);
     }
     writing = true;
     try {

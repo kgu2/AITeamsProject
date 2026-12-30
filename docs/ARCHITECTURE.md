@@ -2,6 +2,10 @@
 
 The [Sprint 5 review](SPRINT_5_REVIEW.md#final-architecture) summarizes the current seven objects, workflow nodes, tools and safeguards. The sections below record each step.
 
+## Step 6.5 context versioning and traceability
+
+The [repository baseline and execution manifest](context-traceability.md) extend the existing run snapshot and step trace. The original target commit, tree and instruction identity survive approval and recovery. A corrective cycle separately identifies its verified PR head. Execution details distinguish direct reads, cache hits and proposed artifact versions. Publication checks the signed version and digest against the producing step and validates the current target against the approved baseline.
+
 ## Step 6.4 context and token management
 
 [AIContextBudget](context-budget.md) measures assembled workflow requests and reserves output before model dispatch. The tool loop uses its existing step history to reuse file reads and deterministically reduce completed exploration results. Mandatory instructions, requirements, previous deliverables, approval bindings, response schemas and provider continuations remain intact. Run Monitoring exposes estimates alongside reported usage. No additional repository store or configuration is required.

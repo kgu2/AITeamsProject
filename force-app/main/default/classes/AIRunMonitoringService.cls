@@ -330,6 +330,7 @@ public with sharing class AIRunMonitoringService {
       AIExecutionContext c = AIExecutionContext.decode(
         AIExecutionContext.restore(snap.Context_JSON__c)
       );
+      result.put('baseline', AIContextTrace.baseline(c));
       List<Object> nodes = new List<Object>();
       for (AIWorkflowDefinition.Node n : plan.nodes)
         nodes.add(

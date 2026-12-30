@@ -17,6 +17,60 @@ import inspect from "@salesforce/apex/AIRunController.inspect";
 import older from "@salesforce/apex/AIRunController.older";
 import cancel from "@salesforce/apex/AIRunController.cancel";
 const all = { label: "All", value: "" };
+function contextManifest(raw) {
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+}
+function artifactRef(ref) {
+  return [
+    ref.node,
+    ref.stepId && "step " + ref.stepId,
+    ref.versionId ? "File version " + ref.versionId : "inline",
+    ref.revision && "revision " + ref.revision,
+    ref.digest && "digest " + ref.digest
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+function evidence(raw) {
+  const t = contextManifest(raw);
+  if (!t?.baseline) return null;
+  const reads = Object.entries(t.activity || {})
+    .filter(
+      ([, a]) =>
+        ["read_file", "github_read_file"].includes(a.tool) &&
+        a.status === "OK" &&
+        !a.cached
+    )
+    .map(([id, a]) => ({
+      id,
+      path: a.path,
+      blob: a.blobSha || "Unavailable",
+      flags: [a.truncated && "truncated", a.compacted && "compacted"]
+        .filter(Boolean)
+        .join(" · ")
+    }));
+  const refs = (t.inputs || []).map(artifactRef);
+  if (t.correction) {
+    for (const [label, id] of Object.entries(t.correction))
+      if (id) refs.push(label + " · " + id);
+  }
+  return {
+    reads,
+    hasReads: reads.length > 0,
+    inputs: refs.join("\n"),
+    output: t.generated && artifactRef(t.generated),
+    limited: t.limited,
+    commit: t.commitSha || "No repository tools used",
+    calls: t.calls,
+    instructions: t.instructions,
+    blob: t.instructionBlobSha
+  };
+}
 const options = (values) => values.map((value) => ({ label: value, value }));
 export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
   metrics = [];
@@ -279,7 +333,15 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
     this.plan = d.plan || this.plan;
     const r = d.run;
     this.phase = d.phase;
+    const baseline =
+      d.baseline ||
+      contextManifest(d.toolTrace)?.baseline ||
+      this.run?.baseline;
     this.run = {
+      baseline: baseline && {
+        ...baseline,
+        timestamp: stamp(baseline.initializedAt)
+      },
       toolTrace: this.traceText(d.toolTrace),
       toolNode: d.toolNode,
       toolStatus: d.toolStatus,
@@ -356,7 +418,8 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
       if (
         updated &&
         (updated.Status__c !== this.attempt.Status__c ||
-          updated.Node_Type__c === "runAutomatedTests")
+          updated.Node_Type__c === "runAutomatedTests" ||
+          (updated.Node_Type__c === "agent" && updated.Status__c === "Queued"))
       )
         await this.loadAttempt(updated);
     }
@@ -479,6 +542,7 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
       ...data,
       ci,
       staticOutput: item.Node_Type__c === "agent",
+      evidence: evidence(data.toolTrace),
       pull,
       trace: this.traceText(data.toolTrace)
     };

@@ -305,6 +305,11 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       return null;
     State s = state(row);
     Map<String, Object> data = new Map<String, Object>{ 'state' => s };
+    if (s.error == 'BASE_ADVANCED_REFRESH_PROPOSAL')
+      data.put(
+        'problem',
+        'Target branch changed since approval. Start a new run and review the new proposal before publishing.'
+      );
     try {
       AIChangeSet.Artifact a = artifact(s);
       data.put('artifact', a);
@@ -488,6 +493,10 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     );
     check(
       s.run == c.runId &&
+        s.snap.projectId == c.repository.projectId &&
+        s.snap.commitSha == c.repository.commitSha &&
+        s.snap.treeSha == c.repository.treeSha &&
+        s.snap.branch.equals(c.repository.branch) &&
         s.requirement == c.requirement.Id &&
         s.source == dev?.stepId &&
         s.version == dev.versionId &&

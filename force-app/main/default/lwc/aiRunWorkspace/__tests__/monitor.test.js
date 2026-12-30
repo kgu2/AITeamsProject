@@ -458,6 +458,71 @@ it("retrieves the tracked PR and refreshes its independent status", async () => 
   expect(root.textContent).toContain("Out of Sync");
 });
 
+it("separates baseline, successful reads, cache hits and failed attempts", async () => {
+  const baseline = {
+    repository: "org/repo",
+    branch: "main",
+    commitSha: "a".repeat(40),
+    instructionStatus: "SUCCESS",
+    instructionBlobSha: "b".repeat(40),
+    status: "PINNED"
+  };
+  detail.mockResolvedValue({ ...data, baseline });
+  inspect.mockResolvedValue({
+    input: "private prompt",
+    output: "answer",
+    toolTrace: JSON.stringify({
+      baseline,
+      commitSha: baseline.commitSha,
+      phase: "Completed",
+      rounds: 3,
+      calls: 3,
+      events: ["read_file failed"],
+      instructions: "SUCCESS",
+      activity: {
+        file: {
+          tool: "read_file",
+          path: "src/Main.cls",
+          status: "OK",
+          blobSha: "c".repeat(40),
+          compacted: true
+        },
+        cached: {
+          tool: "read_file",
+          path: "cached.cls",
+          status: "OK",
+          cached: true
+        },
+        denied: { tool: "read_file", path: "failed.cls", status: "FORBIDDEN" }
+      },
+      inputs: [{ node: "dev", versionId: "068input" }],
+      generated: { node: "qa", versionId: "068output" }
+    })
+  });
+  await select();
+  expect(root.textContent).toContain("org/repo");
+  expect(root.textContent).toContain(baseline.commitSha);
+  expect(root.textContent).toContain(baseline.instructionBlobSha);
+  root.querySelector('[data-step="step"]').click();
+  await flush();
+  const findDetail = (label) =>
+    [...root.querySelectorAll("details")].find(
+      (d) => d.querySelector("summary").textContent === label
+    );
+  const files = findDetail("Successful file reads").textContent;
+  expect(files).toContain("src/Main.cls");
+  expect(files).toContain("c".repeat(40));
+  expect(files).toContain("compacted");
+  expect(files).not.toContain("failed.cls");
+  expect(files).not.toContain("cached.cls");
+  expect(findDetail("Input").hasAttribute("open")).toBe(false);
+  expect(findDetail("Output").hasAttribute("open")).toBe(false);
+  expect(findDetail("Artifact references").textContent).toContain("068output");
+  expect(
+    findDetail("Artifact references").querySelector("lightning-formatted-text")
+      .value
+  ).toContain("068input");
+});
 it("marks historical assessments and shows the input version", async () => {
   inspect.mockResolvedValue({
     superseded: true,

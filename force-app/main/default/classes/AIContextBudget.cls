@@ -117,6 +117,18 @@ public with sharing class AIContextBudget {
             continue;
           state.chars -= item.output.length() - replacement.length();
           item.output = replacement;
+          AIContextTrace.Activity record = state.activity?.get(item.callId);
+          if (record != null) {
+            record.compacted = true;
+            state.events.add(
+              'Compacted ' +
+                record.tool +
+                ' result from round ' +
+                record.round +
+                ' · ' +
+                item.callId
+            );
+          }
           item.fileKey = null;
           item.category = null;
           state.seen.remove(item.signature);

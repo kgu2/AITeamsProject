@@ -237,7 +237,11 @@ public with sharing class AIRemediation {
           );
       }
     f.history.add(h);
-    c.repository = s.snap;
+    // Preserve the original target on f.target and the signed approval snapshot.
+    c.repository = s.snap.clone();
+    c.repository.instructionStatus = null;
+    c.repository.instructionBlobSha = null;
+    c.repository.initializedAt = System.now();
     c.repository.branch = s.branch;
     c.repository.commitSha = s.revision;
     c.repository.treeSha = s.tree;
