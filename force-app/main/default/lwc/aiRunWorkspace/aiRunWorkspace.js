@@ -330,7 +330,7 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
     const runId = this.runId;
     const d = await detail({
       runId,
-      includePlan: !this.plan || !!this.run?.debugging
+      includePlan: !this.plan || !!this.run?.debugging || !!this.run?.qa
     });
     if (runId !== this.runId) return;
     this.plan = d.plan || this.plan;
@@ -341,7 +341,36 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
       contextManifest(d.toolTrace)?.baseline ||
       this.run?.baseline;
     const debug = d.debugging;
+    const qa = d.qa;
+    const files =
+      qa?.assessment &&
+      [
+        ["Test plan", qa.assessment.planVersion],
+        ["QA cases", qa.assessment.testVersion],
+        ["QA report", qa.reportId]
+      ]
+        .filter(([, id]) => /^068[a-zA-Z0-9]{15}$/.test(id))
+        .map(([label, id]) => ({
+          label,
+          id,
+          url: "/sfc/servlet.shepherd/version/download/" + id
+        }));
     this.run = {
+      qa: qa && {
+        ...qa,
+        files,
+        status:
+          qa.outcome ||
+          (["Failed", "Cancelled"].includes(r.Status__c)
+            ? "Not executed"
+            : qa.assessment
+              ? "Execution pending"
+              : "Plan pending"),
+        cases: qa.assessment?.cases?.map((t) => ({
+          ...t,
+          key: t.caseId || t.criterion
+        }))
+      },
       debugging: debug && {
         ...debug,
         attempt: debug.revisions + 1,

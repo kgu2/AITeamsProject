@@ -333,6 +333,8 @@ public with sharing class AIRunMonitoringService {
       result.put('baseline', AIContextTrace.baseline(c));
       if (c.debugging != null)
         result.put('debugging', c.debugging);
+      if (c.qa != null)
+        result.put('qa', c.qa);
       List<Object> nodes = new List<Object>();
       for (AIWorkflowDefinition.Node n : plan.nodes)
         nodes.add(

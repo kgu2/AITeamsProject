@@ -1,5 +1,60 @@
 # AgentOps implementation status
 
+## Step 7.5 independent QA execution
+
+[Configuration and verification](sprint-7.md#step-75--independent-qa-execution-and-evidence) · [Example workflow](workspace-qa.json) · [Measured local results](sprint-7.md#local-demonstration)
+
+The opt-in QA gate reuses the existing execution lifecycle and Files. A successful plan alone cannot advance the workflow. A passing case needs execution evidence bound to the verified Developer patch and QA artifact. Failed and blocked outcomes stop before review and publication. No QA revision loop is enabled.
+
+Local verification passed 103/103 Lightning tests across 10 suites, ESLint on changed Lightning JavaScript and 51/51 workflow runner tests. The same syntax-valid implementation produced a passing and a failing QA outcome under two different expectations. The runner checks use a fixed module and substitute the Docker boundary. The Salesforce tests mock GitHub and the model provider.
+
+Salesforce validation-only job `0Afaj00000wv0GPCAY` in myOrg passed 201/201 Apex tests with no coverage warnings. The earlier focused run passed its four tests but lacked coverage for the uploaded dependencies. The broader run includes the additional recovery test and regression suites.
+
+Live verification requires the updated sandbox workflow, Salesforce installation and renewed approval of the testing policy fingerprint. Remote main stayed at Step 7.4, `3e786ddd8a788cb4581257177f12aed97ef1b7a6`, before and after the local tests. No live QA dispatch, Salesforce deployment or publication was performed. Playwright and org-based checks remain unsupported.
+
+<details>
+<summary>Step 7.5 file inventory</summary>
+
+Created in AITeamsProject
+
+- `docs/workspace-qa.json`
+- `force-app/main/default/classes/AIQualityGate.cls`
+- `force-app/main/default/classes/AIQualityGate.cls-meta.xml`
+- `force-app/main/default/classes/AIQualityGateTest.cls`
+- `force-app/main/default/classes/AIQualityGateTest.cls-meta.xml`
+
+Modified in AITeamsProject
+
+- `docs/IMPLEMENTATION_STATUS.md`
+- `docs/sprint-7.md`
+- `force-app/main/default/classes/AIAgentNodeHandler.cls`
+- `force-app/main/default/classes/AIApprovalNodeHandler.cls`
+- `force-app/main/default/classes/AICiConfig.cls`
+- `force-app/main/default/classes/AICiGate.cls`
+- `force-app/main/default/classes/AIExecutionContext.cls`
+- `force-app/main/default/classes/AIGitPublication.cls`
+- `force-app/main/default/classes/AIRunMonitoringService.cls`
+- `force-app/main/default/classes/AIRunService.cls`
+- `force-app/main/default/classes/AIToolLoop.cls`
+- `force-app/main/default/classes/AIWorkflowValidator.cls`
+- `force-app/main/default/classes/AIWorkspaceInspectionTest.cls`
+- `force-app/main/default/classes/AIWorkspaceValidation.cls`
+- `force-app/main/default/lwc/aiApprovalReview/aiApprovalReview.html`
+- `force-app/main/default/lwc/aiRunWorkspace/__tests__/monitor.test.js`
+- `force-app/main/default/lwc/aiRunWorkspace/aiRunWorkspace.html`
+- `force-app/main/default/lwc/aiRunWorkspace/aiRunWorkspace.js`
+- `force-app/main/default/lwc/aiWorkflowNodeEditor/aiWorkflowNodeEditor.html`
+- `force-app/main/default/lwc/aiWorkflowNodeEditor/aiWorkflowNodeEditor.js`
+- `force-app/main/default/lwc/aiWorkflowWorkspace/__tests__/workspace.test.js`
+- `force-app/main/default/lwc/aiWorkflowWorkspace/definition.js`
+- `scripts/verify-workspace.cjs`
+
+Modified in the separate agentops-sandbox repository
+
+- `.github/workflows/agentops-inspect.yml`
+
+</details>
+
 ## Step 7.4 automatic Developer corrections
 
 [Configuration, limits and manual verification](sprint-7.md#step-74--automatic-developer-corrections) and [example workflow](workspace-debugging.json). Salesforce validation-only job `0Afaj00000wuxlZCAQ` in myOrg passed 196/196 Apex tests with no coverage warnings. No metadata was deployed. The selected tests include mocked fail-then-pass and two-failures-then-pass runs, stale patch rejection and recovery of a potentially dispatched request. Local checks passed 101/101 Lightning tests across 10 suites, ESLint on the changed Lightning JavaScript and 41/41 runner tests. The local syntax fixture used real Git and Node with the Docker boundary substituted.

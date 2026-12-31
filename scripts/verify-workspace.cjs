@@ -169,7 +169,7 @@ const validationScript = yaml.jobs.inspect.steps.find(
 ).run;
 assert.equal(
   hash(validationScript),
-  "cd85f181a8815451be2766009de5fe7306a57f4fa81490bb77a8ad37577715fc"
+  "d5c9d26c716f57a6dc2f165b087a4b22355fd552d74a80085b2ebf97449e4313"
 );
 const validator = validationScript
   .split("<<'VALIDATION_NODE'\n")[1]
@@ -181,7 +181,14 @@ function checkValidation(
   moduleName = "probe.test.js"
 ) {
   const { tmp, env, patch, result } = exercise(t, [
-    create(moduleName, scenario === "invalid" ? "const = ;" : "const ok = 1;\n")
+    create(
+      moduleName,
+      scenario.startsWith("qa")
+        ? "module.exports = n => n + 1;\n"
+        : scenario === "invalid"
+          ? "const = ;"
+          : "const ok = 1;\n"
+    )
   ]);
   delete env.NODE_TEST_CONTEXT;
   const cwd = path.join(tmp, "second");
@@ -198,8 +205,43 @@ function checkValidation(
     baseCommit: base,
     operations: keys
   };
+  let tests;
+  if (scenario.startsWith("qa")) {
+    const raw = JSON.stringify({
+      schemaVersion: "1",
+      files: [
+        {
+          operation:
+            scenario === "qaUpdate"
+              ? "UPDATE"
+              : scenario === "qaDelete"
+                ? "DELETE"
+                : "CREATE",
+          path:
+            scenario === "qaEscape" ? "../verified/probe.js" : "qa/TC1.json",
+          content: JSON.stringify({
+            caseId: "TC1",
+            operation: "qa1",
+            modulePath:
+              scenario === "qaWrongTarget" ? "jest.config.js" : "probe.js",
+            inputJson: "[2]",
+            expectedJson: scenario === "qaFail" ? "4" : "3",
+            capability: scenario === "qaBrowser" ? "browser" : "module"
+          })
+        }
+      ]
+    });
+    tests = Buffer.from(raw).toString("base64");
+    Object.assign(plan, {
+      testVersion: "068" + "t".repeat(15),
+      planVersion: "068" + "p".repeat(15),
+      testHash: scenario === "qaHash" ? "0".repeat(64) : hash(raw),
+      planHash: hash("plan")
+    });
+  }
   const validation = JSON.stringify({
     plan,
+    tests,
     patch: Buffer.from(patch).toString("base64")
   });
   fs.writeFileSync(
@@ -236,9 +278,12 @@ function checkValidation(
     "must(!args.join(' ').includes('untrusted') && !args.join(' ').includes('GITHUB_'));",
     "if(scenario==='timeout')return original(process.execPath,['-e','setTimeout(()=>{},5000)'],30);",
     "if(scenario==='infra')return {code:125};",
+    "if(scenario==='qaSilent')return original(process.execPath,['-e','process.exit(0)'],ms);",
+    "if(scenario==='qaRedact')return original(process.execPath,['-e',\"console.log('Authorization: Bearer fake')\"],ms);",
     "if(scenario==='streams')return original(process.execPath,['-e',\"console.log('a '.repeat(6000));console.error('Authorization: Bearer fake')\"],ms);",
     "if(args.includes('--test-reporter=junit'))return original(process.execPath,['--test','--test-reporter=junit','safe.test.cjs'],ms);",
     "if(args.includes('build'))return original(process.execPath,['-e','process.exit(2)'],ms);",
+    "if(args.includes(probe)){must(args.at(-2)==='probe.js' && args.at(-1)==='[2]');must(fs.readFileSync(path.join(source,'probe.js'),'utf8')==='module.exports = n => n + 1;\\n');must(fs.existsSync(path.join(root,'qa','TC1.json'))&&!fs.existsSync(path.join(source,'qa','TC1.json')));return original(process.execPath,['-e',probe,'--',path.join(source,'probe.js'),'[2]'],ms);}",
     "must(args.includes(syntax));",
     "return original(process.execPath,['-e', 'process.chdir('+JSON.stringify(source)+');'+syntax],ms);",
     "};",
@@ -255,6 +300,14 @@ function checkValidation(
   assert.equal(child.stderr, "");
   const evidence = JSON.parse(fs.readFileSync(resultFile));
   assert.equal(child.status, evidence.status === "success" ? 0 : 1);
+  if (scenario.startsWith("qa")) {
+    assert.equal(
+      fs.readFileSync(path.join(tmp, "verified", "probe.js"), "utf8"),
+      "module.exports = n => n + 1;\n"
+    );
+    assert.equal(evidence.validation.implementationHash, hash(patch));
+    assert.equal(evidence.validation.baseCommit, base);
+  }
   if (evidence.validation) {
     assert.equal(evidence.validation.versionId, plan.versionId);
     assert.deepEqual(
@@ -263,6 +316,45 @@ function checkValidation(
     );
   }
   return evidence;
+}
+for (const [scenario, expected] of [
+  ["qaPass", "passed"],
+  ["qaFail", "failed"],
+  ["qaBrowser", "unsupported"],
+  ["qaEscape", "infrastructure"],
+  ["qaUpdate", "infrastructure"],
+  ["qaWrongTarget", "infrastructure"],
+  ["qaDelete", "infrastructure"],
+  ["qaSilent", "infrastructure"],
+  ["qaRedact", "infrastructure"],
+  ["qaHash", "infrastructure"]
+]) {
+  test("Independent QA " + scenario, (t) => {
+    const keys = expected === "infrastructure" ? ["qa1"] : ["syntax", "qa1"];
+    const r = checkValidation(t, keys, scenario, "probe.js");
+    const op = r.validation.operations.at(-1);
+    assert.equal(op.status, expected, JSON.stringify(r));
+    assert.equal(r.status, expected === "passed" ? "success" : "failure");
+    if (keys.length > 1) {
+      assert.equal(r.validation.operations[0].status, "passed");
+      assert.equal(r.validation.testVersion, "068" + "t".repeat(15));
+      if (expected !== "unsupported") {
+        assert.equal(op.stdout, "3");
+        t.diagnostic(
+          JSON.stringify({
+            fixture: scenario,
+            base: r.validation.baseCommit,
+            patch: r.validation.implementationHash,
+            tests: r.validation.testHash,
+            syntax: r.validation.operations[0].status,
+            expected: scenario === "qaFail" ? 4 : 3,
+            actual: op.stdout,
+            verdict: op.status
+          })
+        );
+      }
+    }
+  });
 }
 test("fresh production module revision fixes syntax on the same base", (t) => {
   const first = checkValidation(t, ["syntax"], "invalid", "probe.js");

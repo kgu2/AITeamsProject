@@ -30,6 +30,7 @@ public with sharing class AICiGate {
     public Datetime since, deadline, checked, nextPoll, started, finished;
     public Boolean inspection;
     public AIWorkspaceValidation.Plan plan;
+    public AIQualityGate.Assessment qa;
     public String sourceNode, sourceHash;
     public Id sourceStep;
     public AIWorkspaceInspection.Result execution;
@@ -159,6 +160,8 @@ public with sharing class AICiGate {
       .addMinutes((Integer) options.get('minutes') ?? cfg.minutes);
     r.correlation =
       'agentops-' + EncodingUtil.convertToHex(Crypto.generateAesKey(128));
+    if (c.qa != null && c.currentNode == c.qa.gate)
+      AIQualityGate.initialize(c, r);
     return r;
   }
   @TestVisible
@@ -448,6 +451,8 @@ public with sharing class AICiGate {
     );
     if (c.ci == null)
       c.ci = initialize(c, s);
+    if (c.qa != null && c.currentNode == c.qa.gate && c.qa.problem != null)
+      return finish(c.ci, c.qa.problem, 'QA blocked');
     Report r = c.ci;
     check(
       c.claim.Id == r.stepId &&
@@ -660,6 +665,11 @@ public with sharing class AICiGate {
       WITH USER_MODE
     ];
     Report r = c.ci;
+    if (c.qa != null) {
+      for (String key : new List<String>{ c.qa.gate, c.qa.developerGate })
+        if (c.outputs.get(key)?.stepId == stepId)
+          return c.getOutput(key);
+    }
     if (c.debugging != null)
       for (AIDebugCycle.Attempt a : c.debugging.history)
         if (a.gateStep == stepId && a.reportId != null)

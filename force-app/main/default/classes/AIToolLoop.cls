@@ -223,6 +223,12 @@ public with sharing class AIToolLoop {
               '. On revision return only the replacement proposal without prior evidence.';
           }
         }
+        if (c.qa != null && c.currentNode == c.qa.planner) {
+          if (s.inspected == true)
+            request.responseFormat = AIChangeSet.responseFormat();
+          else
+            request.toolChoice = 'required';
+        }
         r = model(c, request, definitions);
         if (propose && r.output?.text != null) {
           try {

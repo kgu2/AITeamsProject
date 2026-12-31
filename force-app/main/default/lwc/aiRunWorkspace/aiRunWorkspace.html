@@ -156,6 +156,55 @@
           </div>
           <p lwc:if={cancelPending} role="status">Cancellation requested</p>
           <section
+            lwc:if={run.qa}
+            class="slds-box slds-m-vertical_small slds-hyphenate"
+            aria-label="Independent QA"
+          >
+            <h3 class="slds-text-heading_small">
+              Independent QA · {run.qa.status}
+            </h3>
+            <template lwc:if={run.qa.assessment}>
+              <p>
+                Implementation {run.qa.assessment.implementationVersion} ·
+                SHA-256 {run.qa.assessment.implementationHash}
+              </p>
+              <p>QA plan · {run.qa.assessment.summary}</p>
+              <p lwc:if={run.qa.outcome}>
+                Cases · Passed {run.qa.assessment.passed} · Failed
+                {run.qa.assessment.failed} · Skipped {run.qa.assessment.skipped}
+                · Unsupported {run.qa.assessment.unsupported} · Blocked or
+                untested {run.qa.assessment.blocked}
+              </p>
+              <details
+                for:each={run.qa.cases}
+                for:item="scenario"
+                key={scenario.key}
+              >
+                <summary>
+                  {scenario.criterion} {scenario.caseId} · {scenario.status} ·
+                  {scenario.description}
+                </summary>
+                <p>{scenario.requirement}</p>
+                <p>{scenario.preconditions} · {scenario.steps}</p>
+                <p>Expected {scenario.expectedJson}</p>
+                <pre lwc:if={scenario.actual}>Observed {scenario.actual}</pre>
+                <p lwc:if={scenario.defect}>
+                  Defect · {scenario.severity} · {scenario.defect}
+                </p>
+                <p lwc:if={scenario.recommendation}>
+                  QA recommendation · {scenario.recommendation}
+                </p>
+              </details>
+              <p>Limitations · {run.qa.assessment.limitations}</p>
+              <p lwc:if={run.qa.assessment.risks}>
+                Remaining risks · {run.qa.assessment.risks}
+              </p>
+              <p for:each={run.qa.files} for:item="file" key={file.id}>
+                <a href={file.url}>{file.label} · {file.id}</a>
+              </p>
+            </template>
+          </section>
+          <section
             lwc:if={run.debugging}
             class="slds-box slds-m-vertical_small"
             aria-label="Implementation history"
@@ -349,6 +398,10 @@
                   {artifact.ci.correctionAttempt} of
                   {artifact.ci.maxCorrections} &middot;
                   {artifact.ci.classification}
+                </p>
+                <p lwc:if={artifact.ci.qa}>
+                  Independent QA · {artifact.ci.qa.outcome} · Test file SHA-256
+                  {artifact.ci.qa.testHash}
                 </p>
                 <template lwc:if={artifact.ci.plan}>
                   <p>Validation · patch {artifact.ci.plan.versionId}</p>

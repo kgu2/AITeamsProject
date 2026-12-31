@@ -32,6 +32,8 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       stamp;
     public String workflowNotice;
     public Id verifiedPatch, validationReport;
+    public Id qaReport;
+    public String qaHash;
     public String patchHash, validationHash;
     public AIToolLoop.Snapshot targetSnapshot;
     public Id previousApproval;
@@ -143,6 +145,8 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
         'STALE_VALIDATION'
       );
     }
+    if (s.qaReport != null)
+      AIQualityGate.verifyApproval(s);
     if (s.previousApproval != null || a.correction != null)
       check(
         s.previousApproval != null &&
@@ -269,6 +273,11 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       s.patchHash = a.patchHash;
       s.validationReport = a.reportId;
       s.validationHash = a.reportHash;
+    }
+    if (c.qa != null) {
+      check(c.qa.outcome == 'Passed' && c.qa.reportId != null, 'QA_REQUIRED');
+      s.qaReport = c.qa.reportId;
+      s.qaHash = c.qa.reportHash;
     }
     s.repositoryId = artifact(s).evidence.repositoryId;
     save(s);

@@ -458,6 +458,44 @@ it("retrieves the tracked PR and refreshes its independent status", async () => 
   expect(root.textContent).toContain("Out of Sync");
 });
 
+it("shows QA failures and links only pinned Salesforce evidence", async () => {
+  detail.mockResolvedValue({
+    ...data,
+    qa: {
+      outcome: "Failed",
+      reportId: "068" + "a".repeat(15),
+      assessment: {
+        summary: "Independent checks",
+        failed: 1,
+        passed: 0,
+        limitations: "Browser unsupported",
+        testVersion: "https://example.invalid/foreign-file",
+        cases: [
+          {
+            caseId: "TC1",
+            criterion: "AC1",
+            status: "Failed",
+            severity: "Major",
+            actual: "<script>3</script>",
+            expectedJson: "4",
+            defect: "Wrong sum",
+            recommendation: "Check the operands"
+          }
+        ]
+      }
+    }
+  });
+  await select();
+  const section = root.querySelector('[aria-label="Independent QA"]');
+  expect(section.textContent).toContain("Independent QA · Failed");
+  expect(section.textContent).toContain("Wrong sum");
+  expect(section.textContent).toContain("Major");
+  expect(section.textContent).toContain("AC1 TC1");
+  expect(section.textContent).toContain("Browser unsupported");
+  expect(section.querySelector("script")).toBeNull();
+  expect(section.querySelectorAll("a")).toHaveLength(1);
+  expect(section.querySelector("a").href).toContain("version/download/068");
+});
 it("shows the failed candidate and the validated revision separately", async () => {
   detail.mockResolvedValue({
     ...data,

@@ -107,6 +107,44 @@ const field = (name) =>
   Array.from(
     child().querySelectorAll("input,select,lightning-input,lightning-textarea")
   ).find((el) => el.name === name) || null;
+it("keeps the QA execution gate linked to its renamed planner", async () => {
+  await mount(
+    "Draft",
+    {
+      ...graph,
+      nodes: [
+        { ...graph.nodes[0], transitions: { success: "qa" } },
+        {
+          id: "qa",
+          type: "agent",
+          agentKey: "qa_engineer",
+          label: "QA Engineer",
+          transitions: { success: "gate", failure: "end" }
+        },
+        {
+          id: "gate",
+          type: "runAutomatedTests",
+          config: { mode: "MONITOR_EXISTING_RUN" },
+          transitions: { success: "end" }
+        },
+        graph.nodes[1]
+      ]
+    },
+    [{ Agent_Key__c: "qa_engineer" }]
+  );
+  await click("[data-view=nodes]");
+  await click('.split [data-index="2"]');
+  await edit(field("workspaceAction"), "qa");
+  await edit(field("qaSourceNodeId"), "qa");
+  expect(field("validation").value).toBe("syntax");
+  expect(field("autoDebug")).toBeNull();
+  await click('.split [data-index="1"]');
+  await edit(field("id"), "planner");
+  await click("[data-view=json]");
+  expect(JSON.parse(find(".code").value).nodes[2].config.qaSourceNodeId).toBe(
+    "planner"
+  );
+});
 it("configures verified application and preserves the source through a rename", async () => {
   await mount(
     "Draft",

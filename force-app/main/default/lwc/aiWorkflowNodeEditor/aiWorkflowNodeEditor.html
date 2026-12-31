@@ -42,6 +42,7 @@
           <option value="ci">Run approved CI after publication</option>
           <option value="inspect">Inspect workspace only</option>
           <option value="apply">Apply and verify Developer change set</option>
+          <option value="qa">Run independent QA on verified patch</option>
         </select>
       </label>
       <template lwc:if={cfg.inspect}>
@@ -49,6 +50,43 @@
           Uses the project's approved inspection workflow with correlation. No
           publication.
         </p>
+        <template lwc:if={qualityGate}>
+          <label
+            >QA plan source
+            <select
+              name="qaSourceNodeId"
+              class="slds-select"
+              required
+              onchange={ciOption}
+            >
+              <option value="">Choose the preceding QA Engineer</option>
+              <option
+                for:each={analysts}
+                for:item="agent"
+                key={agent.id}
+                value={agent.id}
+              >
+                {agent.label} ({agent.id})
+              </option>
+            </select>
+          </label>
+          <label
+            >Required checks
+            <input
+              name="validation"
+              class="slds-input"
+              value={validationOperations}
+              maxlength="96"
+              required
+              onchange={ciOption}
+            />
+          </label>
+          <p>
+            Connect Developer validation to QA Engineer, then this gate. Use
+            comma-separated required checks such as syntax,unit. Independent
+            test cases run in addition to these checks.
+          </p>
+        </template>
         <label lwc:if={applying}
           >Developer change-set source
           <select

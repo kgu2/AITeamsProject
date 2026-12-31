@@ -45,7 +45,8 @@ export default class AiWorkflowNodeEditor extends LightningElement {
     const { name, value, checked, type } = e.target;
     const config = { ...this.cfg },
       transitions = { ...this.node.transitions };
-    if (name === "changeSetSourceNodeId") config[name] = value;
+    if (name === "changeSetSourceNodeId" || name === "qaSourceNodeId")
+      config[name] = value;
     else if (type === "checkbox") config[name] = checked;
     else if (!value) delete config[name];
     else if (name === "minutes" || name === "revisionLimit")
@@ -97,6 +98,9 @@ export default class AiWorkflowNodeEditor extends LightningElement {
   get debugLimit() {
     return this.cfg.revisionLimit ?? 3;
   }
+  get qualityGate() {
+    return this.cfg.inspect && this.cfg.qaSourceNodeId !== undefined;
+  }
   get applying() {
     return this.cfg.inspect && this.cfg.changeSetSourceNodeId !== undefined;
   }
@@ -107,6 +111,10 @@ export default class AiWorkflowNodeEditor extends LightningElement {
         ? { mode: "MONITOR_EXISTING_RUN" }
         : { inspect: true, mode: "DISPATCH_WORKFLOW", correlation: true };
     if (mode === "apply") config.changeSetSourceNodeId = "";
+    if (mode === "qa") {
+      config.qaSourceNodeId = "";
+      config.validation = "syntax";
+    }
     const transitions = { ...this.node.transitions };
     delete transitions.failure;
     this.emit({ ...this.node, config, transitions });
@@ -466,11 +474,13 @@ export default class AiWorkflowNodeEditor extends LightningElement {
     for (const select of this.template.querySelectorAll("select")) {
       const name = select.name;
       if (name === "workspaceAction") {
-        select.value = this.applying
-          ? "apply"
-          : this.cfg.inspect
-            ? "inspect"
-            : "ci";
+        select.value = this.qualityGate
+          ? "qa"
+          : this.applying
+            ? "apply"
+            : this.cfg.inspect
+              ? "inspect"
+              : "ci";
         continue;
       }
       const value = this.transitionNames.includes(name)
@@ -485,6 +495,7 @@ export default class AiWorkflowNodeEditor extends LightningElement {
               "failurePolicy",
               "sourceNodeId",
               "revisionTargetNodeId",
+              "qaSourceNodeId",
               "changeSetSourceNodeId"
             ].includes(name)
           ? this.cfg[name]

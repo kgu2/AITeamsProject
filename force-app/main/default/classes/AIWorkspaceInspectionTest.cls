@@ -45,6 +45,14 @@ public class AIWorkspaceInspectionTest {
           Map<String, Object> input = (Map<String, Object>) JSON.deserializeUntyped(
             payload.inputs.get('validation')
           );
+          if (report.plan.testVersion != null)
+            Assert.areEqual(
+              report.plan.testHash,
+              AIChangeSet.hash(
+                EncodingUtil.base64Decode((String) input.get('tests'))
+                  .toString()
+              )
+            );
           Assert.areEqual(
             report.plan.implementationHash,
             AIChangeSet.hash(
@@ -67,10 +75,13 @@ public class AIWorkspaceInspectionTest {
       } else if (
         path.contains('/runs?') ||
         path.endsWith('/runs/700') ||
-        path.endsWith('/runs/702')
+        path.endsWith('/runs/702') ||
+        path.endsWith('/runs/703')
       ) {
         AICiApi.RunData data = new AICiApi.RunData();
-        data.id = report.plan == null ? 700 : 702;
+        data.id = report.plan == null
+          ? 700
+          : report.plan.testVersion != null ? 703 : 702;
         data.workflow_id = 42;
         data.repository = new AIGitHubService.Repository();
         data.repository.id = 14;
@@ -104,7 +115,9 @@ public class AIWorkspaceInspectionTest {
       else if (path.contains('/artifacts?'))
         res.setBody(
           '{"total_count":1,"artifacts":[{"id":21,"name":"agentops-result-' +
-            (report.plan == null ? '700' : '702') +
+            (report.plan == null
+              ? '700'
+              : report.plan.testVersion != null ? '703' : '702') +
             '","expired":false,"size_in_bytes":400}]}'
         );
       else if (path.endsWith('/artifacts/21/zip')) {
@@ -133,6 +146,15 @@ public class AIWorkspaceInspectionTest {
           result.completedAt = report.since.addSeconds(2);
           AIWorkspaceValidation.Evidence v = new AIWorkspaceValidation.Evidence();
           result.validation = v;
+          if (report.plan.testVersion != null) {
+            result.workflowRunId = '703';
+            v.testVersion = String.valueOf(report.plan.testVersion);
+            v.planVersion = String.valueOf(report.plan.planVersion);
+            v.testHash = mode == 'staleQA'
+              ? 'f'.repeat(64)
+              : report.plan.testHash;
+            v.planHash = report.plan.planHash;
+          }
           v.versionId = String.valueOf(report.plan.versionId);
           v.stepId = String.valueOf(report.stepId);
           v.implementationHash = mode == 'wrongHash'
@@ -151,7 +173,13 @@ public class AIWorkspaceInspectionTest {
             op.stderr = '';
             op.truncated = false;
             op.status = 'passed';
-            if (key == 'unit' && (mode == 'failure' || mode == 'falsePass')) {
+            if (key == 'qa1')
+              op.stdout = mode == 'failure' ? '2' : '1';
+            if (
+              (key == 'unit' || key == 'qa1') &&
+              (mode == 'failure' ||
+              mode == 'falsePass')
+            ) {
               op.exitCode = 1;
               op.stderr = candidate?.contains('Return two') == true
                 ? 'probe.js: wrong type'
@@ -204,6 +232,19 @@ public class AIWorkspaceInspectionTest {
         res = super.respond(req);
         if (
           path.startsWith('callout:OpenAI') &&
+          req.getBody().contains('Independent QA plan')
+        ) {
+          Assert.isTrue(req.getBody().contains('QA target'));
+          res.setBody(
+            res.getBody()
+              .replace(
+                JSON.serialize(AIGitPublicationTest.proposal()),
+                JSON.serialize(AIQualityGateTest.plan())
+              )
+          );
+        }
+        if (
+          path.startsWith('callout:OpenAI') &&
           req.getBody().contains('Only propose production JS')
         ) {
           Boolean revise = req.getBody()
@@ -247,6 +288,14 @@ public class AIWorkspaceInspectionTest {
     Boolean validating,
     Boolean debugging
   ) {
+    seed(applyChanges, validating, debugging, false);
+  }
+  public static void seed(
+    Boolean applyChanges,
+    Boolean validating,
+    Boolean debugging,
+    Boolean qa
+  ) {
     AIWorkflowTest.grant();
     System.runAs(new User(Id = UserInfo.getUserId())) {
       AI_Workflow__c w = AIWorkflowTest.draft();
@@ -285,8 +334,24 @@ public class AIWorkspaceInspectionTest {
           '"syntax,unit,?lint"',
           '"syntax,unit","autoDebug":true'
         );
+      if (qa) {
+        insert new AI_Agent__c(
+          Name = 'QA',
+          Agent_Key__c = 'qa_engineer',
+          Agent_Role__c = 'QA Engineer',
+          Provider__c = 'OpenAI',
+          Is_Active__c = true,
+          System_Prompt__c = 'Plan QA',
+          Tool_Configuration__c = '["github_read_file","github_get_repository_tree"]'
+        );
+        w.Definition_JSON__c = w.Definition_JSON__c.replace(
+          '"success":"done"}}',
+          '"success":"qa"}},{"id":"qa","type":"agent","agentKey":"qa_engineer","transitions":{"success":"verify","failure":"failed"}},{"id":"verify","type":"runAutomatedTests","config":{"qaSourceNodeId":"qa","inspect":true,"mode":"DISPATCH_WORKFLOW","correlation":true,"validation":"syntax"},"transitions":{"success":"done"}}'
+        );
+      }
       insert w;
-      Assert.isTrue(AIWorkflowService.publish(w.Id).isValid);
+      AIWorkflowValidator.Result reviewed = AIWorkflowService.publish(w.Id);
+      Assert.isTrue(reviewed.isValid, JSON.serialize(reviewed));
       AI_Project__c p = new AI_Project__c(
         Name = 'Demo',
         GitHub_Enabled__c = true,
@@ -303,6 +368,7 @@ public class AIWorkspaceInspectionTest {
       AI_Requirement__c q = new AI_Requirement__c(
         Name = 'Inspect',
         Description__c = 'Inspect',
+        Acceptance_Criteria__c = qa ? 'Return one | probe.js | [] | 1' : null,
         Project__c = p.Id,
         Workflow__c = w.Id
       );
@@ -356,6 +422,11 @@ public class AIWorkspaceInspectionTest {
     Test.setMock(HttpCalloutMock.class, api);
     AIGitPublicationTest.step(run);
     Assert.areEqual(mode == 'dispatch' ? 1 : 0, api.posts);
+    if (
+      context.qa != null &&
+      AIRunService.state(run).Current_Node_Key__c == 'qa'
+    )
+      AIWorkflowDispatcher.claim(run, run);
     if (
       mode == 'failure' &&
       context.debugging != null &&

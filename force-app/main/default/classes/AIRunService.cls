@@ -153,7 +153,10 @@ public with sharing class AIRunService {
       if (node.type == 'runAutomatedTests') {
         try {
           c.ciPolicy = AICiConfig.resolve(q.Project__c, node);
-          c.debugging = AIDebugCycle.configure(c.workflow, node);
+          if (AIQualityGate.enabled(node))
+            c.qa = AIQualityGate.configure(c.workflow, node);
+          else
+            c.debugging = AIDebugCycle.configure(c.workflow, node);
           if (node.config.get('inspect') == true)
             c.repository = AIToolLoop.bind(q.Project__c);
         } catch (Exception e) {
@@ -699,6 +702,8 @@ public with sharing class AIRunService {
           r.error = 'Correction requires human investigation.';
           r.metadata.put('errorCode', 'HUMAN_REQUIRED');
         }
+        if (c.qa != null && retryAt == null)
+          AIQualityGate.prepare(c, r);
         persistStep(c, n, r, started, claim, retryAt);
         c.conversation = null;
         c.inputTokens += r.inputTokens;
@@ -713,6 +718,8 @@ public with sharing class AIRunService {
           c.metadata.putAll(r.metadata);
           c.sequence++;
           c.addOutput(c.currentNode, r.output);
+          if (c.qa != null)
+            AIQualityGate.record(c, r);
           if (c.debugging != null)
             AIDebugCycle.record(
               c,

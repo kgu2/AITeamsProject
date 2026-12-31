@@ -56,6 +56,10 @@
         </p>
         <p>Version {publicationData.state.version}</p>
         <p class="slds-hyphenate">SHA-256 {publicationData.state.digest}</p>
+        <p lwc:if={publicationData.state.qaReport} class="slds-hyphenate">
+          Independent QA report {publicationData.state.qaReport} · SHA-256
+          {publicationData.state.qaHash}
+        </p>
         <template lwc:if={publicationData.state.verifiedPatch}>
           <p>Verified patch {publicationData.state.verifiedPatch}</p>
           <p class="slds-hyphenate">

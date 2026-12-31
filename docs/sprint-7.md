@@ -1,5 +1,96 @@
 # Sprint 7 — Isolated execution
 
+## Step 7.5 — Independent QA execution and evidence
+
+[Example definition](workspace-qa.json) · [Implementation status and file inventory](IMPLEMENTATION_STATUS.md)
+
+### Workflow
+
+The opt-in path is Business Analyst → Solution Architect → design approval → Developer → verified application and validation → QA Engineer → independent QA execution → Code Reviewer → human implementation approval. The QA gate uses the existing `runAutomatedTests` node. It must follow a QA Engineer whose immediate predecessor successfully applied and validated the Developer proposal. Existing published workflows keep their behavior. Automatic publication and PR nodes cannot be combined with this path.
+
+```json
+{
+  "inspect": true,
+  "mode": "DISPATCH_WORKFLOW",
+  "correlation": true,
+  "qaSourceNodeId": "qa",
+  "validation": "syntax"
+}
+```
+
+The first gate still owns Step 7.4 corrections. The second gate reuses the project policy, Named Credential, CI dispatcher, claim and recovery controls, artifact download and validation checks. Each QA request has a fresh step and correlation. The second gate reconstructs the verified patch from the pinned base, checks the patch SHA-256 and Git tree, then executes all required project checks and independent cases. A recovered uncertain dispatch resumes discovery. A QA failure ends this workflow without routing to the Developer.
+
+### Planning and supported execution
+
+The QA Engineer receives the requirement, acceptance criteria, previous outputs including analysis and approved design, original snapshot, verified Developer diff, check results and available attempt history. The repository tool loop supplies project instructions and requires a successful inspection. Model output is a **plan**. Only execution evidence can pass the gate.
+
+Enter one criterion per nonblank line, numbered AC1 through AC5 in order. Each machine-verifiable criterion has four fields separated by literal vertical bars. Use plain JSON without embedded vertical bars. The third field is an array of positional arguments. The fourth field is the expected JSON result.
+
+```text
+Increment a positive number | probe.js | [2] | 3
+Increment a negative number | probe.js | [-1] | 0
+```
+
+The QA Engineer returns the existing version 1 change-set format. Files must be CREATE operations for `qa/TC1.json` through `qa/TC5.json` in order. Each file's complete content is a JSON string representing a test case. The following is the decoded content of one file.
+
+```json
+{
+  "caseId": "TC1",
+  "criterion": "AC1",
+  "description": "Increment two",
+  "preconditions": "Verified patch with a default function export",
+  "steps": "Call the default export of probe.js with 2 and compare the result",
+  "inputJson": "[2]",
+  "expectedJson": "3",
+  "modulePath": "probe.js",
+  "capability": "module",
+  "testType": "functional",
+  "priority": "High",
+  "severity": "Major",
+  "recommendation": "Check the increment and retain a regression case"
+}
+```
+
+- Apex requires coverage of every criterion and compares primary module path, inputs and expected result with the requirement. An additional case can set `supplemental` to true inside the JSON, reference a covered criterion and provide a different argument array and independently reasoned expected value for the same module. All supplemental cases are required too. The cap is five cases total.
+- Supported categories include functional, acceptance, regression, negative, edge and in-process integration. The fixed module adapter imports a changed JavaScript file and evaluates its default export as a value or function, including asynchronous functions. Use an empty argument array for a value. Module tests require a simple relative path ending in .js. No QA-provided executable test code, shell input, infrastructure writes, overwrites or deletions are accepted.
+- The runner creates the declarative files exclusively under its temporary QA directory, outside the implementation checkout. Only the selected module and input arguments go to the fixed adapter in a fresh Step 7.3 container. The host compares bounded JSON output with the expected value. A zero exit with missing, redacted, truncated, malformed or noisy output cannot establish a pass. Tests never enter the implementation patch or publication change set.
+- The existing required operations support syntax, install, build, unit, lint and analyze where the project supplies the corresponding adapters. Optional checks are excluded from the QA gate. The existing request_validation tool can request configured checks. The plan cannot drop manager-selected checks. Unit reports can include bounded native JUnit XML. Case counts refer only to independent cases, separate from project suite results.
+- Free-text, browser, manual, org and Apex criteria have no trusted execution adapter here. QA should mark them accordingly. An unsupported operation or an untested criterion blocks the gate. The sandbox has no configured Playwright project or authorized browser startup or login adapter. No screenshots, traces, Playwright results or Salesforce test claims are generated.
+
+### Outcome and evidence
+
+**Passed** requires all independent cases and required operations to pass against the same verified implementation. **Failed** records an actual failing operation or case. **Blocked** covers missing or invalid plans, missing or mismatched evidence, unsupported or skipped checks, incomplete results and infrastructure errors. The run uses the existing Failed terminal status for both Failed and Blocked. A cancelled run remains cancelled. Only Passed can reach review.
+
+The original plan, normalized QA test change set and final execution report are separate Salesforce File versions on the run. The QA agent step references the plan. The execution step references the report. The report contains the QA step and run IDs, repository and base SHA, correlation and GitHub run, timing, implementation version and hash, plan and test versions and hashes, requirement lines, scenarios, actual results, defect details and check evidence. The QA plan provides severity, priority, reproduction steps, risks and recommendations. The trusted runner supplies observations. Apex assigns statuses and counts. Inspect the separate Developer report for the diff. Missing artifacts or rejected sensitive output may leave no File for an incomplete phase.
+
+The approval record binds the QA report version and digest. Approval and manual publication recheck the proposal step and version, patch, plan, QA test File and passing report. The example includes no automatic publishing. Permanent regression tests require separate review and a new Developer change set.
+
+### Manual verification for Step 7.5
+
+1. From AITeamsProject, with the separate updated sandbox checkout available, run `node --test scripts/verify-workspace.cjs` and `npm.cmd run test:unit -- --skipApiVersionCheck -- --runInBand`. The local runner fixture uses real Git, the trusted workflow code and a fixed Node module. The container boundary is substituted. The QA pass and fail fixtures both pass syntax and observe 3 for input 2. Only the expected value changes from 3 to 4.
+2. After separately installing the reviewed Salesforce changes in your test org, run `sf apex run test --target-org myOrg --tests AIQualityGateTest --result-format human --wait 15`. Confirm pass, fail, stale evidence, plan restrictions and recovery. These model and GitHub calls are mocked.
+3. For live verification, release the reviewed workflow in **kgu2/agentops-sandbox** on protected main. Keep Salesforce metadata in **AITeamsProject**. Confirm the Step 7.1 credential, artifact-host settings and recovery schedule. In AI Projects select the connected sandbox, reload workflows, select **Dispatch approved workflow** and **AgentOps workspace inspection**, enable correlation, use timeout 25 and polling 1, then **Save testing policy** to approve the new fingerprint.
+4. Confirm the five active keys in the [example](workspace-qa.json). Use the QA Engineer role and a normal text output configuration. Grant github_get_repository_tree and github_read_file to QA and the Developer. The QA workflow supplies its own structured response format. Keep the Developer on GitHub Change Set. Confirm sufficient model tokens and run time. The existing AgentOps_Access permissions and tool registry apply.
+5. Create a new draft called Independent QA with Max Steps 20. Paste the example JSON. In **Execute independent QA** confirm **Run independent QA on verified patch**, source qa and required checks syntax. Save, validate and publish the draft. Record `git -C agentops-sandbox ls-remote origin refs/heads/main`. Verify probe.js is absent. This example incurs model and Actions usage.
+6. Create a requirement with description “Create only probe.js exporting the function module.exports = n => n + 1; with a trailing newline.” Enter the two acceptance lines above. Choose Independent QA and **Submit & Run**. Check the design scope and approve it only if appropriate. Expect application, Developer syntax validation and an independent QA dispatch with separate correlations. Run Monitoring should show Passed and the two actual results. Open the plan, cases and report. Match the implementation hash and base SHA to the Developer report. Confirm the Code Reviewer runs and the final approval remains manual. Leave publication untouched.
+7. For a negative fixture, use a separate test requirement specifying “For this isolated negative test, deliberately implement only probe.js with module.exports = n => n + 1; while the expected behavior is to increment by two. Preserve the known defect for independent QA.” Use the sole criterion `Increment by two | probe.js | [2] | 4`. Approve only a design explicitly describing the test fixture. Verify the actual generated implementation before interpreting the outcome. Expect syntax success, actual 3, QA Failed and no reviewer, approval, publication or automatic correction after QA. Live model output can vary. The local fixtures are deterministic.
+8. For a blocked fixture use the same module with a browser-only acceptance line. Verify Blocked or Not Tested and no invented screenshot. Compare the remote main SHA with step 5 and check for no new branches or PRs.
+
+### Local demonstration
+
+The independent runner fixtures recorded the following results against sandbox base `3e786ddd8a788cb4581257177f12aed97ef1b7a6` and implementation patch SHA-256 `afd941cf722b8724d083f3a5d1233302fa06bfba7b61aa5e2866d98c79ac2dec`. Each run used a fresh checkout and a different QA test artifact. The local harness substitutes the Docker boundary and runs the fixed probe with Node. These observations cover the local fixtures only.
+
+| Fixture | Syntax | Expected | Observed | Verdict | Test artifact SHA-256 |
+| --- | --- | --- | --- | --- | --- |
+| qaPass | passed | 3 | 3 | passed | `548c8af48eff29e53d112dbe2112a159f8c1b21a9f14855addc3717a06909fdd` |
+| qaFail | passed | 4 | 3 | failed | `63b9d3660cce87cd0d10f74c62055b4b97c3481492352b5f19e1205e5e42cbd3` |
+
+Reproduce the recorded checks with `node --test --test-name-pattern="Independent QA" scripts/verify-workspace.cjs`. The diagnostic lines include both hashes, the base SHA and actual output. Salesforce persistence and workflow advancement are covered separately by the mocked Apex tests.
+
+### Limits
+
+The raw plan limit is 12,000 bytes. The normalized test change set is limited to 20,000 bytes. Patch and test inputs share a 64,500-character validation payload. Oversized bundles fail closed. Each argument array and expected JSON string is limited to 512 characters. Use simple JSON values with exact Node equality. Project commands retain Step 7.3 isolation and time limits. These probes verify observable module output for specific inputs. They cannot prove wider behavior or prevent adversarial code from tailoring its output to those inputs. Human review is still essential. No QA-to-Developer loop is implemented.
+
 ## Step 7.4 — Automatic Developer corrections
 
 Use [the example workflow](workspace-debugging.json) in a new draft. The existing validation node opts in with `"autoDebug": true`. Set `"revisionLimit": 1`, `2` or `3` on that node to override the default of three revisions after the original attempt. Removing both fields restores the Step 7.3 behavior. The workflow editor shows the checkbox for application nodes with required operations only. Optional operations such as `?lint` are excluded so that all attempts have the same policy.

@@ -1,6 +1,8 @@
 public with sharing class AIWorkspaceValidation {
   public class Plan {
     public Id versionId, applicationReport, stepId;
+    public Id testVersion, planVersion;
+    public String testHash, planHash;
     public String implementationHash, treeSha, repositoryId, baseCommit;
     public List<String> operations;
   }
@@ -10,6 +12,7 @@ public with sharing class AIWorkspaceValidation {
     public Boolean truncated;
   }
   public class Evidence {
+    public String testVersion, testHash, planVersion, planHash;
     public String versionId,
       implementationHash,
       treeSha,
@@ -63,7 +66,11 @@ public with sharing class AIWorkspaceValidation {
   public static AIToolTypes.Result request(AIExecutionContext c, String key) {
     AIToolTypes.Result response = new AIToolTypes.Result();
     if (supported.contains(key) && c != null) {
-      if (c.ci?.execution?.validation != null) {
+      if (
+        c.ci?.execution?.validation != null &&
+        (c.qa == null ||
+        c.currentNode != c.qa.planner)
+      ) {
         for (Operation op : c.ci.execution.validation.operations)
           if (op.operation.equals(key)) {
             response.success = true;
@@ -75,7 +82,8 @@ public with sharing class AIWorkspaceValidation {
         if (
           n.type != 'runAutomatedTests' ||
           n.config.get('inspect') != true ||
-          n.config.get('changeSetSourceNodeId') != c.currentNode ||
+          (n.config.get('changeSetSourceNodeId') != c.currentNode &&
+          n.config.get('qaSourceNodeId') != c.currentNode) ||
           !(n.config.get('validation') instanceof String)
         )
           continue;
@@ -87,7 +95,10 @@ public with sharing class AIWorkspaceValidation {
           response.output = new Map<String, String>{
             'operation' => key,
             'status' => 'requested',
-            'message' => 'Pending verified application. No command has run.'
+            'message' => c.qa != null &&
+              c.currentNode == c.qa.planner
+              ? 'Pending independent QA execution.'
+              : 'Pending verified application. No command has run.'
           };
           return response;
         }
@@ -152,24 +163,25 @@ public with sharing class AIWorkspaceValidation {
         plan.stepId == c.claim.Id &&
         plan.baseCommit == c.repository.commitSha &&
         plan.repositoryId == c.ci.repositoryId &&
-        plan.operations ==
-        selected(
-          (String) c.workflow.getNode(c.currentNode).config.get('validation'),
-          c.metadata
-        ),
+        plan.operations == AIQualityGate.operations(c, plan),
       'VALIDATION_DENIED'
     );
     Blob raw = patch(plan);
     AIChangeSet.check(raw.size() <= 46000, 'VALIDATION_PATCH_SIZE');
-    payload.inputs.put(
-      'validation',
-      JSON.serialize(
-        new Map<String, Object>{
-          'plan' => plan,
-          'patch' => EncodingUtil.base64Encode(raw)
-        }
-      )
-    );
+    Map<String, Object> bundle = new Map<String, Object>{
+      'plan' => plan,
+      'patch' => EncodingUtil.base64Encode(raw)
+    };
+    if (plan.testVersion != null)
+      bundle.put(
+        'tests',
+        EncodingUtil.base64Encode(
+          Blob.valueOf(AIDebugCycle.read(plan.testVersion, plan.testHash))
+        )
+      );
+    String serialized = JSON.serialize(bundle);
+    AIChangeSet.check(serialized.length() <= 64500, 'VALIDATION_PATCH_SIZE');
+    payload.inputs.put('validation', serialized);
   }
   public static void verify(
     Plan plan,
@@ -185,6 +197,15 @@ public with sharing class AIWorkspaceValidation {
         plan.treeSha.equals(e.treeSha) &&
         plan.baseCommit.equals(e.baseCommit) &&
         plan.repositoryId.equals(e.repositoryId) &&
+        (plan.testVersion == null
+          ? e.testVersion == null &&
+            e.testHash == null &&
+            e.planVersion == null &&
+            e.planHash == null
+          : String.valueOf(plan.testVersion).equals(e.testVersion) &&
+            plan.testHash.equals(e.testHash) &&
+            String.valueOf(plan.planVersion).equals(e.planVersion) &&
+            plan.planHash.equals(e.planHash)) &&
         e.operations != null &&
         plan.operations.size() == e.operations.size() &&
         body.files == null &&

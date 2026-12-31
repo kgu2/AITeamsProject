@@ -192,6 +192,8 @@ public with sharing class AICiConfig {
     AIWorkflowDefinition.Node n
   ) {
     Map<String, Object> cfg = n.config;
+    if (AIQualityGate.enabled(n))
+      return new List<String>{ AIQualityGate.configure(d, n).planner };
     if (cfg.get('inspect') == true) {
       AIChangeSet.check(
         (cfg.size() == 3 ||

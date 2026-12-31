@@ -156,6 +156,8 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
         c.fix.reviewers.contains(c.currentNode))
       )
         AIRemediation.prompt(c, request);
+      if (c.qa != null && c.currentNode == c.qa.planner)
+        AIQualityGate.prompt(c, agent, request);
       if (AIDebugCycle.producing(c))
         request.prompt += AIDebugCycle.prompt(c);
       if (request.prompt.length() > 400000)

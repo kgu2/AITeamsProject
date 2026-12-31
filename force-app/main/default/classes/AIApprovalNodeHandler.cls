@@ -191,6 +191,8 @@ public with sharing class AIApprovalNodeHandler implements AINodeHandler {
           'The configured Developer proposal is missing or invalid.'
         );
       targetVersion = proposal.versionId;
+      if (c.qa != null)
+        versions.add(c.qa.reportId);
       if (c.debugging != null) {
         versions.add(c.debugging.verifiedVersion);
         versions.add(c.debugging.latest().reportId);
