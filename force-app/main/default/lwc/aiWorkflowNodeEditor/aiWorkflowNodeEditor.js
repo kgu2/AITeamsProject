@@ -45,7 +45,8 @@ export default class AiWorkflowNodeEditor extends LightningElement {
     const { name, value, checked, type } = e.target;
     const config = { ...this.cfg },
       transitions = { ...this.node.transitions };
-    if (type === "checkbox") config[name] = checked;
+    if (name === "changeSetSourceNodeId") config[name] = value;
+    else if (type === "checkbox") config[name] = checked;
     else if (!value) delete config[name];
     else if (name === "minutes") config.minutes = Number(value);
     else config[name] = value;
@@ -68,7 +69,25 @@ export default class AiWorkflowNodeEditor extends LightningElement {
     return this.node.type === "createPullRequest";
   }
   get gitAction() {
-    return this.isCI || this.isPull || this.node.type === "publishChanges";
+    return (
+      (this.isCI && !this.cfg.inspect) ||
+      this.isPull ||
+      this.node.type === "publishChanges"
+    );
+  }
+  get applying() {
+    return this.cfg.inspect && this.cfg.changeSetSourceNodeId !== undefined;
+  }
+  changeWorkspace(e) {
+    const mode = e.target.value;
+    const config =
+      mode === "ci"
+        ? { mode: "MONITOR_EXISTING_RUN" }
+        : { inspect: true, mode: "DISPATCH_WORKFLOW", correlation: true };
+    if (mode === "apply") config.changeSetSourceNodeId = "";
+    const transitions = { ...this.node.transitions };
+    delete transitions.failure;
+    this.emit({ ...this.node, config, transitions });
   }
   get sourceLabel() {
     return this.isCI || this.isPull
@@ -424,6 +443,14 @@ export default class AiWorkflowNodeEditor extends LightningElement {
   renderedCallback() {
     for (const select of this.template.querySelectorAll("select")) {
       const name = select.name;
+      if (name === "workspaceAction") {
+        select.value = this.applying
+          ? "apply"
+          : this.cfg.inspect
+            ? "inspect"
+            : "ci";
+        continue;
+      }
       const value = this.transitionNames.includes(name)
         ? this.node.transitions?.[name]
         : [

@@ -169,6 +169,8 @@ public with sharing class AICiApi {
     if (c.ci.inspection == true) {
       payload.inputs.put('agentops_run', String.valueOf(c.runId));
       payload.inputs.put('target_sha', c.ci.published);
+      if (c.ci.sourceNode != null)
+        AIWorkspaceInspection.attach(c, c.ci, payload);
     }
     return (Dispatched) request(
       'workflows/' + c.ci.workflowId + '/dispatches',

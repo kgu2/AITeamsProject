@@ -29,6 +29,8 @@ public with sharing class AICiGate {
     public Integer attempt, prNumber, polls = 0, retries = 0;
     public Datetime since, deadline, checked, nextPoll, started, finished;
     public Boolean inspection;
+    public String sourceNode, sourceHash;
+    public Id sourceStep;
     public AIWorkspaceInspection.Result execution;
     public Boolean truncated = false;
     public List<AICiApi.Job> jobs = new List<AICiApi.Job>();
@@ -103,6 +105,22 @@ public with sharing class AICiGate {
     r.mode = cfg.mode;
     r.phase = 'VALIDATING';
     Map<String, Object> options = c.workflow.getNode(c.currentNode).config;
+    if (s == null && options.containsKey('changeSetSourceNodeId')) {
+      r.sourceNode = (String) options.get('changeSetSourceNodeId');
+      AIExecutionContext.NodeOutput source = c.outputs.get(r.sourceNode);
+      check(
+        source?.outcome == 'success' &&
+          source.versionId != null &&
+          source.stepId != null &&
+          source.proposalHash != null &&
+          c.repository.commitSha != null,
+        'CI_INVALID_SOURCE'
+      );
+      r.sourceStep = source.stepId;
+      r.artifactVersion = source.versionId;
+      r.sourceHash = source.proposalHash;
+      r.published = AIChangeSet.sha(c.repository.commitSha);
+    }
     r.failurePolicy = (String) options.get('failurePolicy') ??
       'STOP_AND_REPORT';
     if (c.fix != null)
@@ -356,11 +374,16 @@ public with sharing class AICiGate {
         r.durationSeconds = (r.finished.getTime() - r.started.getTime()) / 1000;
     }
   }
-  private static void collect(Report r, AICiApi api) {
+  private static AIWorkspaceInspection.Result collect(
+    AIExecutionContext c,
+    Report r,
+    AICiApi api
+  ) {
     AICiApi.Jobs details = api.jobs(r.externalId, r.attempt);
     AICiApi.Assets assets = api.artifacts(r.externalId);
+    AIWorkspaceInspection.Result execution;
     if (r.inspection == true)
-      r.execution = AIWorkspaceInspection.retrieve(r, assets);
+      execution = AIWorkspaceInspection.retrieve(c, r, assets);
     r.jobs.clear();
     r.artifacts.clear();
     r.failures.clear();
@@ -403,6 +426,7 @@ public with sharing class AICiGate {
       asset.name = clean(asset.name);
       r.artifacts.add(asset);
     }
+    return execution;
   }
   public static AINodeResult execute(
     AIExecutionContext c,
@@ -535,7 +559,7 @@ public with sharing class AICiGate {
       return pause(r, cfg.intervalMinutes);
     }
     r.phase = 'COLLECTING_RESULTS';
-    collect(r, api);
+    AIWorkspaceInspection.Result execution = collect(c, r, api);
     AICiApi.RunData finalRun = api.getRun(r.externalId);
     check(
       finalRun.status == 'completed' &&
@@ -551,8 +575,16 @@ public with sharing class AICiGate {
     livePull(r);
     if (r.deadline <= AIWorkflowDispatcher.clockNow())
       return finish(r, 'CI_TIMEOUT', 'Monitoring failure');
-    if (passed(data))
-      return finish(r, null, 'Workflow succeeded');
+    r.execution = execution;
+    if (passed(data)) {
+      AINodeResult success = finish(r, null, 'Workflow succeeded');
+      if (execution?.diff != null) {
+        success.implementationPatch = execution.diff;
+        // The File-backed step output holds the diff. Keep checkpoints small.
+        execution.diff = null;
+      }
+      return success;
+    }
     if (s == null)
       return finish(r, 'CI_GATE_FAILED', 'Inspection failed');
     r.classification = AIRemediation.decision(c, r);

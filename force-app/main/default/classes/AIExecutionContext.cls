@@ -123,11 +123,19 @@ public with sharing class AIExecutionContext {
     );
   }
   public static Id saveVersion(Id parent, String content) {
+    return saveVersion(parent, content, 'Workflow artifact', 'workflow.txt');
+  }
+  public static Id saveVersion(
+    Id parent,
+    String content,
+    String title,
+    String filename
+  ) {
     if (content.length() > 500000)
       throw new ExecutionException('Artifact exceeds safe processing size.');
     ContentVersion file = new ContentVersion(
-      Title = 'Workflow artifact',
-      PathOnClient = 'workflow.txt',
+      Title = title,
+      PathOnClient = filename,
       FirstPublishLocationId = parent,
       VersionData = Blob.valueOf(content)
     );

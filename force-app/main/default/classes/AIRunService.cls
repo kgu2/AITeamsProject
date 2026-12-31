@@ -816,6 +816,20 @@ public with sharing class AIRunService {
       );
       r.output.text = null;
     }
+    if (
+      r.implementationPatch != null &&
+      r.status == 'Completed' &&
+      r.outcome == 'success' &&
+      n?.type == 'runAutomatedTests'
+    ) {
+      Id patchVersion = AIExecutionContext.saveVersion(
+        c.runId,
+        r.implementationPatch,
+        'Verified implementation',
+        'implementation.patch'
+      );
+      r.metadata.put('implementationVersionId', String.valueOf(patchVersion));
+    }
     AI_Step_Run__c step = new AI_Step_Run__c(
       Id = claim?.Id,
       Run__c = c.runId,

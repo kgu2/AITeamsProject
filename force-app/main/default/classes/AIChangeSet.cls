@@ -12,7 +12,7 @@ public with sharing class AIChangeSet {
     limitations;
   public List<Change> files;
   public class Evidence {
-    public String repositoryId;
+    public String repositoryId, baseCommit;
     public Map<String, String> originals = new Map<String, String>();
   }
   public class Artifact {
@@ -275,6 +275,7 @@ public with sharing class AIChangeSet {
     a.proposal = this;
     a.evidence = new Evidence();
     a.evidence.repositoryId = String.valueOf(repository(snap).id);
+    a.evidence.baseCommit = snap.commitSha;
     AIGitHubService.Result tree = AIGitHubService.getRepositoryTree(
       snap.owner,
       snap.repo,

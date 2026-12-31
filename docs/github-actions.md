@@ -1,6 +1,6 @@
 # GitHub Actions testing in AgentOps
 
-For the dedicated read-only [Step 7.1 workspace inspection](sprint-7.md), use the inspection configuration and its three fixed dispatch inputs. The publication-based CI instructions below apply to ordinary test workflows.
+For [isolated execution](sprint-7.md), select **Inspect workspace only** or **Apply and verify Developer change set** on a Run Automated Tests node. Both use the approved sandbox inspection workflow. Only application sends the additional Developer File, version and hash. The publication-based CI instructions below apply to ordinary test workflows.
 
 ## Repository and token
 

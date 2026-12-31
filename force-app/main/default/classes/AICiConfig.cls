@@ -194,11 +194,21 @@ public with sharing class AICiConfig {
     Map<String, Object> cfg = n.config;
     if (cfg.get('inspect') == true) {
       AIChangeSet.check(
-        cfg.size() == 3 &&
+        (cfg.size() == 3 ||
+          (cfg.size() == 4 &&
+          cfg.get('changeSetSourceNodeId') instanceof String)) &&
           cfg.get('mode') == 'DISPATCH_WORKFLOW' &&
           cfg.get('correlation') == true,
         'CI_INVALID_INSPECTION'
       );
+      if (cfg.containsKey('changeSetSourceNodeId')) {
+        String source = (String) cfg.get('changeSetSourceNodeId');
+        AIChangeSet.check(
+          d.getNode(source)?.type == 'agent',
+          'CI_INVALID_SOURCE'
+        );
+        return new List<String>{ source };
+      }
       return new List<String>();
     }
     String pub = (String) cfg.get('sourceNodeId'),

@@ -31,6 +31,48 @@
         </option>
       </select></label
     >
+    <template lwc:if={isCI}>
+      <label
+        >Workspace action
+        <select
+          name="workspaceAction"
+          class="slds-select"
+          onchange={changeWorkspace}
+        >
+          <option value="ci">Run approved CI after publication</option>
+          <option value="inspect">Inspect workspace only</option>
+          <option value="apply">Apply and verify Developer change set</option>
+        </select>
+      </label>
+      <template lwc:if={cfg.inspect}>
+        <p>
+          Uses the project's approved inspection workflow with correlation. No
+          tests or publication.
+        </p>
+        <label lwc:if={applying}
+          >Developer change-set source
+          <select
+            name="changeSetSourceNodeId"
+            class="slds-select"
+            required
+            onchange={ciOption}
+          >
+            <option value="">Choose an upstream Developer</option>
+            <option lwc:if={invalidSource} value={cfg.changeSetSourceNodeId}>
+              Invalid source — {cfg.changeSetSourceNodeId}
+            </option>
+            <option
+              for:each={changeSetSources}
+              for:item="agent"
+              key={agent.id}
+              value={agent.id}
+            >
+              {agent.label} ({agent.id})
+            </option>
+          </select>
+        </label>
+      </template>
+    </template>
     <template lwc:if={gitAction}>
       <label
         >{sourceLabel}<select

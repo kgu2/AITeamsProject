@@ -228,7 +228,16 @@ public with sharing class AIWorkflowValidator {
             Map<String, List<String>> bypass = new Map<String, List<String>>(
               edges
             );
-            if (src.type == 'agent' && producers.contains(src.agentKey))
+            if (
+              node.type == 'runAutomatedTests' &&
+              node.config.get('inspect') == true
+            ) {
+              if (!producers.contains(src.agentKey))
+                r.fail(
+                  node.id,
+                  'Select a Developer producing a GitHub Change Set.'
+                );
+            } else if (src.type == 'agent' && producers.contains(src.agentKey))
               r.fail(
                 node.id,
                 'Remove ' +

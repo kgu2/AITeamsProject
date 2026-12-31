@@ -107,6 +107,47 @@ const field = (name) =>
   Array.from(
     child().querySelectorAll("input,select,lightning-input,lightning-textarea")
   ).find((el) => el.name === name) || null;
+it("configures verified application and preserves the source through a rename", async () => {
+  await mount(
+    "Draft",
+    {
+      ...graph,
+      nodes: [
+        { id: "s", type: "start", transitions: { success: "dev" } },
+        {
+          id: "dev",
+          label: "Developer",
+          agentKey: "developer",
+          type: "agent",
+          transitions: { success: "apply", failure: "end" }
+        },
+        {
+          id: "apply",
+          type: "runAutomatedTests",
+          config: { mode: "MONITOR_EXISTING_RUN" },
+          transitions: { success: "end" }
+        },
+        graph.nodes[1]
+      ]
+    },
+    [{ Agent_Key__c: "developer", Output_Format__c: "GitHub Change Set" }]
+  );
+  await click("[data-view=nodes]");
+  await click('.split [data-index="2"]');
+  expect(field("workspaceAction").value).toBe("ci");
+  await edit(field("workspaceAction"), "apply");
+  expect(field("sourceNodeId")).toBeNull();
+  await edit(field("changeSetSourceNodeId"), "dev");
+  await click('.split [data-index="1"]');
+  await edit(field("id"), "producer");
+  await click("[data-view=json]");
+  expect(JSON.parse(find(".code").value).nodes[2].config).toEqual({
+    inspect: true,
+    mode: "DISPATCH_WORKFLOW",
+    correlation: true,
+    changeSetSourceNodeId: "producer"
+  });
+});
 const selectNode = async (index) =>
   click('.split [data-index="' + index + '"]');
 const toggle = async (checked) => {

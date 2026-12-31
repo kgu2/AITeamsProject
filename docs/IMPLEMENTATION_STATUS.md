@@ -1,10 +1,16 @@
 # AgentOps implementation status
 
+## Step 7.2 verified workspace changes
+
+[Application and verification](sprint-7.md#step-72--apply-and-verify-a-developer-change-set) adds an optional action between Developer and QA. Use the [example definition](workspace-application.json) for a separate workflow. This preserves the original proposal, records the verified diff and manifest in the step report and saves a separate patch File.
+
+Salesforce Apex validation-only job `0Afaj00000wtq2zCAA` passed 114/114 tests with no coverage warnings after including the Step 7.1 AIGitHubClient and AIGitAction dependencies. No metadata was deployed. Local checks passed 26/26 runner tests and 100/100 Lightning tests across 10 suites with the API version check skipped. The changed workflow remains local in the sandbox. Remote main stayed at `086a90f0bcae947735c583d67b132ad025326209`. Live application awaits workflow publication, Salesforce installation and reapproval of the updated workflow fingerprint.
+
 ## Step 7.1 isolated execution
 
 [Inspection workflow, setup and verification](sprint-7.md) implemented. Salesforce validation-only job `0Afaj00000wtkonCAA` passed 98/98 tests with no coverage warnings. No deployment occurred. YAML parsing, Bash syntax and five local input and HEAD checks passed.
 
-The inspection workflow was moved to the independent `kgu2/agentops-sandbox` checkout. Publication to GitHub and live execution are pending. See [repository roles](ARCHITECTURE.md#repository-roles).
+The Step 7.1 inspection workflow is present on main in the independent `kgu2/agentops-sandbox` repository. See [repository roles](ARCHITECTURE.md#repository-roles).
 
 ## Step 6.6 integration review
 

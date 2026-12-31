@@ -1,5 +1,5 @@
 @IsTest
-private class AIWorkspaceInspectionTest {
+public class AIWorkspaceInspectionTest {
   private static final String SPEC = '{"schemaVersion":1,"startNode":"start","nodes":[{"id":"start","type":"start","transitions":{"success":"inspect"}},{"id":"inspect","type":"runAutomatedTests","label":"Inspect workspace","config":{"inspect":true,"mode":"DISPATCH_WORKFLOW","correlation":true},"transitions":{"success":"done"}},{"id":"done","type":"end","outcome":"Completed"}]}';
   private class Mock extends AIGitPublicationTest.Mock {
     String mode;
@@ -36,6 +36,21 @@ private class AIWorkspaceInspectionTest {
         Assert.isTrue(req.getBody().contains(report.correlation));
         Assert.isTrue(req.getBody().contains(String.valueOf(report.runId)));
         Assert.isTrue(req.getBody().contains(report.published));
+        AICiApi.Dispatch payload = (AICiApi.Dispatch) JSON.deserialize(
+          req.getBody(),
+          AICiApi.Dispatch.class
+        );
+        if (report.sourceNode != null) {
+          Assert.areEqual(
+            String.valueOf(report.artifactVersion),
+            payload.inputs.get('source_version')
+          );
+          String raw = EncodingUtil.base64Decode(payload.inputs.get('artifact'))
+            .toString();
+          Assert.areEqual(report.sourceHash, AIChangeSet.hash(raw));
+          Assert.areEqual(report.sourceHash, payload.inputs.get('source_hash'));
+        } else
+          Assert.isFalse(payload.inputs.containsKey('artifact'));
         res.setStatusCode(204);
         res.setBody('');
       } else if (path.contains('/runs?') || path.endsWith('/runs/700')) {
@@ -95,6 +110,40 @@ private class AIWorkspaceInspectionTest {
         result.startedAt = System.now();
         result.completedAt = System.now();
         Compression.ZipWriter writer = new Compression.ZipWriter();
+        if (report.sourceNode != null) {
+          result.sourceVersion = String.valueOf(report.artifactVersion);
+          result.sourceHash = mode == 'badSource'
+            ? '0'.repeat(64)
+            : report.sourceHash;
+          result.baseCommit = report.published;
+          result.repositoryId = report.repositoryId;
+          result.treeSha = 'd'.repeat(40);
+          String patch = '';
+          result.files = new List<AIWorkspaceInspection.ChangedFile>();
+          for (
+            AIChangeSet.Change change : AIChangeSet.parse(
+                AIGitPublicationTest.proposal()
+              )
+              .files
+          ) {
+            AIWorkspaceInspection.ChangedFile item = new AIWorkspaceInspection.ChangedFile();
+            item.operation = change.operation;
+            item.path = change.path;
+            result.files.add(item);
+            patch += 'diff --git a/' + item.path + ' b/' + item.path + '\n';
+          }
+          result.implementationHash = mode == 'badPatch'
+            ? '0'.repeat(64)
+            : AIChangeSet.hash(patch);
+          writer.addEntry('implementation.patch', Blob.valueOf(patch));
+          writer.addEntry('changes.diff', Blob.valueOf(patch));
+          writer.addEntry(
+            'manifest.json',
+            Blob.valueOf(
+              mode == 'badManifest' ? '[]' : JSON.serialize(result.files)
+            )
+          );
+        }
         writer.addEntry('result.json', Blob.valueOf(JSON.serialize(result)));
         res.setBodyAsBlob(writer.getArchive());
       } else
@@ -104,10 +153,37 @@ private class AIWorkspaceInspectionTest {
   }
   @TestSetup
   static void setup() {
+    seed(false);
+  }
+  public static void seed(Boolean applyChanges) {
     AIWorkflowTest.grant();
     System.runAs(new User(Id = UserInfo.getUserId())) {
       AI_Workflow__c w = AIWorkflowTest.draft();
       w.Definition_JSON__c = SPEC;
+      if (applyChanges) {
+        insert new AI_Agent__c(
+          Name = 'Dev',
+          Agent_Key__c = 'developer',
+          Agent_Role__c = 'Developer',
+          Provider__c = 'OpenAI',
+          Is_Active__c = true,
+          System_Prompt__c = 'Propose changes',
+          Output_Format__c = 'GitHub Change Set',
+          Tool_Configuration__c = '["github_read_file","github_get_repository_tree"]'
+        );
+        w.Definition_JSON__c = SPEC.replace(
+            '"success":"inspect"',
+            '"success":"dev"'
+          )
+          .replace(
+            '{"id":"inspect"',
+            '{"id":"dev","type":"agent","agentKey":"developer","transitions":{"success":"inspect","failure":"failed"}},{"id":"failed","type":"end","outcome":"Failed"},{"id":"inspect"'
+          )
+          .replace(
+            '"inspect":true',
+            '"inspect":true,"changeSetSourceNodeId":"dev"'
+          );
+      }
       insert w;
       Assert.isTrue(AIWorkflowService.publish(w.Id).isValid);
       AI_Project__c p = new AI_Project__c(
@@ -131,6 +207,12 @@ private class AIWorkspaceInspectionTest {
       );
       insert q;
       launch(q.Id, p.Id);
+      if (applyChanges) {
+        developer(false);
+        developer(false);
+        developer(false);
+        developer(true);
+      }
       Test.stopTest();
     }
   }
@@ -150,6 +232,15 @@ private class AIWorkspaceInspectionTest {
     AIWorkflowDispatcher.claim(run, run);
   }
   @future(callout=true)
+  static void developer(Boolean last) {
+    Id run = [SELECT Id FROM AI_Run__c LIMIT 1].Id;
+    AIWorkflowDispatcher.simulate = true;
+    Test.setMock(HttpCalloutMock.class, new Mock());
+    Assert.areEqual('In Progress', AIGitPublicationTest.step(run));
+    if (last)
+      AIWorkflowDispatcher.claim(run, run);
+  }
+  @future(callout=true)
   static void advance(Id run, String mode, Integer seconds) {
     AIWorkflowDispatcher.simulate = true;
     AIWorkflowDispatcher.testTime = System.now().addSeconds(seconds);
@@ -165,7 +256,7 @@ private class AIWorkspaceInspectionTest {
         AIExecutionContext.load(AIRunService.state(run)).ci.externalStatus
       );
   }
-  static AICiGate.Report exercise(String mode) {
+  public static AICiGate.Report exercise(String mode) {
     Id run = [SELECT Id FROM AI_Run__c LIMIT 1].Id;
     Test.startTest();
     advance(run, 'prepare', 0);

@@ -1,6 +1,17 @@
 public with sharing class AIWorkspaceInspection {
   public static final String PATH = '.github/workflows/agentops-inspect.yml';
+  public class ChangedFile {
+    public String operation, path;
+  }
   public class Result {
+    public String sourceVersion,
+      sourceHash,
+      baseCommit,
+      repositoryId,
+      implementationHash,
+      treeSha,
+      diff;
+    public List<ChangedFile> files;
     public String runId,
       correlation,
       workflowRunId,
@@ -61,7 +72,97 @@ public with sharing class AIWorkspaceInspection {
     r.published = sha;
   }
 
-  public static Result retrieve(AICiGate.Report r, AICiApi.Assets assets) {
+  private static AIChangeSet proposal(
+    AIExecutionContext c,
+    AICiGate.Report r,
+    AICiApi.Dispatch payload
+  ) {
+    AIExecutionContext.NodeOutput source = c.outputs.get(r.sourceNode);
+    AIWorkflowDefinition.Node node = c.workflow.getNode(r.sourceNode);
+    AIChangeSet.check(
+      node?.type == 'agent' &&
+        c.agents.get(node.agentKey)?.Output_Format__c == 'GitHub Change Set' &&
+        source?.outcome == 'success' &&
+        source.stepId == r.sourceStep &&
+        source.versionId == r.artifactVersion &&
+        source.proposalHash == r.sourceHash &&
+        c.repository.commitSha == r.published,
+      'CI_INVALID_SOURCE'
+    );
+    // getOutput reads the pinned ContentVersion in user mode and checks its digest.
+    String raw = c.getOutput(r.sourceNode);
+    Blob bytes = Blob.valueOf(raw);
+    AIChangeSet.check(
+      bytes.size() <= 46000 && !AIRepositoryPolicy.sensitive(raw),
+      'CI_SOURCE_REJECTED'
+    );
+    AIChangeSet.Artifact artifact = (AIChangeSet.Artifact) JSON.deserializeStrict(
+      raw,
+      AIChangeSet.Artifact.class
+    );
+    artifact.proposal.validate();
+    AIChangeSet.check(
+      artifact.evidence?.repositoryId == r.repositoryId &&
+        artifact.evidence.baseCommit == r.published &&
+        artifact.correction == null,
+      'CI_SOURCE_MISMATCH'
+    );
+    if (payload != null) {
+      payload.inputs.put('source_version', String.valueOf(source.versionId));
+      payload.inputs.put('source_hash', source.proposalHash);
+      payload.inputs.put('artifact', EncodingUtil.base64Encode(bytes));
+    }
+    return artifact.proposal;
+  }
+  public static void attach(
+    AIExecutionContext c,
+    AICiGate.Report r,
+    AICiApi.Dispatch payload
+  ) {
+    AIChangeSet.check(AICiGate.authorized(c), 'CI_DISPATCH_DENIED');
+    proposal(c, r, payload);
+  }
+  private static Map<String, String> unpack(Blob archive, Boolean applying) {
+    Map<String, Integer> caps = new Map<String, Integer>{
+      'result.json' => 4096
+    };
+    if (applying) {
+      caps.put('manifest.json', 2048);
+      caps.put('implementation.patch', 100000);
+      caps.put('changes.diff', 100000);
+    }
+    Compression.ZipReader reader = new Compression.ZipReader(archive);
+    Map<String, String> parts = new Map<String, String>();
+    List<Compression.ZipEntry> entries = reader.getEntries();
+    AIChangeSet.check(
+      entries.size() == 1 || entries.size() == caps.size(),
+      'CI_RESULT_COUNT'
+    );
+    for (Compression.ZipEntry entry : entries) {
+      String name = entry.getName();
+      Integer cap = caps.remove(name);
+      AIChangeSet.check(
+        cap != null &&
+          entry.getUncompressedSize() > 0 &&
+          entry.getUncompressedSize() <= cap,
+        'CI_RESULT_ARCHIVE'
+      );
+      Blob raw = reader.extract(entry);
+      AIChangeSet.check(
+        raw.size() == entry.getUncompressedSize(),
+        'CI_RESULT_SIZE'
+      );
+      parts.put(name, raw.toString());
+    }
+    return parts;
+  }
+  public static Result retrieve(
+    AIExecutionContext c,
+    AICiGate.Report r,
+    AICiApi.Assets assets
+  ) {
+    Boolean applying = r.sourceNode != null;
+    Integer limitBytes = applying ? 220000 : 16384;
     AIChangeSet.check(
       assets.total_count == 1 && assets.artifacts.size() == 1,
       'CI_RESULT_COUNT'
@@ -71,7 +172,7 @@ public with sharing class AIWorkspaceInspection {
       item.id > 0 &&
         item.expired == false &&
         item.size_in_bytes > 0 &&
-        item.size_in_bytes <= 16384 &&
+        item.size_in_bytes <= limitBytes &&
         ('agentops-result-' + r.externalId).equals(item.name) &&
         AIGitHubService.validRepository(r.owner, r.repo),
       'CI_RESULT_INVALID'
@@ -103,6 +204,7 @@ public with sharing class AIWorkspaceInspection {
       'CI_RESULT_REDIRECT'
     );
     Result body;
+    Map<String, String> parts;
     try {
       // Never forward Named Credential headers or persist the signed URL.
       HttpRequest req = new HttpRequest();
@@ -112,20 +214,14 @@ public with sharing class AIWorkspaceInspection {
       HttpResponse res = new Http().send(req);
       Blob archive = res.getBodyAsBlob();
       AIChangeSet.check(
-        res.getStatusCode() == 200 && archive.size() <= 16384,
+        res.getStatusCode() == 200 && archive.size() <= limitBytes,
         'CI_RESULT_DOWNLOAD'
       );
-      Compression.ZipReader reader = new Compression.ZipReader(archive);
-      List<Compression.ZipEntry> entries = reader.getEntries();
-      AIChangeSet.check(
-        entries.size() == 1 &&
-          'result.json'.equals(entries[0].getName()) &&
-          entries[0].getUncompressedSize() <= 4096,
-        'CI_RESULT_ARCHIVE'
+      parts = unpack(archive, applying);
+      body = (Result) JSON.deserializeStrict(
+        parts.get('result.json'),
+        Result.class
       );
-      Blob raw = reader.extract(entries[0]);
-      AIChangeSet.check(raw.size() <= 4096, 'CI_RESULT_SIZE');
-      body = (Result) JSON.deserializeStrict(raw.toString(), Result.class);
     } catch (CalloutException ex) {
       throw new AIChangeSet.InvalidException('CALLOUT_FAILED');
     } catch (Exception ex) {
@@ -154,7 +250,26 @@ public with sharing class AIWorkspaceInspection {
               'REF_CHANGED',
               'CHECKOUT_FAILED',
               'SHA_MISMATCH',
-              'INSPECTION_FAILED'
+              'INSPECTION_FAILED',
+              'INVALID_INPUT',
+              'INVALID_ARTIFACT',
+              'INVALID_CONTENT',
+              'DUPLICATE_KEY',
+              'BASE_MISMATCH',
+              'ARTIFACT_MISMATCH',
+              'RESTRICTED_PATH',
+              'PATH_CONFLICT',
+              'INVALID_OPERATION',
+              'FILE_TOO_LARGE',
+              'UNSAFE_TREE',
+              'WORKSPACE_INVALID',
+              'UNSAFE_PARENT',
+              'FILE_EXISTS',
+              'ORIGINAL_MISMATCH',
+              'APPLY_FAILED',
+              'UNEXPECTED_CHANGE',
+              'REPLAY_FAILED',
+              'PATCH_SIZE'
             }
             .contains(body.errorCode),
       'CI_RESULT_STATUS'
@@ -167,6 +282,66 @@ public with sharing class AIWorkspaceInspection {
         .contains(body.errorCode)),
       'CI_RESULT_SHA_MISMATCH'
     );
+    AIChangeSet.check(body.diff == null, 'CI_RESULT_INVALID');
+    if (applying) {
+      AIChangeSet.check(
+        String.valueOf(r.artifactVersion).equals(body.sourceVersion) &&
+          r.sourceHash.equals(body.sourceHash) &&
+          r.published.equals(body.baseCommit) &&
+          r.repositoryId == body.repositoryId,
+        'CI_SOURCE_MISMATCH'
+      );
+    } else {
+      AIChangeSet.check(
+        body.sourceVersion == null &&
+          body.sourceHash == null &&
+          body.baseCommit == null &&
+          body.repositoryId == null,
+        'CI_RESULT_INVALID'
+      );
+    }
+    if (applying && success) {
+      AIChangeSet requested = proposal(c, r, null);
+      String patch = parts.get('implementation.patch');
+      AIChangeSet.check(
+        parts.size() == 4 &&
+          patch != null &&
+          patch.startsWith('diff --git ') &&
+          patch.equals(parts.get('changes.diff')) &&
+          AIChangeSet.hash(patch).equals(body.implementationHash) &&
+          !AIRepositoryPolicy.sensitive(patch),
+        'CI_PATCH_INVALID'
+      );
+      AIChangeSet.sha(body.treeSha);
+      List<ChangedFile> manifest = (List<ChangedFile>) JSON.deserializeStrict(
+        parts.get('manifest.json'),
+        List<ChangedFile>.class
+      );
+      AIChangeSet.check(
+        body.files != null &&
+          body.files.size() == requested.files.size() &&
+          JSON.serialize(body.files).equals(JSON.serialize(manifest)),
+        'CI_MANIFEST_INVALID'
+      );
+      for (Integer i = 0; i < requested.files.size(); i++) {
+        AIChangeSet.Change f = requested.files[i];
+        AIChangeSet.check(
+          f.path.equals(body.files[i]?.path) &&
+            f.operation.equals(body.files[i]?.operation) &&
+            patch.contains('diff --git a/' + f.path + ' b/' + f.path + '\n'),
+          'CI_MANIFEST_INVALID'
+        );
+      }
+      body.diff = patch;
+    } else {
+      AIChangeSet.check(
+        parts.size() == 1 &&
+          body.implementationHash == null &&
+          body.treeSha == null &&
+          body.files == null,
+        'CI_RESULT_INVALID'
+      );
+    }
     return body;
   }
 }
