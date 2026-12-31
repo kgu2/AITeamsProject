@@ -1,6 +1,6 @@
 # Auto-deploy plan
 
-December 31, 2026 · **Plan agreed in outline. Nothing here is built.** Work starts after RUN-000042 is finished.
+December 31, 2026 · **In progress.** Component checks were merged in pull request 3. The Salesforce sign-in works. The deploy workflow is on the branch `salesforce-deploy` and waits for the owner to merge it. RUN-000042 was cancelled.
 
 ## Goal
 
@@ -39,18 +39,23 @@ Leave `agentops-ci.yml` and `agentops-inspect.yml` unchanged. AgentOps stores a 
 
 Jest only helps when a component has tests, so requirements should ask the Developer for one. A component without tests gets lint only.
 
-### 2. Protection on main
+### 2. Protection on main (skipped)
+
+The owner chose on December 31, 2026 not to protect `main`. The deploy workflow therefore runs the component checks itself before it deploys. Anyone with write access can still push code to `main` and so deploy it. The settings below can be added at any time.
 
 - Require a pull request and the component checks before merging.
 - Block force pushes and deletion, with no bypass.
 - Do not require an approving review. AgentOps opens pull requests with your GitHub account, and GitHub does not let you approve your own.
 
-### 3. Salesforce sign-in for GitHub
+### 3. Salesforce sign-in for GitHub (done)
 
-- Create an **External Client App** in myOrg with a certificate. Salesforce [requires this type of app](https://developer.salesforce.com/docs/platform/sfdx-dev/guide/sfdx-dev-auth-jwt-flow.html) for sign-in without a password prompt.
-- Allow only one deployment user to use it.
-- Preferred user: a new API-only user. Both full Salesforce licenses are in use, but one **Salesforce Integration** license is free. Whether that license can deploy components is not confirmed, so test it first.
-- Fallback: your own user. This works with less setup, but a leaked key would then have all your permissions.
+- myOrg has an External Client App named **GitHub Deploy**. It uses a certificate and has API access only. Refresh tokens expire immediately.
+- Only users with the permission set **GitHub Deploy** can sign in through it. It is assigned to the owner alone and grants nothing else.
+- The owner chose to use their own user instead of an API-only user. A leaked key would therefore have the permissions of a System Administrator.
+- The certificate expires on **December 31, 2027**. Deployments stop then until it is replaced.
+- Tested with a dry run of `helloRecord`, `0Afaj00000wygezCAA`. Nothing was deployed.
+
+To cut off access, remove the permission set from the user or delete the app.
 
 ### 4. Protected GitHub environment
 
@@ -65,10 +70,11 @@ Create an environment named `salesforce-dev`:
 Add `salesforce-deploy.yml`. It starts on a push to `main` that changes a component, and never on a pull request.
 
 1. List the changed component folders. Stop if there are none.
-2. Sign in and confirm that the org ID is the expected one.
-3. Run a dry run. Stop if it fails.
-4. Deploy the same folders from the same commit.
-5. Write a summary with the commit, components and deployment ID. Delete the key file.
+2. Run lint and Jest, without access to the Salesforce key. Stop if they fail.
+3. Sign in and confirm that the org ID is the expected one.
+4. Run a dry run. Stop if it fails.
+5. Deploy the same folders from the same commit.
+6. Write a summary with the commit, components and deployment ID. Delete the key file.
 
 Only one deployment runs at a time. Permissions are read-only for the repository, and actions and the Salesforce CLI use pinned versions.
 
@@ -76,16 +82,16 @@ AgentOps needs no code change. Its agents already cannot edit files under `.gith
 
 ## Order of work
 
-| Phase | Work                                                              | Who                                        | Done when                                           |
-| ----- | ----------------------------------------------------------------- | ------------------------------------------ | --------------------------------------------------- |
-| 0     | Finish RUN-000042. Merge and deploy it by hand                    | You                                        | The greeting appears on an Account page             |
-| 1     | Test whether the Integration license can deploy                   | You create the user, Claude runs a dry run | You have chosen the deployment user                 |
-| 2     | Add component checks, then protect main                           | Claude prepares a pull request, you merge  | A pull request with a failing test cannot be merged |
-| 3     | Create the External Client App and environment. Enter the secrets | You, with written steps                    | Only `main` can use the environment                 |
-| 4     | Add the deploy workflow                                           | Claude prepares a pull request, you merge  | The tests below pass                                |
-| 5     | Update the AgentOps documents and rules                           | Claude                                     | The new rule and its limits are recorded            |
+| Phase | Work                                                                       | Who                                       | Done when                                |
+| ----- | -------------------------------------------------------------------------- | ----------------------------------------- | ---------------------------------------- |
+| 0     | RUN-000042                                                                 | Cancelled by the owner                    | Closed                                   |
+| 1     | Choose the deployment user                                                 | Owner chose their own user                | Closed                                   |
+| 2     | Add component checks. Protection on main skipped                           | Done in pull request 3                    | Both checks passed on GitHub             |
+| 3     | Create the app (done). Create the GitHub environment and enter the secrets | You, with written steps                   | Only `main` can use the environment      |
+| 4     | Add the deploy workflow                                                    | Claude prepares a pull request, you merge | The tests below pass                     |
+| 5     | Update the AgentOps documents and rules                                    | Claude                                    | The new rule and its limits are recorded |
 
-**Do not start phase 2 before RUN-000042 has published.** Any change to `main` makes AgentOps refuse to publish work based on the older commit. The runs still waiting for final approval (RUN-000029, RUN-000030 and RUN-000036) can then no longer publish.
+Any change to `main` makes AgentOps refuse to publish work based on the older commit. RUN-000029, RUN-000030 and RUN-000036 can no longer publish.
 
 Enter the private key directly in GitHub. Do not paste it into a chat, a requirement or a file in the repository.
 
@@ -95,7 +101,7 @@ Enter the private key directly in GitHub. Do not paste it into a chat, a require
 2. Close a pull request without merging. The org does not change.
 3. Merge a component that fails the dry run. The org does not change.
 4. Merge a documentation change. No deployment starts.
-5. Open a pull request with a failing test. It cannot be merged.
+5. Merge a component with a failing test. Nothing is deployed.
 6. Set a wrong expected org ID. The workflow stops before the dry run.
 7. Revert test 1. The earlier text returns.
 
@@ -107,15 +113,15 @@ To stop all deployments, disable the workflow or block the deployment user.
 
 ## Main risks
 
-| Risk                                                | Control                                        | What remains                                                                                                                                      |
-| --------------------------------------------------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The repository is public and holds a Salesforce key | Environment secrets, main only, protected main | Anyone who can merge to main can deploy                                                                                                           |
-| Agent code reaches the org with a defect            | Your review, checks, dry run                   | A dry run proves that it installs, not that it behaves correctly                                                                                  |
-| Direct changes in the org are overwritten           | Components only, changed folders only          | Edits made in the org to the same component are lost                                                                                              |
-| Salesforce asks the user to verify identity         | Test the sign-in in phase 1                    | [High assurance sessions](https://developer.salesforce.com/docs/platform/sfdx-dev/guide/sfdx-dev-auth-jwt-flow.html) prevent this kind of sign-in |
+| Risk                                                | Control                               | What remains                                                                                                                                      |
+| --------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The repository is public and holds a Salesforce key | Environment secrets, main only        | Anyone who can merge to main can deploy                                                                                                           |
+| Agent code reaches the org with a defect            | Your review, checks, dry run          | A dry run proves that it installs, not that it behaves correctly                                                                                  |
+| Direct changes in the org are overwritten           | Components only, changed folders only | Edits made in the org to the same component are lost                                                                                              |
+| Salesforce asks the user to verify identity         | Test the sign-in in phase 1           | [High assurance sessions](https://developer.salesforce.com/docs/platform/sfdx-dev/guide/sfdx-dev-auth-jwt-flow.html) prevent this kind of sign-in |
 
 ## Decisions
 
-1. **Deployment approval.** Decided: the merge is the approval. Protection on `main` must therefore be active before the deploy workflow is added.
-2. **Deployment user.** Recommended: the API-only user, if phase 1 shows that it works. Decide after phase 1.
+1. **Deployment approval.** Decided: the merge is the approval. `main` is not protected, by the owner's choice.
+2. **Deployment user.** Decided: the owner's own user.
 3. **Components only.** Recommended for the first version.
