@@ -172,6 +172,11 @@ public with sharing class AICiConfig {
     Policy p = (Policy) JSON.deserializeStrict(raw, Policy.class);
     validate(p);
     AIChangeSet.check(
+      (node.config.get('inspect') == true) ==
+      AIWorkspaceInspection.PATH.equals(p.path),
+      'CI_INSPECTION_POLICY_REQUIRED'
+    );
+    AIChangeSet.check(
       p.owner == ctx.owner &&
         p.repo == ctx.repo &&
         p.mode == node.config.get('mode') &&
@@ -187,6 +192,15 @@ public with sharing class AICiConfig {
     AIWorkflowDefinition.Node n
   ) {
     Map<String, Object> cfg = n.config;
+    if (cfg.get('inspect') == true) {
+      AIChangeSet.check(
+        cfg.size() == 3 &&
+          cfg.get('mode') == 'DISPATCH_WORKFLOW' &&
+          cfg.get('correlation') == true,
+        'CI_INVALID_INSPECTION'
+      );
+      return new List<String>();
+    }
     String pub = (String) cfg.get('sourceNodeId'),
       pr = (String) cfg.get('pullNodeId');
     AIChangeSet.check(

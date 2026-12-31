@@ -166,6 +166,10 @@ public with sharing class AICiApi {
     payload.ref = c.ci.branch;
     if (c.ciPolicy.correlation == true)
       payload.inputs.put('agentops_execution', c.ci.correlation);
+    if (c.ci.inspection == true) {
+      payload.inputs.put('agentops_run', String.valueOf(c.runId));
+      payload.inputs.put('target_sha', c.ci.published);
+    }
     return (Dispatched) request(
       'workflows/' + c.ci.workflowId + '/dispatches',
       null,

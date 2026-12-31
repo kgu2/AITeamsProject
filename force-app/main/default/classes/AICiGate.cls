@@ -28,6 +28,8 @@ public with sharing class AICiGate {
     public Long workflowId, externalId, runNumber, durationSeconds;
     public Integer attempt, prNumber, polls = 0, retries = 0;
     public Datetime since, deadline, checked, nextPoll, started, finished;
+    public Boolean inspection;
+    public AIWorkspaceInspection.Result execution;
     public Boolean truncated = false;
     public List<AICiApi.Job> jobs = new List<AICiApi.Job>();
     public List<AICiApi.Asset> artifacts = new List<AICiApi.Asset>();
@@ -80,19 +82,24 @@ public with sharing class AICiGate {
     Report r = new Report();
     r.runId = c.runId;
     r.stepId = c.claim.Id;
-    r.approval = s.approval;
-    r.publicationStep = s.publicationStep;
-    r.artifactVersion = s.version;
-    r.owner = s.snap.owner;
-    r.repo = s.snap.repo;
-    r.repositoryId = s.repositoryId;
+    r.inspection = s == null;
+    r.approval = s?.approval;
+    r.publicationStep = s?.publicationStep;
+    r.artifactVersion = s?.version;
+    r.owner = s == null ? c.repository.owner : s.snap.owner;
+    r.repo = s == null ? c.repository.repo : s.snap.repo;
+    r.repositoryId = cfg.repositoryId;
     r.workflowName = cfg.name;
     r.workflowId = cfg.workflowId;
     r.workflowPath = cfg.path;
-    r.branch = s.branch;
-    r.published = s.revision;
-    r.target = (s.targetSnapshot ?? s.snap).branch;
-    r.parent = (s.targetSnapshot ?? s.snap).commitSha;
+    if (s == null) {
+      r.branch = c.repository.branch;
+    } else {
+      r.branch = s.branch;
+      r.published = s.revision;
+      r.target = (s.targetSnapshot ?? s.snap).branch;
+      r.parent = (s.targetSnapshot ?? s.snap).commitSha;
+    }
     r.mode = cfg.mode;
     r.phase = 'VALIDATING';
     Map<String, Object> options = c.workflow.getNode(c.currentNode).config;
@@ -106,7 +113,8 @@ public with sharing class AICiGate {
       ? ((Integer) options.get('maxCorrections') ?? 3)
       : 0;
     String pull = (String) options.get('pullNodeId');
-    r.since = Datetime.valueOfGmt(s.stamp.replace('T', ' ').replace('Z', ''));
+    if (s != null)
+      r.since = Datetime.valueOfGmt(s.stamp.replace('T', ' ').replace('Z', ''));
     if (pull != null) {
       AIGitPull.Result pr = (AIGitPull.Result) JSON.deserialize(
         c.getOutput(pull),
@@ -216,7 +224,9 @@ public with sharing class AICiGate {
         data.head_sha == r.mergeSha);
     }
     return data.head_sha == r.published &&
-      (!correlate || data.display_title?.contains(r.correlation) == true);
+      (r.inspection == true
+        ? data.run_attempt == 1 && r.correlation.equals(data.display_title)
+        : !correlate || data.display_title?.contains(r.correlation) == true);
   }
   @TestVisible
   private static Long discover(
@@ -349,6 +359,8 @@ public with sharing class AICiGate {
   private static void collect(Report r, AICiApi api) {
     AICiApi.Jobs details = api.jobs(r.externalId, r.attempt);
     AICiApi.Assets assets = api.artifacts(r.externalId);
+    if (r.inspection == true)
+      r.execution = AIWorkspaceInspection.retrieve(r, assets);
     r.jobs.clear();
     r.artifacts.clear();
     r.failures.clear();
@@ -401,15 +413,23 @@ public with sharing class AICiGate {
     AICiConfig.Policy cfg = c.ciPolicy;
     check(
       cfg != null &&
-        cfg.repositoryId == s.repositoryId &&
-        s.phase == 'Verified',
+      (s == null
+        ? c.workflow.getNode(c.currentNode).config.get('inspect') == true &&
+          AIWorkspaceInspection.PATH.equals(cfg.path) &&
+          cfg.correlation == true &&
+          cfg.mode == 'DISPATCH_WORKFLOW'
+        : cfg.repositoryId == s.repositoryId && s.phase == 'Verified'),
       'CI_POLICY_CHANGED'
     );
     if (c.ci == null)
       c.ci = initialize(c, s);
     Report r = c.ci;
     check(
-      c.claim.Id == r.stepId && s.revision == r.published && r.runId == s.run,
+      c.claim.Id == r.stepId &&
+        r.runId == c.runId &&
+        (s == null
+          ? r.inspection == true
+          : s.revision == r.published && r.runId == s.run),
       'CI_STALE_CHECKPOINT'
     );
     if (r.deadline <= AIWorkflowDispatcher.clockNow() || r.polls >= 32)
@@ -426,7 +446,10 @@ public with sharing class AICiGate {
           )
         )
       );
-    AIGitPublication.verifyCI(r);
+    if (s == null)
+      AIWorkspaceInspection.verify(c, r);
+    else
+      AIGitPublication.verifyCI(r);
     AICiApi api = new AICiApi(r.owner, r.repo);
     AICiApi.Workflow w = api.workflow(r.workflowId);
     check(
@@ -451,9 +474,14 @@ public with sharing class AICiGate {
         cfg.blobSha == AICiConfig.fingerprint(cfg, null),
         'CI_WORKFLOW_CHANGED'
       );
-      AIGitPublication.verifyCI(r);
-      livePull(r);
-      AIGitPublication.beforePull(c, s);
+      if (s == null) {
+        AIWorkspaceInspection.verify(c, r);
+        AIGitAction.current(c);
+      } else {
+        AIGitPublication.verifyCI(r);
+        livePull(r);
+        AIGitPublication.beforePull(c, s);
+      }
       r.since = AIWorkflowDispatcher.clockNow().addSeconds(-1);
       r.phase = 'WAITING_FOR_RUN';
       dispatchContext = c;
@@ -516,12 +544,17 @@ public with sharing class AICiGate {
         matches(r, finalRun, cfg.correlation == true),
       'CI_ATTEMPT_CHANGED'
     );
-    AIGitPublication.verifyCI(r);
+    if (s == null)
+      AIWorkspaceInspection.verify(c, r);
+    else
+      AIGitPublication.verifyCI(r);
     livePull(r);
     if (r.deadline <= AIWorkflowDispatcher.clockNow())
       return finish(r, 'CI_TIMEOUT', 'Monitoring failure');
     if (passed(data))
       return finish(r, null, 'Workflow succeeded');
+    if (s == null)
+      return finish(r, 'CI_GATE_FAILED', 'Inspection failed');
     r.classification = AIRemediation.decision(c, r);
     AINodeResult result = finish(r, 'CI_GATE_FAILED', 'Workflow did not pass');
     if (r.classification == 'TEST' || r.classification == 'BUILD') {

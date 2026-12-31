@@ -1,5 +1,9 @@
 # AgentOps implementation status
 
+## Step 7.1 isolated execution
+
+[Inspection workflow, setup and verification](sprint-7.md) implemented. Salesforce validation-only job `0Afaj00000wtkonCAA` passed 98/98 tests with no coverage warnings. No deployment occurred. YAML parsing, Bash syntax and five local input and HEAD checks passed. Live GitHub acceptance remains pending installation by a repository maintainer. Origin master at `aba03fb102f6399d5df5cc0ce45766891a2c959c` had no Actions workflow.
+
 ## Step 6.6 integration review
 
 Creative Developer Edition test run `707aj00001eKqlRAAS` completed 237/237 methods across 28/28 classes with zero failures. Jest passed 99/99 tests in 10 suites with the API version check skipped. The first CLI invocation rejected the class argument before execution. The corrected comma-separated selection ran the full suite. No runtime metadata fix was required.

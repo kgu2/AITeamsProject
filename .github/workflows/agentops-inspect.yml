@@ -1,0 +1,84 @@
+name: AgentOps workspace inspection
+run-name: ${{ inputs.agentops_execution }}
+on:
+  workflow_dispatch:
+    inputs:
+      agentops_execution:
+        required: true
+        type: string
+      agentops_run:
+        required: true
+        type: string
+      target_sha:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      EXECUTION: ${{ inputs.agentops_execution }}
+      RUN: ${{ inputs.agentops_run }}
+      EXPECTED: ${{ inputs.target_sha }}
+    steps:
+      - id: validate
+        shell: bash
+        run: |
+          echo "START=$(date -u +%FT%TZ)" >> "$GITHUB_ENV"
+          [[ "$EXECUTION" =~ ^agentops-[0-9a-f]{32}$ ]]
+          [[ "$RUN" =~ ^[a-zA-Z0-9]{18}$ ]]
+          [[ "$EXPECTED" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$GITHUB_REF_TYPE" == branch && "$GITHUB_RUN_ATTEMPT" == 1 ]]
+          [[ "$GITHUB_REF_NAME" =~ ^[A-Za-z0-9_][A-Za-z0-9_./-]{0,254}$ ]]
+          [[ "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ ]]
+          echo "VALID=yes" >> "$GITHUB_ENV"
+          [[ "$EXPECTED" == "$GITHUB_SHA" ]]
+      - id: checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ inputs.target_sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - id: inspect
+        shell: bash
+        run: |
+          actual=$(git rev-parse --verify HEAD)
+          [[ "$actual" =~ ^[0-9a-f]{40}$ ]]
+          echo "ACTUAL=$actual" >> "$GITHUB_ENV"
+          [[ "$actual" == "$EXPECTED" ]]
+          git ls-tree HEAD > /dev/null
+      - if: always()
+        shell: bash
+        env:
+          CHECKOUT: ${{ steps.checkout.outcome }}
+          INSPECT: ${{ steps.inspect.outcome }}
+        run: |
+          cd "$RUNNER_TEMP"
+          status=failure
+          error=INVALID_INPUT
+          if [[ "$VALID" == yes ]]; then
+            if [[ "$EXPECTED" != "$GITHUB_SHA" ]]; then error=REF_CHANGED
+            elif [[ "$CHECKOUT" != success ]]; then error=CHECKOUT_FAILED
+            elif [[ "$ACTUAL" != "$EXPECTED" ]]; then error=SHA_MISMATCH
+            elif [[ "$INSPECT" != success ]]; then error=INSPECTION_FAILED
+            else status=success; error=""
+            fi
+          else
+            RUN=""; EXECUTION=""
+          fi
+          jq -n --arg run "$RUN" --arg correlation "$EXECUTION" --arg id "$GITHUB_RUN_ID" \
+            --arg repo "$GITHUB_REPOSITORY" --arg ref "$GITHUB_REF_NAME" --arg sha "$ACTUAL" \
+            --arg status "$status" --arg start "$START" --arg end "$(date -u +%FT%TZ)" --arg error "$error" \
+            '{runId:$run,correlation:$correlation,workflowRunId:$id,repository:$repo,requestedRef:$ref,
+              checkedOutSha:$sha,status:$status,startedAt:$start,completedAt:$end,errorCode:$error}' > result.json
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: agentops-result-${{ github.run_id }}
+          path: ${{ runner.temp }}/result.json
+          if-no-files-found: error
+          retention-days: 7

@@ -12,6 +12,7 @@ public with sharing class AIGitHubClient {
   }
   public virtual class Response {
     public Integer statusCode;
+    public String artifactLocation;
     public Rate quota = new Rate();
     public Failure error;
     public void fail(String code, String message) {
@@ -197,6 +198,16 @@ public with sharing class AIGitHubClient {
       res.getBodyAsBlob()?.size() > MAX_BYTES
     ) {
       result.fail('RESPONSE_TOO_LARGE', 'Response exceeds 256 KiB.');
+      return null;
+    }
+    if (
+      status == 302 &&
+      parts.size() == 7 &&
+      parts[3] == 'actions' &&
+      parts[4] == 'artifacts' &&
+      parts[6] == 'zip'
+    ) {
+      result.artifactLocation = res.getHeader('Location');
       return null;
     }
     String body = res.getBody();

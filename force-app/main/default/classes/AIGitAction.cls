@@ -95,6 +95,8 @@ public with sharing class AIGitAction implements AINodeHandler {
     try {
       current(c);
       List<String> refs = sources(c.workflow, n);
+      if (n.type == 'runAutomatedTests' && n.config.get('inspect') == true)
+        return AICiGate.execute(c, null);
       for (String key : refs)
         AIChangeSet.check(
           c.outputs.get(key)?.outcome ==

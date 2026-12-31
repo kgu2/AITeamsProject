@@ -141,6 +141,8 @@ public with sharing class AIRunService {
       if (node.type == 'runAutomatedTests') {
         try {
           c.ciPolicy = AICiConfig.resolve(q.Project__c, node);
+          if (node.config.get('inspect') == true)
+            c.repository = AIToolLoop.bind(q.Project__c);
         } catch (Exception e) {
           throw new AIExecutionContext.ExecutionException(
             'Configure the test workflow on the connected project. Check mode, correlation input and timeout.'

@@ -1,5 +1,7 @@
 # GitHub Actions testing in AgentOps
 
+For the dedicated read-only [Step 7.1 workspace inspection](sprint-7.md), use the inspection configuration and its three fixed dispatch inputs. The publication-based CI instructions below apply to ordinary test workflows.
+
 ## Repository and token
 
 Use a repository with an authorized, working test pipeline. AgentOps does not install or modify workflow files. Check all existing push and PR automation before approving changes. GitHub can run it even when AgentOps testing is disabled.
