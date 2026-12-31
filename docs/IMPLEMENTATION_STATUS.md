@@ -2,7 +2,9 @@
 
 ## Step 7.1 isolated execution
 
-[Inspection workflow, setup and verification](sprint-7.md) implemented. Salesforce validation-only job `0Afaj00000wtkonCAA` passed 98/98 tests with no coverage warnings. No deployment occurred. YAML parsing, Bash syntax and five local input and HEAD checks passed. Live GitHub acceptance remains pending installation by a repository maintainer. Origin master at `aba03fb102f6399d5df5cc0ce45766891a2c959c` had no Actions workflow.
+[Inspection workflow, setup and verification](sprint-7.md) implemented. Salesforce validation-only job `0Afaj00000wtkonCAA` passed 98/98 tests with no coverage warnings. No deployment occurred. YAML parsing, Bash syntax and five local input and HEAD checks passed.
+
+`agentops-sandbox` is the connected execution target. Workflow installation and live execution there remain unverified. The earlier remote check covered only `AITeamsProject`, the orchestration repository. See [repository roles](ARCHITECTURE.md#repository-roles).
 
 ## Step 6.6 integration review
 

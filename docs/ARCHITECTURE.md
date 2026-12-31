@@ -1,5 +1,14 @@
 # AgentOps architecture
 
+## Repository roles
+
+| Repository | Role |
+| --- | --- |
+| `AITeamsProject` | Maintains the AgentOps orchestration platform, Salesforce metadata, Apex services and workflow templates. |
+| `agentops-sandbox` | Connected target for agent repository inspection, future code changes and test execution. Run live GitHub Actions verification here. |
+
+Resolve the execution target from the authorized Salesforce project configuration. For this project, verify that it points to `agentops-sandbox`. Never infer the target from the orchestration checkout's Git remote.
+
 The [Sprint 5 review](SPRINT_5_REVIEW.md#final-architecture) summarizes the current seven objects, workflow nodes, tools and safeguards. The sections below record each step.
 
 ## Step 6.5 context versioning and traceability

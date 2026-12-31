@@ -10,6 +10,8 @@ The single ZIP must be at most 16 KiB and contain only result.json at most 4 KiB
 
 ## Manual configuration and verification
 
+Follow the [repository roles](ARCHITECTURE.md#repository-roles). The workflow template lives in `AITeamsProject`. Use `agentops-sandbox` for installation, the Salesforce project connection, target branch, commit SHA and all live execution checks below.
+
 1. Have a repository maintainer install [agentops-inspect.yml](../.github/workflows/agentops-inspect.yml) unchanged at that path on the default and target branches of a reviewed sandbox. Enable Actions, GitHub-hosted Ubuntu runners and the pinned checkout and upload actions. Review downstream automation. No Salesforce credentials or repository secrets are needed by the job.
 2. Scope the existing AgentOps_GitHub token to the authorized repository. Inspection needs Metadata and Contents read and Actions read/write for dispatch. No Workflows write is required. See [existing credential setup](github-actions.md). Use a dedicated test project because the project stores one CI policy.
 3. In GitHub Actions choose **AgentOps workspace inspection**, **Run workflow**, then the target branch. Supply its current full lowercase SHA as target_sha, an 18-character test run ID as agentops_run and `agentops-0123456789abcdef0123456789abcdef` as agentops_execution. Confirm the title, checkout SHA and success in `agentops-result-<GitHub run ID>/result.json`. Repeat with a different 40-digit SHA and fresh correlation. Expect failure with REF_CHANGED and no checkout.
