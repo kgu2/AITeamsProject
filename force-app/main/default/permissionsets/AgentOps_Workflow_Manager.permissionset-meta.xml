@@ -5,6 +5,11 @@
         <name>Manage_AI_Workflows</name>
     </customPermissions>
     <description>Allows authorized AgentOps managers to publish, clone and archive workflows. Assign alongside AgentOps Access.</description>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>AI_Project__c.Build_Workflow_Key__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
     <hasActivationRequired>false</hasActivationRequired>
     <label>AgentOps Workflow Manager</label>
 </PermissionSet>

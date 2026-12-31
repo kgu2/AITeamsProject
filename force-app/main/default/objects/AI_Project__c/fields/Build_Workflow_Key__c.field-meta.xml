@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Build_Workflow_Key__c</fullName>
+    <description>Workflow family that the Build tab starts for this project. The active published version is used. Leave blank to hide the project there.</description>
+    <inlineHelpText>Enter the Workflow Key that the Build tab should use. Leave blank to hide this project there.</inlineHelpText>
+    <label>Build Tab Workflow Key</label>
+    <length>142</length>
+    <type>Text</type>
+</CustomField>

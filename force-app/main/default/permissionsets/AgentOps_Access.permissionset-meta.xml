@@ -5,6 +5,10 @@
         <visible>true</visible>
     </applicationVisibilities>
     <classAccesses>
+        <apexClass>AIBuildController</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <classAccesses>
         <apexClass>AIProjectGitHubController</apexClass>
         <enabled>true</enabled>
     </classAccesses>
@@ -49,6 +53,11 @@
         <enabled>true</enabled>
         <externalCredentialPrincipal>OpenAI_Auth-OpenAI_Principal</externalCredentialPrincipal>
     </externalCredentialPrincipalAccesses>
+    <fieldPermissions>
+        <editable>false</editable>
+        <field>AI_Project__c.Build_Workflow_Key__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
     <fieldPermissions>
         <editable>true</editable>
         <field>AI_Requirement__c.Project__c</field>
@@ -549,6 +558,10 @@
         <object>AI_Step_Run__c</object>
         <viewAllRecords>false</viewAllRecords>
     </objectPermissions>
+    <tabSettings>
+        <tab>AgentOps_Build</tab>
+        <visibility>Visible</visibility>
+    </tabSettings>
     <tabSettings>
         <tab>AI_Project__c</tab>
         <visibility>Visible</visibility>

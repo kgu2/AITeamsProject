@@ -1,0 +1,211 @@
+<template>
+  <main class="page">
+    <p lwc:if={error} role="alert" class="problem">{error}</p>
+
+    <template lwc:if={atHome}>
+      <lightning-spinner
+        lwc:if={loading}
+        alternative-text="Loading"
+      ></lightning-spinner>
+      <section lwc:if={ready} class="card">
+        <h1>What do you want to build?</h1>
+        <lightning-combobox
+          lwc:if={several}
+          label="Project"
+          options={projectOptions}
+          value={projectId}
+          onchange={chooseProject}
+        ></lightning-combobox>
+        <lightning-textarea
+          class="request"
+          name="request"
+          label="Describe it in your own words"
+          placeholder="Example: Show the account owner's name on the Account page"
+          value={request}
+          maxlength="32768"
+          onchange={type}
+          disabled={busy}
+        ></lightning-textarea>
+        <lightning-textarea
+          lwc:if={showDetails}
+          name="details"
+          label="How will you know it works?"
+          value={details}
+          maxlength="32768"
+          onchange={type}
+          disabled={busy}
+        ></lightning-textarea>
+        <button lwc:else class="slds-button link" onclick={addDetails}>
+          Add how you will know it works (optional)
+        </button>
+        <p lwc:if={project.problem} class="problem" role="alert">
+          {project.problem}
+        </p>
+        <div class="actions">
+          <lightning-button
+            variant="brand"
+            label="Build it"
+            onclick={startBuild}
+            disabled={startDisabled}
+          ></lightning-button>
+          <span lwc:if={busy} role="status">Starting…</span>
+          <span lwc:else class="muted"
+            >You approve each important step before anything is published.</span
+          >
+        </div>
+      </section>
+      <section lwc:if={missing} class="card">
+        <h1>Almost ready</h1>
+        <p>
+          No project is set up here yet. Ask your administrator to fill in
+          <strong>Build Tab Workflow Key</strong> on an AI Project.
+        </p>
+      </section>
+      <section lwc:if={hasBuilds} class="card">
+        <h2>Your builds</h2>
+        <button
+          for:each={builds}
+          for:item="b"
+          key={b.runId}
+          class="build"
+          data-id={b.runId}
+          onclick={openBuild}
+        >
+          <span class="name">{b.name}</span>
+          <span class="muted"
+            ><lightning-relative-date-time
+              value={b.created}
+            ></lightning-relative-date-time
+          ></span>
+          <span class={b.css}>{b.status}</span>
+        </button>
+      </section>
+    </template>
+
+    <template lwc:else>
+      <button class="slds-button slds-button_neutral" onclick={goHome}>
+        ← All builds
+      </button>
+      <div lwc:if={waiting} class="loading">
+        <lightning-spinner alternative-text="Loading build"></lightning-spinner>
+      </div>
+      <template lwc:if={build}>
+        <section class="card">
+          <header class="title">
+            <h1>{build.name}</h1>
+            <span class={statusCss} role="status">{status}</span>
+          </header>
+          <ol class="steps" aria-label="Progress">
+            <li
+              for:each={steps}
+              for:item="s"
+              key={s.key}
+              class={s.css}
+              aria-current={s.current}
+            >
+              <span class="mark" aria-hidden="true">{s.mark}</span>
+              <span>{s.label}</span>
+              <span class="slds-assistive-text">{s.spoken}</span>
+            </li>
+          </ol>
+        </section>
+
+        <section lwc:if={working} class="card">
+          <h2>{doing}</h2>
+          <p class="muted">
+            This page updates by itself. You can leave and come back.
+          </p>
+        </section>
+        <c-ai-build-approval
+          lwc:if={approving}
+          step-id={build.approvalStep}
+          phase={build.phase}
+          results={build.results}
+          ondecided={decided}
+        ></c-ai-build-approval>
+        <section lwc:if={done} class="card good">
+          <h2>{doneText}</h2>
+          <template lwc:if={pullUrl}>
+            <p>
+              Review it on GitHub. When you are happy with it, mark it ready and
+              merge it.
+            </p>
+            <a
+              class="slds-button slds-button_brand"
+              href={pullUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              >Open the pull request</a
+            >
+          </template>
+        </section>
+        <section lwc:if={stopped} class="card bad">
+          <h2>{build.reason}</h2>
+          <p>{build.advice}</p>
+          <a
+            lwc:if={pullUrl}
+            href={pullUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            >Open the pull request</a
+          >
+        </section>
+        <section lwc:if={ended} class="card">
+          <h2>{endedText}</h2>
+        </section>
+        <div class="actions">
+          <lightning-button
+            lwc:if={canRetry}
+            label="Try again"
+            onclick={retryBuild}
+            disabled={busy}
+          ></lightning-button>
+          <lightning-button
+            lwc:if={canRetry}
+            label="Edit the request"
+            onclick={editRequest}
+            disabled={busy}
+          ></lightning-button>
+        </div>
+
+        <section lwc:if={hasResults} class="card">
+          <h2>Results so far</h2>
+          <div for:each={results} for:item="r" key={r.stepId}>
+            <button
+              class="slds-button link"
+              data-id={r.stepId}
+              aria-expanded={r.open}
+              onclick={toggleResult}
+            >
+              {r.title}
+            </button>
+            <span lwc:if={r.failed} role="alert" class="problem"
+              >{r.failed}</span
+            >
+            <div lwc:if={r.open} class="document">
+              <c-ai-build-document body={r.body}></c-ai-build-document>
+            </div>
+          </div>
+        </section>
+        <section class="card">
+          <h2>Your request</h2>
+          <p class="wrap">{build.request}</p>
+          <p lwc:if={build.details} class="wrap">{build.details}</p>
+        </section>
+        <div class="actions">
+          <button class="slds-button link" onclick={openDetails}>
+            Technical details ({build.number})
+          </button>
+          <button
+            lwc:if={build.canCancel}
+            class="slds-button link"
+            onclick={stop}
+            disabled={busy}
+          >
+            Cancel this build
+          </button>
+        </div>
+      </template>
+    </template>
+  </main>
+</template>

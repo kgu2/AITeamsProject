@@ -1,0 +1,164 @@
+.page {
+  position: relative;
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: 1rem;
+  color: #181818;
+}
+.card {
+  background: #fff;
+  border: 1px solid #c9c9c9;
+  border-radius: 0.5rem;
+  padding: 1.25rem;
+  margin: 1rem 0;
+}
+.good {
+  border-left: 4px solid #2e844a;
+}
+.bad {
+  border-left: 4px solid #ba0517;
+}
+h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+  overflow-wrap: anywhere;
+}
+h2 {
+  font-size: 1.1rem;
+  font-weight: 700;
+  margin-bottom: 0.5rem;
+}
+.request {
+  --slds-c-textarea-sizing-min-height: 7rem;
+  --sds-c-textarea-sizing-min-height: 7rem;
+}
+.muted {
+  color: #444;
+}
+.problem {
+  color: #ba0517;
+}
+.wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.link {
+  color: #0b5cab;
+  text-decoration: underline;
+}
+.loading {
+  position: relative;
+  min-height: 8rem;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+.title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+.status {
+  border: 1px solid #747474;
+  border-radius: 1rem;
+  padding: 0.1rem 0.7rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.status.approval {
+  background: #0176d3;
+  border-color: #0176d3;
+  color: #fff;
+}
+.status.done {
+  border-color: #2e844a;
+  color: #194e31;
+}
+.status.stopped,
+.status.rejected {
+  border-color: #ba0517;
+  color: #ba0517;
+}
+.build {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  padding: 0.7rem 0.25rem;
+  background: none;
+  border: 0;
+  border-top: 1px solid #e5e5e5;
+  text-align: left;
+  cursor: pointer;
+}
+.build:hover {
+  background: #f3f3f3;
+}
+.name {
+  flex: 1;
+  color: #0b5cab;
+  overflow-wrap: anywhere;
+}
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+.step {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid #747474;
+  border-radius: 50%;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.step.done .mark {
+  background: #2e844a;
+  border-color: #2e844a;
+  color: #fff;
+}
+.step.working,
+.step.approval {
+  font-weight: 700;
+}
+.step.working .mark,
+.step.approval .mark {
+  background: #0176d3;
+  border-color: #0176d3;
+  color: #fff;
+}
+.step.stopped .mark,
+.step.rejected .mark {
+  background: #ba0517;
+  border-color: #ba0517;
+  color: #fff;
+}
+.step.todo {
+  color: #444;
+}
+.document {
+  max-height: 32rem;
+  overflow: auto;
+  border: 1px solid #c9c9c9;
+  border-radius: 0.25rem;
+  padding: 1rem;
+  margin: 0.5rem 0;
+}

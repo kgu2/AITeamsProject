@@ -1,0 +1,55 @@
+.card {
+  background: #fff;
+  border: 2px solid #0176d3;
+  border-radius: 0.5rem;
+  padding: 1.25rem;
+}
+.loading {
+  position: relative;
+  min-height: 6rem;
+}
+h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  margin-bottom: 0.75rem;
+}
+h3 {
+  font-weight: 700;
+  margin-top: 1rem;
+}
+.document {
+  max-height: 32rem;
+  overflow: auto;
+  border: 1px solid #c9c9c9;
+  border-radius: 0.25rem;
+  padding: 1rem;
+  margin: 0.5rem 0;
+}
+.question {
+  background: #fef4e4;
+  border-left: 4px solid #a96404;
+  padding: 0.75rem 1rem;
+  margin-bottom: 0.75rem;
+}
+.problem {
+  color: #ba0517;
+  margin: 0.5rem 0;
+}
+.consequence {
+  margin: 1rem 0 0.75rem;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+.link {
+  color: #0b5cab;
+  text-decoration: underline;
+}
+summary {
+  cursor: pointer;
+  margin-top: 0.75rem;
+}

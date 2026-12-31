@@ -1,0 +1,133 @@
+<template>
+  <section class="card" aria-label="Approval">
+    <div lwc:if={loading} class="loading">
+      <lightning-spinner
+        alternative-text="Loading what needs your approval"
+        size="small"
+      ></lightning-spinner>
+    </div>
+    <template lwc:elseif={error}>
+      <p role="alert" class="problem">{error}</p>
+      <lightning-button label="Try again" onclick={load}></lightning-button>
+    </template>
+    <template lwc:elseif={data}>
+      <h2>{title}</h2>
+      <div lwc:if={question} class="question">
+        <strong>The agents need an answer before they can continue.</strong>
+        <p>{data.escalation.detail}</p>
+        <p>{question}</p>
+      </div>
+      <div lwc:if={blocked} class="problem" role="alert">
+        This cannot be approved right now. {blocked}
+      </div>
+      <div lwc:if={notReady} class="problem" role="alert">
+        Some checks are not ready.
+        <p for:each={gates} for:item="g" key={g.key}>{g.text}</p>
+      </div>
+
+      <div
+        class="document"
+        tabindex="0"
+        role="group"
+        aria-label="What you are approving"
+      >
+        <c-ai-build-document body={document}></c-ai-build-document>
+      </div>
+
+      <template lwc:if={proposal}>
+        <h3>Good to know</h3>
+        <p><strong>Limits:</strong> {proposal.limitations}</p>
+        <p><strong>Testing:</strong> {proposal.tests}</p>
+      </template>
+      <details lwc:if={correcting}>
+        <summary>Why a correction is needed</summary>
+        <c-ai-build-document
+          body={publicationData.analysis}
+        ></c-ai-build-document>
+      </details>
+
+      <template lwc:if={hasOthers}>
+        <h3>Related documents</h3>
+        <div for:each={others} for:item="o" key={o.id}>
+          <button
+            class="slds-button link"
+            data-id={o.id}
+            aria-expanded={o.open}
+            onclick={toggle}
+          >
+            {o.title}
+          </button>
+          <span lwc:if={o.failed} role="alert">{o.failed}</span>
+          <div lwc:if={o.open} class="document">
+            <c-ai-build-document body={o.body}></c-ai-build-document>
+          </div>
+        </div>
+      </template>
+
+      <template lwc:if={canDecide}>
+        <p class="consequence">{consequence}</p>
+        <template lwc:if={writing}>
+          <lightning-combobox
+            lwc:if={choosing}
+            label="What should change?"
+            options={targets}
+            value={selected}
+            onchange={chooseTarget}
+            disabled={saving}
+          ></lightning-combobox>
+          <lightning-textarea
+            label={commentLabel}
+            value={comments}
+            maxlength="32768"
+            onchange={edit}
+            disabled={saving}
+          ></lightning-textarea>
+        </template>
+        <p lwc:if={feedbackError} role="alert" class="problem">
+          {feedbackError}
+        </p>
+        <div class="actions">
+          <template lwc:if={writing}>
+            <lightning-button
+              label={sendLabel}
+              variant={sendVariant}
+              onclick={submit}
+              disabled={saving}
+              data-id="send"
+            ></lightning-button>
+            <lightning-button
+              label="Back"
+              onclick={back}
+              disabled={saving}
+            ></lightning-button>
+          </template>
+          <template lwc:else>
+            <lightning-button
+              label={approveLabel}
+              variant="brand"
+              onclick={approve}
+              disabled={approveDisabled}
+              data-id="approve"
+            ></lightning-button>
+            <lightning-button
+              lwc:if={canRevise}
+              label="Ask for changes"
+              data-action="requestChanges"
+              onclick={choose}
+              disabled={saving}
+            ></lightning-button>
+            <lightning-button
+              label="Reject"
+              variant="destructive-text"
+              data-action="reject"
+              onclick={choose}
+              disabled={saving}
+            ></lightning-button>
+          </template>
+          <span lwc:if={saving} role="status">Sending…</span>
+        </div>
+      </template>
+      <p lwc:else class="consequence">Waiting for {data.reviewer} to decide.</p>
+    </template>
+  </section>
+</template>

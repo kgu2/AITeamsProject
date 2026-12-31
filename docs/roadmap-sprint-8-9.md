@@ -75,18 +75,21 @@ RUN-000043 used 118,253 tokens for one small component change. All runs together
 | Step                    | What gets built                                                                                                                                                                                                                                       | Done when                                                        |
 | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | 8.1 Correct checks      | AgentOps waits for **Component checks** on pull requests. A project keeps separate settings for pull requests and isolated checks, so nobody switches modes by hand                                                                                   | A run with failing component tests cannot be marked Completed    |
-| 8.2 Simple app          | A separate Lightning app with one main page: a prompt, plain progress steps, approvals on the page, and results. Project and workflow come from a default that an administrator sets once. The existing AgentOps app stays unchanged                  | A user goes from prompt to pull request without leaving the page |
+| 8.2 Simple app          | A **Build** tab, first in the AgentOps app: a prompt, plain progress steps, approvals on the page, and results. Project and workflow come from a default that an administrator sets once. The other tabs stay unchanged                               | A user goes from prompt to pull request without leaving the page |
 | 8.3 Repair and recovery | The Developer sees a short, filtered test error and may correct tests it created in the same run. Existing tests stay protected, and each repair needs a new Final Approval. One automatic second attempt when the Developer returns no usable change | The failure from pull request 5, staged again, is repaired live  |
 | 8.4 Deployment status   | The simple app shows Merged, Deploying, Deployed or Failed, with a link. AgentOps still never merges or deploys                                                                                                                                       | A live merge shows the correct result, including a failed one    |
 | 8.5 Closure             | Regression, documents and the live runs below                                                                                                                                                                                                         | The exit criteria are met                                        |
 
 ### 8.2 Simple app in detail
 
-- **One text box.** Acceptance criteria and priority are optional.
-- **Plain steps:** Understand, Design, Your approval, Build, Test, Publish. They are derived from the saved workflow, not fixed in code.
+- **A tab, not a separate app.** The org has reached its limit for custom apps.
+- **Set up once.** An administrator enters the workflow key in **Build Tab Workflow Key** on the AI Project. A blank field hides the project from the tab.
+- **One text box.** Acceptance criteria are optional.
+- **Plain steps:** Understand, Design, Build, Check, Review, Publish, Test. They are derived from the saved workflow, not fixed in code.
 - **Approvals on the page** with Approve, Ask for changes and Reject. The full document is one click away.
 - **Final approval always shows the code changes.** It can be simplified, but what is being approved is never hidden.
 - **Results:** what was built, whether the checks passed, and the pull request link. A stopped run says why and what to do next.
+- **Your own builds only.** Approvals on other people's runs stay in My Approvals.
 - **Same rules underneath.** The app uses the existing services, so permissions, reviewer checks and approval identity do not change.
 
 **Exit criteria**

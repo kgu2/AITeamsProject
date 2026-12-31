@@ -1,0 +1,71 @@
+<template>
+  <div class="document">
+    <p lwc:if={empty} class="muted">
+      This document cannot be shown here. Open the technical details to see it.
+    </p>
+    <template for:each={blocks} for:item="b">
+      <div key={b.key} class="block">
+        <h4 lwc:if={b.heading}>
+          <template for:each={b.parts} for:item="p"
+            ><span key={p.key}>{p.text}</span></template
+          >
+        </h4>
+        <p lwc:elseif={b.text}>
+          <template for:each={b.parts} for:item="p"
+            ><strong lwc:if={p.bold} key={p.key}>{p.text}</strong
+            ><code lwc:elseif={p.code} key={p.key}>{p.text}</code
+            ><span lwc:else key={p.key}>{p.text}</span></template
+          >
+        </p>
+        <ul lwc:elseif={b.list}>
+          <li for:each={b.items} for:item="i" key={i.key} style={i.style}>
+            <span class="marker">{i.marker}</span>
+            <span class="item"
+              ><template for:each={i.parts} for:item="p"
+                ><strong lwc:if={p.bold} key={p.key}>{p.text}</strong
+                ><code lwc:elseif={p.code} key={p.key}>{p.text}</code
+                ><span lwc:else key={p.key}>{p.text}</span></template
+              ></span
+            >
+          </li>
+        </ul>
+        <pre lwc:elseif={b.code}>{b.value}</pre>
+        <div lwc:elseif={b.table} class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th for:each={b.head} for:item="c" key={c.key} scope="col">
+                  <template for:each={c.parts} for:item="p"
+                    ><span key={p.key}>{p.text}</span></template
+                  >
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr for:each={b.rows} for:item="r" key={r.key}>
+                <td for:each={r.cells} for:item="c" key={c.key}>
+                  <template for:each={c.parts} for:item="p"
+                    ><span key={p.key}>{p.text}</span></template
+                  >
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </template>
+    <section for:each={files} for:item="f" key={f.key} class="file">
+      <header>
+        <span class="operation">{f.operation}</span>
+        <strong title={f.path}>{f.name}</strong>
+        <span class="muted">{f.note}</span>
+      </header>
+      <p class="path">{f.path}</p>
+      <div class="code" tabindex="0" role="group" aria-label={f.path}>
+        <div for:each={f.rows} for:item="l" key={l.key} class={l.css}>
+          <span class="sign">{l.sign}</span><span class="source">{l.text}</span>
+        </div>
+      </div>
+    </section>
+  </div>
+</template>

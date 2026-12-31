@@ -1,0 +1,188 @@
+import { createElement } from "lwc";
+import Component from "c/aiBuildApproval";
+import Confirm from "lightning/confirm";
+import review from "@salesforce/apex/AIApprovalController.review";
+import publication from "@salesforce/apex/AIApprovalController.publication";
+import deliverable from "@salesforce/apex/AIApprovalController.deliverable";
+import decide from "@salesforce/apex/AIApprovalController.decide";
+jest.mock(
+  "@salesforce/apex/AIApprovalController.review",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+jest.mock(
+  "@salesforce/apex/AIApprovalController.publication",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+jest.mock(
+  "@salesforce/apex/AIApprovalController.deliverable",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+jest.mock(
+  "@salesforce/apex/AIApprovalController.decide",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+jest.mock("lightning/confirm", () => ({
+  __esModule: true,
+  default: { open: jest.fn() }
+}));
+const flush = () =>
+  new Promise((resolve) => require("timers").setImmediate(resolve));
+const data = {
+  approval: { Id: "approval", Status__c: "Pending" },
+  canDecide: true,
+  remainingRevisions: 2,
+  targetStepId: "s2",
+  sources: [
+    { Id: "s1", Node_Key__c: "ba" },
+    { Id: "s2", Node_Key__c: "architect" }
+  ]
+};
+const code = {
+  state: {
+    identity: "exact",
+    workflowNotice: "Approval authorizes publication.",
+    snap: { owner: "org", repo: "demo" }
+  },
+  artifact: {
+    proposal: {
+      summary: "Change",
+      limitations: "None known",
+      tests: "Not run",
+      files: [{ path: "a.js", operation: "CREATE", content: "new" }]
+    },
+    evidence: { originals: {} }
+  }
+};
+let root;
+let decided;
+async function mount(overrides = {}, git = null) {
+  review.mockResolvedValue({ ...data, ...overrides });
+  publication.mockResolvedValue(git && JSON.stringify(git));
+  deliverable.mockResolvedValue({ body: "# Plan" });
+  decide.mockResolvedValue();
+  const el = createElement("c-ai-build-approval", { is: Component });
+  el.phase = "Design";
+  el.results = [{ stepId: "s1", title: "What we understood" }];
+  el.stepId = "gate";
+  decided = jest.fn();
+  el.addEventListener("decided", decided);
+  document.body.appendChild(el);
+  root = el.shadowRoot;
+  await flush();
+}
+const button = (label) =>
+  [...root.querySelectorAll("lightning-button")].find((b) => b.label === label);
+afterEach(() => {
+  while (document.body.firstChild)
+    document.body.removeChild(document.body.firstChild);
+  jest.clearAllMocks();
+});
+
+it("shows the document and approves a design", async () => {
+  await mount();
+  expect(root.querySelector("h2").textContent).toBe("Approve the design");
+  expect(root.querySelector("c-ai-build-document").body).toBe("# Plan");
+  expect(deliverable.mock.calls[0][0].sourceId).toBe("s2");
+  button("Approve").click();
+  await flush();
+  expect(Confirm.open).not.toHaveBeenCalled();
+  expect(decide).toHaveBeenCalledWith({
+    stepId: "gate",
+    approvalId: "approval",
+    action: "approve",
+    comments: ""
+  });
+  expect(decided).toHaveBeenCalled();
+  expect(button("Approve").disabled).toBe(true);
+});
+it("shows the code, confirms and binds the approval to it", async () => {
+  await mount({}, code);
+  expect(root.querySelector("h2").textContent).toBe("Approve the code changes");
+  expect(root.querySelector("c-ai-build-document").body).toContain("a.js");
+  expect(root.textContent).toContain("Approval authorizes publication.");
+  Confirm.open.mockResolvedValueOnce(false);
+  button("Approve and publish").click();
+  await flush();
+  expect(decide).not.toHaveBeenCalled();
+  Confirm.open.mockResolvedValueOnce(true);
+  button("Approve and publish").click();
+  await flush();
+  expect(decide.mock.calls[0][0].identity).toBe("exact");
+});
+it("does not allow approval when the change is blocked", async () => {
+  await mount({}, { ...code, problem: "The target changed." });
+  expect(button("Approve and publish").disabled).toBe(true);
+  expect(root.textContent).toContain("The target changed.");
+});
+it("does not offer decisions when evidence cannot be loaded", async () => {
+  review.mockResolvedValue(data);
+  await mount();
+  document.body.removeChild(document.body.firstChild);
+  const el = createElement("c-ai-build-approval", { is: Component });
+  publication.mockRejectedValue({ body: { message: "Unavailable" } });
+  el.stepId = "gate";
+  document.body.appendChild(el);
+  root = el.shadowRoot;
+  await flush();
+  expect(root.querySelector("[role=alert]").textContent).toBe("Unavailable");
+  expect(button("Approve")).toBeUndefined();
+});
+it("asks for a comment before changes or rejection", async () => {
+  await mount({
+    targets: [{ category: "implementation" }, { category: "design" }]
+  });
+  button("Ask for changes").click();
+  await flush();
+  button("Send changes").click();
+  await flush();
+  expect(decide).not.toHaveBeenCalled();
+  expect(root.querySelector("lightning-combobox").options).toHaveLength(2);
+  const box = root.querySelector("lightning-textarea");
+  box.value = "Use a badge";
+  box.dispatchEvent(new CustomEvent("change"));
+  button("Send changes").click();
+  await flush();
+  expect(decide.mock.calls[0][0]).toMatchObject({
+    action: "requestChanges",
+    comments: "Use a badge",
+    category: "implementation"
+  });
+});
+it("needs an answer when the agents asked a question", async () => {
+  await mount({ escalation: { question: "Which field?", detail: "Blocked" } });
+  button("Approve").click();
+  await flush();
+  expect(decide).not.toHaveBeenCalled();
+  expect(root.querySelector("lightning-textarea").label).toBe("Your answer");
+});
+it("keeps a refused decision open and refreshes the page", async () => {
+  await mount();
+  decide.mockRejectedValue({ body: { message: "Already decided" } });
+  button("Approve").click();
+  await flush();
+  expect(root.textContent).toContain("Already decided");
+  expect(decided).toHaveBeenCalled();
+  expect(button("Approve").disabled).toBe(false);
+});
+it("shows who decides when it is not this user", async () => {
+  await mount({ canDecide: false, reviewer: "Pat" });
+  expect(root.textContent).toContain("Waiting for Pat to decide");
+  expect(button("Approve")).toBeUndefined();
+});
+it("opens related documents on request", async () => {
+  await mount();
+  const link = root.querySelector("button[data-id=s1]");
+  expect(link.textContent.trim()).toBe("What we understood");
+  link.click();
+  await flush();
+  expect(deliverable).toHaveBeenLastCalledWith({
+    stepId: "gate",
+    approvalId: "approval",
+    sourceId: "s1"
+  });
+  expect(root.querySelectorAll("c-ai-build-document")).toHaveLength(2);
+});
