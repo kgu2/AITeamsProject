@@ -16,6 +16,55 @@ function display(value) {
   }
 }
 
+const GATES = {
+  application: "Implementation applied",
+  validation: "Developer validation",
+  qa: "Independent QA",
+  review: "Code review",
+  design: "Design approval",
+  advisory: "Advisory review"
+};
+// Prepare recorded evidence for display. Nothing here decides readiness.
+function readable(evidence) {
+  if (!evidence) return null;
+  const gates = (evidence.gates || []).map((g) => ({
+    ...g,
+    name: `${GATES[g.kind] || g.kind} · ${g.label}`,
+    blocked: g.status === "Blocked"
+  }));
+  const reviews = (evidence.reviews || []).map((r, i) => ({
+    key: i,
+    summary: r.summary,
+    recommendation:
+      r.recommendation === "APPROVE" ? "Approved" : "Changes requested",
+    findings: (r.findings || []).map((x, n) => ({
+      key: n,
+      text: `${x.blocking ? "Blocking" : "Not blocking"} · ${x.severity} · ${
+        x.file ? x.file + " · " : ""
+      }${x.issue}`,
+      recommendation: x.recommendation
+    }))
+  }));
+  return {
+    ...evidence,
+    gates,
+    reviews,
+    checks: evidence.checks || [],
+    limitations: evidence.limitations || [],
+    cases: (evidence.cases || []).map((t) => ({
+      ...t,
+      title: `${t.criterion} · ${t.id} · ${t.status}`
+    })),
+    status: evidence.ready
+      ? gates.some((g) => g.status === "Later")
+        ? "Ready to approve. Later checks are required before publication."
+        : "Ready to approve"
+      : evidence.gates
+        ? "Not ready to approve"
+        : "Checked when you decide"
+  };
+}
+
 export default class AiApprovalReview extends LightningElement {
   checkingPublication = false;
   get approveDisabled() {
@@ -44,6 +93,7 @@ export default class AiApprovalReview extends LightningElement {
       }));
       this.publicationData = {
         ...data,
+        evidence: readable(data.evidence),
         proposal,
         files,
         count: files.length,
@@ -299,6 +349,9 @@ export default class AiApprovalReview extends LightningElement {
     const approvalId = this.row.Id;
     const generation = this.generation;
     const connection = this.connection;
+    // The server rejects an approval if this is no longer the saved identity.
+    const identity =
+      action === "approve" ? this.publicationData?.state.identity : null;
     const target =
       revise && this.choosing ? { category: this.selectedCategory } : {};
     this.saving = true;
@@ -316,7 +369,7 @@ export default class AiApprovalReview extends LightningElement {
           : reject
             ? "Rejection terminates workflow execution. No downstream steps will run."
             : this.publicationData
-              ? `Approve version ${this.publicationData.state.version} for ${this.publicationData.state.branch}? ${this.publicationData.state.workflowNotice || "Publishing requires a separate action."}`
+              ? `Approve implementation ${this.publicationData.state.attempt || ""} (change set ${this.publicationData.state.version}) for ${this.publicationData.state.branch}? ${this.publicationData.state.workflowNotice || "Publishing requires a separate action."}`
               : "Approval resumes workflow execution. Downstream steps may take time and incur provider charges."
       });
       if (!confirmed || connection !== this.connection) return;
@@ -329,7 +382,14 @@ export default class AiApprovalReview extends LightningElement {
         return;
       }
       sent = true;
-      await decide({ stepId, approvalId, action, comments, ...target });
+      await decide({
+        stepId,
+        approvalId,
+        action,
+        comments,
+        ...target,
+        ...(identity ? { identity } : {})
+      });
       if (this.selection?.stepId === stepId) this.comments = "";
       this.toast(
         revise

@@ -73,3 +73,7 @@ Keep stopping as the default. Reuse the configured revision path and current run
 ## Step 5.10 stabilization
 
 Send business fields instead of the whole requirement record, because an old record status misled reviewers in RUN-000026. Let a human revision keep the content of its own corrective cycle while still blocking content from earlier cycles. Do not treat a recomputed GitHub merge commit as drift when head and base are unchanged. Keep repeated failures of the same step as a stop condition. See the [defect register](SPRINT_5_REVIEW.md#defect-register).
+
+## Step 7.7 final approval and publication
+
+Extend the Sprint 5 publication service instead of adding another one. Derive required evidence from the saved workflow, so a workflow without QA is not forced to have it and an agent cannot waive it. Bind the decision to one fingerprint in the existing approval field. Use the Git tree computed by the isolated runner as the expected result, because it proves the published repository equals the tested one. Compute blob IDs in Apex and compare them with GitHub. Record that the branch was absent before creating it, which makes a lost response recoverable without adopting an unknown branch. Block when the target moves and require a new run. Refuse unpublished approvals from earlier releases when their workflow has required checks. See [configuration, recovery and verification](sprint-7.md#step-77--final-approval-and-publication).

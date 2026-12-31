@@ -123,6 +123,7 @@ private class AIRevisionTest {
       row.Id,
       'requestChanges',
       'Clarify risks',
+      null,
       null
     );
     AIWorkflowDispatcher.claim(row.Run__c, row.Run__c);

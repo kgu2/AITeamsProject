@@ -58,6 +58,11 @@ public with sharing class AIApprovalService {
   private static ApprovalException failure(Exception e) {
     if (e instanceof ApprovalException)
       return (ApprovalException) e;
+    if (
+      e instanceof AIChangeSet.InvalidException &&
+      AIPublicationGate.guidance.containsKey(e.getMessage())
+    )
+      return new ApprovalException(AIPublicationGate.explain(e.getMessage()));
     String msg = e.getMessage().toLowerCase();
     if (
       msg.contains('lock') ||
@@ -345,6 +350,8 @@ public with sharing class AIApprovalService {
         } else if (revise) {
           target = beginRevision(c, node, row, feedback);
         } else {
+          if (continuing)
+            AIGitPublication.confirm(row.Id, c);
           if (c.feedback != null) {
             AIFeedback.decided(c, node, step.Id, outcome, feedback);
             result.output.basis = AIFeedback.basis(c, node.id);
@@ -823,6 +830,20 @@ public with sharing class AIApprovalService {
   }
   public static AI_Approval__c approve(Id approvalId, String comments) {
     return resolve(approvalId, 'Approved', comments);
+  }
+  // The identity shown on the review screen must still be the saved one.
+  public static AI_Approval__c approve(
+    Id approvalId,
+    String comments,
+    String identity
+  ) {
+    try {
+      new DecisionWriter().lockParents(read(approvalId).Run__c, approvalId);
+      AIGitPublication.displayed(approvalId, identity);
+    } catch (Exception e) {
+      throw failure(e);
+    }
+    return approve(approvalId, comments);
   }
   public static AI_Approval__c reject(Id approvalId, String comments) {
     return resolve(approvalId, 'Rejected', comments);

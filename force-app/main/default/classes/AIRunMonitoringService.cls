@@ -555,8 +555,8 @@ public with sharing class AIRunMonitoringService {
           'error',
           s.Node_Type__c == 'runAutomatedTests'
             ? 'Check the CI status, classification and pinned workflow. Later attempts show any correction. External execution is never cancelled.'
-            : code == 'BASE_ADVANCED_REFRESH_PROPOSAL'
-                ? 'Target advanced. Start a new run and review the new base.'
+            : AIPublicationGate.guidance.containsKey(code)
+                ? AIPublicationGate.guidance.get(code)
                 : code == 'FORBIDDEN' ||
                     code == 'UNAUTHORIZED'
                     ? 'Check repository access and token permissions. A PR retry reuses the published commit.'
@@ -601,6 +601,10 @@ public with sharing class AIRunMonitoringService {
         );
         if (meta != null) {
           result.put('receipt', meta.get('receipt'));
+          result.put(
+            'publicationResult',
+            meta.get('publicationResultVersionId')
+          );
           result.put('previousApproval', meta.get('previousApprovalId'));
         }
         if (payload != null) {

@@ -287,7 +287,7 @@ public with sharing class AIWorkflowValidator {
                   ? 'Connect validated Developer output directly to a QA Engineer and then a required QA execution gate.'
                   : node.config.containsKey('autoDebug') ||
                       node.config.containsKey('revisionLimit')
-                      ? 'Automatic correction requires direct Developer success, required validation only, one to three revisions and no publish or pull request nodes.'
+                      ? 'Automatic correction requires direct Developer success, required validation only, and one to three revisions.'
                       : AIRemediation.enabled(node)
                           ? 'Remediation requires a named failed step, 1-3 attempts, a reviewer as analyst, and a revisable Run Initiator approval targeting the change-set producer followed by publication, PR and tests.'
                           : 'Choose a publication and matching optional PR, mode and timeout. Failure analysis must route both agent outcomes to Failed.'
@@ -338,6 +338,14 @@ public with sharing class AIWorkflowValidator {
       } catch (AIExecutionContext.ExecutionException e) {
         r.fail(node.id, e.getMessage());
       }
+    }
+    try {
+      AIPublicationGate.configure(d);
+    } catch (Exception e) {
+      r.fail(
+        null,
+        'Publication must follow a final approval that every required validation, QA and code review step reaches successfully.'
+      );
     }
     try {
       AIFeedback.State routes = AIFeedback.configure(d);

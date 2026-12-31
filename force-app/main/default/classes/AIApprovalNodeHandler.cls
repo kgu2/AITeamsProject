@@ -255,6 +255,8 @@ public with sharing class AIApprovalNodeHandler implements AINodeHandler {
         proposal = candidate;
     }
     for (AIWorkflowDefinition.Node source : c.workflow.nodes) {
+      if (proposal != null && source.type == 'runAutomatedTests')
+        versions.add(c.outputs.get(source.id)?.versionId);
       if (source.type != 'agent' || !c.outputs.containsKey(source.id))
         continue;
       sources.add(source.id);

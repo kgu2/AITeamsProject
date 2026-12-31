@@ -4,10 +4,12 @@ public class AIGitPullTest {
   static void setup() {
     AIGitPublicationTest.setupWorkflow(true);
   }
-  public class Mock extends AIGitPublicationTest.Mock {
+  public virtual class Mock extends AIGitPublicationTest.Mock {
     public String mode, description;
-    Integer posts = 0;
-    public override HttpResponse respond(HttpRequest req) {
+    public Integer posts = 0;
+    // Set for workflows with recorded validation, QA and review evidence.
+    public Boolean verified = false;
+    public virtual override HttpResponse respond(HttpRequest req) {
       String url = req.getEndpoint();
       if (!url.contains('/pulls'))
         return super.respond(req);
@@ -29,16 +31,18 @@ public class AIGitPullTest {
           req.getBody(),
           AIGitPull.Request.class
         );
-        Assert.areEqual('Proposal', data.title);
+        if (!verified)
+          Assert.areEqual('Proposal', data.title);
         Assert.areEqual(true, data.draft);
         Assert.areEqual('main', data.base);
         Assert.areEqual(AIGitPublicationTest.saved().branch, data.head);
         description = data.body;
-        Assert.isTrue(
-          description.contains('Reviewed') &&
-            description.contains('did not run') &&
-            !description.contains('"content"')
-        );
+        Assert.isFalse(description.contains('"content"'));
+        if (!verified)
+          Assert.isTrue(
+            description.contains('Reviewed') &&
+            description.contains('did not run')
+          );
         if (mode == 'cancelPost')
           AICancellationService.cancel(AIGitPublicationTest.saved().run);
         if (mode == 'timeout')
@@ -50,9 +54,7 @@ public class AIGitPullTest {
         res.setBody('{"number":7}');
       } else if (url.contains('/files?')) {
         res.setBody(
-          mode == 'files'
-            ? '[]'
-            : '[{"filename":"new.md"},{"filename":"remove.md"},{"filename":"edit.md"}]'
+          mode == 'files' ? '[]' : AIGitPublicationTest.published(mode)
         );
       } else if (url.contains('/commits?')) {
         res.setBody(
@@ -159,6 +161,7 @@ public class AIGitPullTest {
     AIApprovalService.approve(s.approval, 'Approved');
     AIWorkflowDispatcher.claim(s.run, s.run);
     Test.startTest();
+    advance(s.run, false);
     advance(s.run, false);
     advance(s.run, false);
     advance(s.run, false);
@@ -362,7 +365,8 @@ public class AIGitPullTest {
       AIChangeSet.parse(AIGitPublicationTest.proposal()),
       System.now(),
       2,
-      'marker'
+      'marker',
+      null
     );
     Assert.isFalse(req.draft);
     Assert.areEqual('Review Proposal', req.title);

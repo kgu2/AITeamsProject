@@ -71,11 +71,6 @@ public with sharing class AIDebugCycle {
         d.getNode(s.producer)?.transitions.get('success') == n.id,
       'DEBUG_POLICY'
     );
-    for (AIWorkflowDefinition.Node node : d.nodes)
-      AIChangeSet.check(
-        node.type != 'publishChanges' && node.type != 'createPullRequest',
-        'DEBUG_READ_ONLY'
-      );
     return s;
   }
   public static Boolean producing(AIExecutionContext c) {

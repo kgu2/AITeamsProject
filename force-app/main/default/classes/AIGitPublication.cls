@@ -37,6 +37,20 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     // Feedback runs. Reviewed File versions and the approved upstream lineage.
     public Map<String, String> reviews;
     public String basis;
+    // Final approval identity. Older approvals have none of these values.
+    public String identity,
+      producer,
+      workflow,
+      workflowHash,
+      expectedTree,
+      requirementText,
+      design;
+    public Integer attempt;
+    public List<AIPublicationGate.Gate> gates;
+    public List<String> revisions, integrity;
+    // The branch was confirmed absent before this publication first created it.
+    public Boolean reserved;
+    public Id resultVersion;
     public String patchHash, validationHash;
     public AIToolLoop.Snapshot targetSnapshot;
     public Id previousApproval;
@@ -85,6 +99,7 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
         Run__r.Requirement__c,
         Run__r.Requirement__r.Project__c,
         Run__r.Cancellation_Requested__c,
+        Run__r.Workflow_Snapshot__c,
         Git_State__c
       FROM AI_Approval__c
       WHERE Id = :key
@@ -103,6 +118,7 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     );
     return s;
   }
+  @TestVisible
   private static void save(State s) {
     saving = true;
     try {
@@ -130,7 +146,9 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       AIChangeSet.Artifact.class
     );
     a.proposal.validate();
-    if (s.verifiedPatch != null) {
+    if (s.gates != null)
+      AIPublicationGate.verify(s);
+    else if (s.verifiedPatch != null) {
       AIDebugCycle.read(s.verifiedPatch, s.patchHash);
       AICiGate.Report proof = (AICiGate.Report) JSON.deserialize(
         AIDebugCycle.read(s.validationReport, s.validationHash),
@@ -207,7 +225,11 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
             (pr.config.get('draft') == false ? 'ready-for-review' : 'draft') +
             ' pull request with requirement and agent summaries.';
     }
-    if (c.ciPolicy != null && s.workflowNotice != null) {
+    if (
+      c.ciPolicy != null &&
+      s.workflowNotice != null &&
+      !AIWorkspaceInspection.PATH.equals(c.ciPolicy.path)
+    ) {
       AICiGate.policy(c);
       s.workflowNotice +=
         ' Automated tests: ' +
@@ -290,7 +312,34 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       s.basis = AIFeedback.basis(c, c.currentNode);
     }
     s.repositoryId = artifact(s).evidence.repositoryId;
+    AIPublicationGate.bind(c, c.currentNode, s);
+    artifact(s);
     save(s);
+  }
+  // A blank identity matches only approvals opened before identities existed.
+  public static void displayed(Id key, String identity) {
+    AI_Approval__c row = read(key, false);
+    if (row.Git_State__c != null)
+      check(
+        state(row).identity == (String.isBlank(identity) ? null : identity),
+        'REVIEW_REFRESH_REQUIRED'
+      );
+  }
+  // Runs under the decision locks with the live execution context.
+  public static void confirm(Id key, AIExecutionContext c) {
+    AI_Approval__c row = read(key, false);
+    if (row.Git_State__c == null)
+      return;
+    State s = state(row);
+    check(s.phase == 'Approved', 'INVALID_APPROVAL');
+    if (s.gates == null) {
+      // Opened by an earlier release. Record today's evidence before accepting.
+      AIPublicationGate.bind(c, c.currentNode, s);
+      artifact(s);
+      save(s);
+    }
+    AIPublicationGate.current(c, c.currentNode, s);
+    AIPublicationGate.ready(s);
   }
   public static void seal(Id key) {
     check(AIApprovalService.decidingApproval(key), 'HUMAN_DECISION_REQUIRED');
@@ -352,6 +401,11 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       ] == 0,
       'SUPERSEDED_GATE'
     );
+    AIPublicationGate.publishable(
+      s,
+      AIWorkflowParser.parse(row.Run__r.Workflow_Snapshot__c),
+      row.Step_Run__r.Node_Key__c
+    );
   }
   public static String review(Id key) {
     AI_Approval__c row = read(key, false);
@@ -359,14 +413,21 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       return null;
     State s = state(row);
     Map<String, Object> data = new Map<String, Object>{ 'state' => s };
-    if (s.error == 'BASE_ADVANCED_REFRESH_PROPOSAL')
-      data.put(
-        'problem',
-        'Target branch changed since approval. Start a new run and review the new proposal before publishing.'
-      );
+    if (AIPublicationGate.guidance.containsKey(s.error))
+      data.put('problem', AIPublicationGate.guidance.get(s.error));
     try {
       AIChangeSet.Artifact a = artifact(s);
       data.put('artifact', a);
+      AIPublicationGate.Evidence evidence = AIPublicationGate.evidence(s);
+      data.put('evidence', evidence);
+      try {
+        AIPublicationGate.ready(s);
+        evidence.ready = s.gates != null;
+      } catch (AIChangeSet.InvalidException e) {
+        evidence.ready = false;
+        evidence.problem = e.getMessage();
+        data.put('problem', AIPublicationGate.explain(e.getMessage()));
+      }
       if (a.correction != null) {
         String raw = AIRemediation.file(a.correction.failedVersion);
         check(
@@ -383,6 +444,8 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
           AIRemediation.file(a.correction.analysisVersion).left(12000)
         );
       }
+    } catch (AIChangeSet.InvalidException e) {
+      data.put('problem', AIPublicationGate.explain(e.getMessage()));
     } catch (Exception e) {
       data.put(
         'problem',
@@ -397,7 +460,7 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       s.job = System.enqueueJob(worker);
     else {
       AsyncOptions options = new AsyncOptions();
-      options.MaximumQueueableStackDepth = 5;
+      options.MaximumQueueableStackDepth = 8;
       s.job = System.enqueueJob(worker, options);
     }
   }
@@ -433,7 +496,7 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       );
     }
     if (s.phase == 'Approved') {
-      s.phase = 'Branch';
+      s.phase = 'Preflight';
       s.stamp = System.now().formatGMT('yyyy-MM-dd\'T\'HH:mm:ss\'Z\'');
     } else {
       s.retries++;
@@ -539,6 +602,7 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     AIGitAction.current(c);
     AI_Approval__c row = read(key, false);
     State s = state(row);
+    attempted = s;
     permission(row, s, 'In Progress');
     AICiGate.policy(c);
     String gate = (String) pub.config.get('sourceNodeId');
@@ -580,6 +644,8 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
         'STALE_CORRECTION'
       );
     }
+    if (s.gates != null)
+      AIPublicationGate.current(c, gate, s);
     AIChangeSet proposal = artifact(s).proposal;
     AIGitPublication worker = new AIGitPublication(key);
     worker.execution = c;
@@ -661,7 +727,7 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       );
     }
     if (s.phase == 'Approved') {
-      s.phase = c.fix == null ? 'Branch' : 'Build';
+      s.phase = c.fix == null ? 'Preflight' : 'Build';
       s.stamp = System.now().formatGMT('yyyy-MM-dd\'T\'HH:mm:ss\'Z\'');
       s.publicationStep = c.claim.Id;
     }
@@ -686,7 +752,7 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       s.branch +
       ' | ' +
       (s.revision == null
-        ? 'Branch created'
+        ? (s.phase == 'Branch' ? 'Ready to create' : 'Branch created')
         : (s.phase == 'Publish'
             ? 'Commit created '
             : s.phase == 'Verify' ? 'Reference updated ' : 'Verified ') +
@@ -696,9 +762,12 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     if (!r.checkpoint) {
       r.output.text = JSON.serialize(s);
       r.output.proposalHash = AIChangeSet.hash(r.output.text);
+      r.publicationResult = AIPublicationGate.result(s, null, null);
     }
     return r;
   }
+  // The approval being handled, so a failure can still report what it concerned.
+  public static State attempted { get; private set; }
   private State work;
   private Map<String, Object> api(String verb, String resource, Object body) {
     List<String> parts = new List<String>{
@@ -789,6 +858,8 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     check(
       objectSha(data) == work.revision &&
         objectSha(data.get('tree')) == work.tree &&
+        (work.expectedTree == null ||
+        work.tree == work.expectedTree) &&
         parents.size() == 1 &&
         objectSha(parents[0]) == work.snap.commitSha,
       'COMMIT_MISMATCH'
@@ -813,22 +884,34 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
         null
       );
       List<Object> files = (List<Object>) diff.get('files');
-      check(
-        String.valueOf(diff.get('ahead_by')) == '1' &&
-          files.size() == proposal.files.size(),
-        'COMPARE_MISMATCH'
-      );
-      Set<String> paths = new Set<String>();
-      for (Object item : files)
-        paths.add((String) ((Map<String, Object>) item).get('filename'));
-      for (AIChangeSet.Change f : proposal.files)
-        check(paths.contains(f.path), 'COMPARE_MISMATCH');
+      check(String.valueOf(diff.get('ahead_by')) == '1', 'COMPARE_MISMATCH');
+      AIPublicationGate.match(files, proposal, 'COMPARE_MISMATCH');
+      work.integrity = new List<String>{
+        'Approval and evidence hashes verified',
+        'One commit on the approved base',
+        'Published file contents match the approved change set'
+      };
+      if (work.expectedTree != null)
+        work.integrity.add(
+          'Published tree equals the tree that Developer validation and QA tested'
+        );
       work.phase = 'Verified';
       return;
     }
     base();
+    if (work.phase == 'Preflight') {
+      // Saved before the first write, so a lost response can be reconciled.
+      check(current == null, 'BRANCH_EXISTS_START_NEW_RUN');
+      work.reserved = true;
+      work.phase = 'Branch';
+      return;
+    }
     if (work.phase == 'Branch') {
       check(work.previousApproval == null, 'CORRECTION_BRANCH_FORBIDDEN');
+      if (work.reserved == true && current == parent) {
+        work.phase = 'Build';
+        return;
+      }
       check(current == null, 'BRANCH_EXISTS_START_NEW_RUN');
       Map<String, Object> ref = api(
         'POST',
@@ -853,7 +936,7 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       List<Object> entries = new List<Object>();
       for (AIChangeSet.Change f : proposal.files) {
         String blobId;
-        if (f.operation != 'DELETE')
+        if (f.operation != 'DELETE') {
           blobId = objectSha(
             api(
               'POST',
@@ -864,6 +947,11 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
               }
             )
           );
+          check(
+            blobId == AIPublicationGate.blobSha(f.content),
+            'CONTENT_MISMATCH'
+          );
+        }
         entries.add(
           new Map<String, Object>{
             'mode' => '100644',
@@ -884,6 +972,11 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
         )
       );
       check(work.tree != work.snap.treeSha, 'EMPTY_COMMIT');
+      // Compare with the validated tree before any commit or branch update.
+      check(
+        work.expectedTree == null || work.tree == work.expectedTree,
+        'CONTENT_MISMATCH'
+      );
       Map<String, String> actor = new Map<String, String>{
         'name' => 'AgentOps',
         'email' => 'agentops@users.noreply.github.com',
@@ -971,6 +1064,11 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       else
         work.error = 'Queue limit reached. Resume with Publish or retry.';
     }
+    if (work.error != null || work.phase == 'Verified')
+      work.resultVersion = AIPublicationGate.save(
+        work.run,
+        AIPublicationGate.result(work, null, work.error)
+      );
     save(work);
   }
 }

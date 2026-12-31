@@ -261,6 +261,7 @@ public class AICiTest {
     advance(s.run, false, 'pub', 0);
     advance(s.run, false, 'pub', 0);
     advance(s.run, false, 'pub', 0);
+    advance(s.run, false, 'pub', 0);
     advance(s.run, true, 'pub', 0);
     advance(s.run, false, mode == 'monitor' ? 'missing' : 'prepare', 0);
     if (mode == 'lost')

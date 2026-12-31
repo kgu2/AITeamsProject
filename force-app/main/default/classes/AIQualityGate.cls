@@ -75,7 +75,6 @@ public with sharing class AIQualityGate {
     );
     AIWorkspaceValidation.selected(policy, new Map<String, String>());
     for (AIWorkflowDefinition.Node item : d.nodes) {
-      check(item.type != 'publishChanges' && item.type != 'createPullRequest');
       if (item.type == 'runAutomatedTests' && item.id != n.id) {
         check(
           item.config.get('inspect') == true &&

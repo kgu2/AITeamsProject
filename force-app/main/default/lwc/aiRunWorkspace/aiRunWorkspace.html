@@ -553,6 +553,9 @@
                   {artifact.pull.owner}/{artifact.pull.repo} &middot;
                   {artifact.pull.status} &middot; Draft {artifact.pull.draft}
                 </p>
+                <p lwc:if={unmerged}>
+                  Published for review. AgentOps never merges pull requests.
+                </p>
                 <p>{artifact.pull.branch} &rarr; {artifact.pull.target}</p>
                 <p>Published commit {artifact.pull.revision}</p>
                 <p>
@@ -596,6 +599,13 @@
               <p lwc:if={artifact.versionId}>
                 Artifact version {artifact.versionId}
               </p>
+              <a
+                lwc:if={artifact.publicationResultUrl}
+                href={artifact.publicationResultUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                >Download publication result</a
+              >
               <p lwc:if={artifact.previousApproval}>
                 Revision {artifact.revision} requested at approval
                 {artifact.previousApproval}

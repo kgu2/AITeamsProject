@@ -162,6 +162,12 @@ public with sharing class AIGitAction implements AINodeHandler {
       }
       AINodeResult r = AINodeResult.failure(code, false);
       r.metadata.put('errorCode', code);
+      if (AIGitPublication.attempted != null)
+        r.publicationResult = AIPublicationGate.result(
+          AIGitPublication.attempted,
+          null,
+          code
+        );
       if (AIGitPull.retryDelay != null)
         r.metadata.put('retryAfter', String.valueOf(AIGitPull.retryDelay));
       return r;

@@ -607,11 +607,18 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
         (entry) => entry.gateStep === item.Id || entry.sourceStep === item.Id
       ),
       ci,
+      publicationResultUrl: data.publicationResult
+        ? "/sfc/servlet.shepherd/version/download/" +
+          encodeURIComponent(data.publicationResult)
+        : null,
       staticOutput: item.Node_Type__c === "agent",
       evidence: evidence(data.toolTrace),
       pull,
       trace: this.traceText(data.toolTrace)
     };
+  }
+  get unmerged() {
+    return ["Draft", "Open"].includes(this.artifact?.pull?.status);
   }
   async getCI(runId, stepId, refresh) {
     const raw = await testStatus({ runId, stepId, refresh });

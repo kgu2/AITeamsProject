@@ -15,7 +15,7 @@ public with sharing class AIGitPull {
     public Side head, base;
   }
   public class ChangedFile {
-    public String filename;
+    public String filename, previous_filename, status, sha;
   }
   public class Result {
     public String owner,
@@ -121,21 +121,22 @@ public with sharing class AIGitPull {
       commits.size() == 1 && commits[0].sha == r.revision,
       'PR_COMMIT_MISMATCH'
     );
-    List<ChangedFile> files = (List<ChangedFile>) call(
-      new List<String>{ num, 'files' },
-      new Map<String, String>{ 'per_page' => '6' },
-      List<ChangedFile>.class,
-      null
+    AIPublicationGate.match(
+      (List<Object>) JSON.deserializeUntyped(
+        JSON.serialize(
+          call(
+            new List<String>{ num, 'files' },
+            new Map<String, String>{ 'per_page' => '6' },
+            List<ChangedFile>.class,
+            null
+          )
+        )
+      ),
+      proposal,
+      'PR_FILES_MISMATCH'
     );
-    Set<String> paths = new Set<String>();
-    for (ChangedFile f : files)
-      paths.add(f.filename);
-    check(files.size() == proposal.files.size(), 'PR_FILES_MISMATCH');
-    for (AIChangeSet.Change f : proposal.files)
-      check(paths.contains(f.path), 'PR_FILES_MISMATCH');
   }
-  @TestVisible
-  private static String clean(String value, Integer cap) {
+  public static String clean(String value, Integer cap) {
     if (String.isBlank(value))
       return 'Not supplied';
     if (
@@ -165,8 +166,10 @@ public with sharing class AIGitPull {
     AIChangeSet proposal,
     Datetime approved,
     Integer revision,
-    String marker
+    String marker,
+    AIGitPublication.State s
   ) {
+    List<String> evidence = AIPublicationGate.describe(s);
     Map<String, Object> cfg = c.workflow.getNode(c.currentNode).config;
     Request req = new Request();
     req.head = r.branch;
@@ -247,6 +250,11 @@ public with sharing class AIGitPull {
       if (section != null)
         sections.put(section, clean(c.getOutput(node.id), 550));
     }
+    // Recorded evidence replaces agent claims about the same activity.
+    if (!evidence.isEmpty()) {
+      sections.remove('QA assessment');
+      sections.remove('Code review assessment');
+    }
     for (String section : sections.keySet())
       lines.add('## ' + section + ' (AI-generated)\n' + sections.get(section));
     lines.add(
@@ -254,9 +262,15 @@ public with sharing class AIGitPull {
         approved.formatGMT('yyyy-MM-dd HH:mm:ss') +
         ' UTC. Revision ' +
         (revision ?? 0) +
-        '.'
+        '.' +
+        (s == null ? '' : ' Approval reference ' + s.approval + '.')
     );
-    lines.add('## Testing status\nAgentOps did not run automated tests.');
+    if (evidence.isEmpty())
+      lines.add('## Testing status\nAgentOps did not run automated tests.');
+    else
+      lines.addAll(evidence);
+    if (s?.identity != null)
+      lines.add(AIPublicationGate.identityText(s));
     lines.add('## AgentOps execution\n' + marker);
     req.body = String.join(lines, '\n\n');
     check(req.body.length() <= 16000, 'DESCRIPTION_LIMIT');
@@ -367,7 +381,7 @@ public with sharing class AIGitPull {
           s.revision
       );
     AIGitPull api = new AIGitPull(r);
-    Request payload = describe(c, r, proposal, approved, revision, marker);
+    Request payload = describe(c, r, proposal, approved, revision, marker, s);
     List<Pull> found = api.find(r);
     check(found.size() <= 1, 'MULTIPLE_PR_CONFLICT');
     if (found.isEmpty()) {
@@ -444,6 +458,7 @@ public with sharing class AIGitPull {
       r.prNumber;
     AINodeResult result = new AINodeResult('success');
     c.externalReceipt = 'Verified PR ' + r.url + ' | ' + r.revision;
+    result.publicationResult = AIPublicationGate.result(s, r, null);
     result.output.text = JSON.serialize(r);
     result.output.proposalHash = AIChangeSet.hash(result.output.text);
     result.metadata.put('pull', result.output.text);

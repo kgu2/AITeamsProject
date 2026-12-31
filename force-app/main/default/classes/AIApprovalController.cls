@@ -10,7 +10,11 @@ public with sharing class AIApprovalController {
       AIApprovalService.getApproval(approvalId);
       AIGitPublication.start(approvalId, cancel);
     } catch (AIChangeSet.InvalidException e) {
-      throw new AuraHandledException(e.getMessage());
+      throw problem(
+        new AIApprovalService.ApprovalException(
+          AIPublicationGate.explain(e.getMessage())
+        )
+      );
     } catch (Exception e) {
       throw problem(e);
     }
@@ -260,12 +264,13 @@ public with sharing class AIApprovalController {
     Id approvalId,
     String action,
     String comments,
-    String category
+    String category,
+    String identity
   ) {
     try {
       bound(gate(stepId), approvalId);
       if ('approve'.equals(action))
-        AIApprovalService.approve(approvalId, comments);
+        AIApprovalService.approve(approvalId, comments, identity ?? '');
       else if ('reject'.equals(action))
         AIApprovalService.reject(approvalId, comments);
       else if ('requestChanges'.equals(action))

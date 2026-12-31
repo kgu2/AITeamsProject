@@ -425,3 +425,140 @@ it("requires an answer before resuming a paused workflow", async () => {
     comments: "Use euros"
   });
 });
+
+const evidence = {
+  ready: true,
+  gates: [
+    { kind: "validation", node: "inspect", label: "Apply", status: "Passed" },
+    { kind: "qa", node: "verify", label: "QA", status: "Passed" },
+    { kind: "review", node: "review", label: "Review", status: "Passed" }
+  ],
+  checks: [
+    {
+      id: "unit",
+      source: "Developer validation",
+      name: "unit",
+      status: "passed"
+    }
+  ],
+  cases: [
+    {
+      id: "TC1",
+      criterion: "AC1",
+      requirement: "Add two",
+      description: "Adds two to a number",
+      status: "Passed",
+      expected: "4",
+      actual: "4"
+    }
+  ],
+  reviews: [
+    {
+      summary: "Readable change",
+      recommendation: "APPROVE",
+      findings: [
+        {
+          blocking: false,
+          severity: "Minor",
+          file: "probe.js",
+          issue: "Consider a comment",
+          recommendation: "Add one"
+        }
+      ]
+    }
+  ],
+  limitations: ["Not executed: lint."],
+  diff: "diff --git a/probe.js b/probe.js"
+};
+const release = (changes = {}) =>
+  JSON.stringify({
+    state: {
+      phase: "Validated",
+      identity: "approval-identity",
+      attempt: 3,
+      version: "068change",
+      branch: "agentops/requirement/run",
+      workflow: "RELEASE_V1",
+      requirementText: "Add two to a number",
+      design: "Export one function",
+      revisions: ["Implementation 1 · Failed"],
+      snap: { owner: "org", repo: "demo", branch: "main", commitSha: "base" }
+    },
+    artifact: { proposal: { files: [] }, evidence: { originals: {} } },
+    evidence,
+    ...changes
+  });
+it("shows the exact implementation, its evidence and approves that identity", async () => {
+  publication.mockResolvedValue(release());
+  mount();
+  await flush();
+  for (const text of [
+    "Implementation 3",
+    "approval-identity",
+    "Ready to approve",
+    "Developer validation · unit · passed",
+    "AC1 · TC1 · Passed",
+    "Code review · Approved",
+    "Not blocking · Minor · probe.js · Consider a comment",
+    "Not executed: lint.",
+    "Add two to a number",
+    "Export one function",
+    "Implementation 1 · Failed",
+    "diff --git a/probe.js"
+  ])
+    expect(root.textContent.replace(/\s+/g, " ")).toContain(text);
+  button("approve").click();
+  await flush();
+  expect(Confirm.open.mock.calls[0][0].message).toContain("implementation 3");
+  expect(decide).toHaveBeenCalledWith({
+    stepId: "s",
+    approvalId: "a",
+    action: "approve",
+    comments: "",
+    identity: "approval-identity"
+  });
+});
+it("blocks approval and names the missing gate", async () => {
+  publication.mockResolvedValue(
+    release({
+      problem: "MISSING_QA. Required independent QA has no passing result.",
+      evidence: {
+        ...evidence,
+        ready: false,
+        cases: [],
+        gates: [
+          {
+            kind: "qa",
+            node: "verify",
+            label: "QA",
+            status: "Blocked",
+            detail: "MISSING_QA"
+          }
+        ]
+      }
+    })
+  );
+  mount();
+  await flush();
+  expect(root.querySelector('[data-id="readiness"]').textContent.trim()).toBe(
+    "Not ready to approve"
+  );
+  expect(root.textContent).toContain("Independent QA · QA · Blocked");
+  expect(root.textContent).toContain("MISSING_QA");
+  expect(button("approve").disabled).toBe(true);
+  expect(button("reject").disabled).toBe(false);
+});
+it("keeps an approval opened before readiness records usable", async () => {
+  publication.mockResolvedValue(
+    release({
+      state: { ...JSON.parse(release()).state, identity: null },
+      evidence: { ready: false, gates: null, limitations: [] }
+    })
+  );
+  mount();
+  await flush();
+  expect(root.textContent).toContain("Checked when you decide");
+  button("approve").click();
+  await flush();
+  expect(decide.mock.calls[0][0]).not.toHaveProperty("identity");
+});

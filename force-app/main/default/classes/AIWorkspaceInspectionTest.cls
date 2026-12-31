@@ -197,7 +197,7 @@ public class AIWorkspaceInspectionTest {
             : report.sourceHash;
           result.baseCommit = report.published;
           result.repositoryId = report.repositoryId;
-          result.treeSha = 'd'.repeat(40);
+          result.treeSha = 'c'.repeat(40);
           String patch = '';
           result.files = new List<AIWorkspaceInspection.ChangedFile>();
           for (

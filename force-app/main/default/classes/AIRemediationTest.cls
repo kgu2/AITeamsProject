@@ -64,7 +64,11 @@ private class AIRemediationTest {
           Assert.isTrue(req.getBody().contains('"force":false'));
           res.setBody('{}');
         } else if (url.contains('/compare/'))
-          res.setBody('{"ahead_by":1,"files":[{"filename":"edit.md"}]}');
+          res.setBody(
+            '{"ahead_by":1,"files":' +
+              AIGitPublicationTest.published(null) +
+              '}'
+          );
         else {
           res = ci.respond(req);
           if (url.contains('/actions/'))
@@ -152,8 +156,8 @@ private class AIRemediationTest {
     AIApprovalService.approve(s.approval, 'Approved');
     AIWorkflowDispatcher.claim(run, run);
     Test.startTest();
-    for (Integer i = 0; i < 4; i++)
-      go(run, 'initial', i == 3);
+    for (Integer i = 0; i < 5; i++)
+      go(run, 'initial', i == 4);
     go(run, 'initial', false);
     go(run, 'initial', true);
     go(run, 'failed', true);

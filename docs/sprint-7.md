@@ -1,5 +1,153 @@
 # Sprint 7 — Isolated execution
 
+## Step 7.7 — Final approval and publication
+
+[Example definition](workspace-publication.json) · [Implementation status and file inventory](IMPLEMENTATION_STATUS.md) · [GitHub publication](github-publication.md) · [Pull requests](github-pull-requests.md)
+
+A final approval now covers one exact implementation and the evidence for it. The existing publication service writes that implementation to a feature branch and confirms that GitHub holds the same content. If anything changed after approval, it stops. AgentOps does not merge pull requests or deploy metadata.
+
+### Workflow
+
+Requirement → Business Analyst → Solution Architect → design approval → Developer → application and validation → independent QA → Code Reviewer → **final approval → Publish Approved Changes → Create Pull Request** → Completed.
+
+No new step type or configuration key was added. The two publication steps are those from Sprint 5. They can now follow inspected workflows, including runs with corrections (Step 7.4), QA (Step 7.5) and feedback (Step 7.6). Workflows without publication steps can still publish manually from the approval after the run completes.
+
+### Which checks are required
+
+Apex derives the checks from the workflow version saved with the run. Agent output cannot add, remove or waive one.
+
+| Step in the workflow | Readiness check |
+| --- | --- |
+| Approval before the Developer | The design approval exists, is approved and is current |
+| Inspected application of the Developer change set | The change set was applied to the pinned base |
+| The same step with `validation` | Validation passed for this change set and base |
+| Independent QA gate | QA passed for this patch, with no unresolved blocking defect |
+| Reviewing agent with `feedbackTargets` | The review completed for this patch, with no blocking finding |
+| Other agent after the Developer | Shown as *Read by approver*. Its text is not machine evidence |
+
+A workflow without QA does not need QA evidence. If a workflow contains a validation, QA or review step, every route to a publishing approval must pass it. Otherwise the workflow cannot be published (`PUBLICATION_GATE_ORDER`). An approval that comes before one of its required checks cannot authorize publication.
+
+### Implementation identity
+
+When the final approval opens, `AIPublicationGate` records these values and one SHA-256 fingerprint over them:
+
+- run, requirement, workflow version and workflow hash
+- repository ID, owner, name, target branch, base commit and base tree
+- Developer step, implementation number, change-set File version and hash
+- applied patch File version and hash
+- expected repository tree, computed by the isolated runner after applying the change set
+- validation report, QA report and review Files with their hashes
+- every readiness check with its step and evidence, plus the feature branch name
+
+The record uses the existing `AI_Approval__c.Git_State__c` field and Salesforce Files. The approver, decision, comments and time stay in their existing approval fields. Earlier approvals are not changed.
+
+To rebuild the implementation independently, check out the base commit and apply the patch File. `git write-tree` must return the expected tree.
+
+### Final approval screen
+
+The approval panel shows readiness, implementation number, workflow version, identity, repository, branch, base commit, requirement, approved solution, validation checks, QA cases by criterion, defects, review findings, revision history, limitations, the validated Git diff and changed files side by side. Approve, Reject and Request Changes work as before.
+
+Approve sends the identity shown on the screen. The server compares it with the saved identity, compares the saved identity with the live run, and rereads the evidence before it accepts the decision. A screen that shows an earlier implementation gets `REVIEW_REFRESH_REQUIRED`. Reject and Request Changes stay available when a check is blocked.
+
+### Publication
+
+Each phase is a separate transaction with a saved checkpoint.
+
+| Phase | Checks and work |
+| --- | --- |
+| Preflight | Approver, run, project, workflow, required checks, File hashes, repository ID, target commit and tree. Confirms that the feature branch does not exist and records that before the first write |
+| Branch | Creates `agentops/{requirementId}/{runId}` at the approved base |
+| Build | Uploads the approved files. Each GitHub blob ID must equal the ID computed in Salesforce. The new tree must equal the expected tree before a commit is created |
+| Publish | Moves the feature branch to the commit without force |
+| Verify | Compares head, commit, single parent, tree and the status and content ID of every changed file |
+
+Approval, identity and evidence are checked again in every phase. The pull request step repeats the content comparison on the files GitHub reports. No agent runs after approval, and QA test files are never part of the change set.
+
+The pull request states which validation checks ran and passed, the QA result for each criterion, the review outcome, what was not executed, the approval reference and the identity. Logs, test inputs, Salesforce links and approver names are left out. The author of a requirement decides what appears in its name, description and criteria, so review those before approving publication to a public repository.
+
+### When the target branch moves
+
+A target branch that differs from the approved base stops publication with `BASE_ADVANCED_REFRESH_PROPOSAL`. AgentOps does not rebase, merge or regenerate. The approval stays valid only for its recorded base.
+
+To continue, start a new run from the same requirement. It pins the new base and repeats design, validation, QA, review and approval. Feature branches that were already created are left unchanged for inspection.
+
+### Recovery
+
+| Interruption | What happens on the next attempt |
+| --- | --- |
+| Before the branch is created | Preflight or Branch repeats |
+| Branch created, response lost | Continues only if Preflight had confirmed that the branch was absent and its head still equals the approved base |
+| Some files uploaded | Build repeats. Identical content produces the same Git objects |
+| Commit created or branch updated, response lost | Compares the branch with the saved commit. A match continues without a second commit |
+| Pull request created, response lost | Finds it by branch, execution marker, commit and files. A match is adopted |
+| Branch or pull request has other content | Stops and leaves it unchanged |
+
+One job owns a publication at a time. Repeated or concurrent requests cannot start a second one. Salesforce and GitHub share no transaction, so an outside change between a check and a write is still possible. Verify detects it afterward.
+
+### Publication result
+
+A `publication-result.json` File on the run records the status, identity, approval, repository, base, branch, commit, tree, pull request, integrity checks and any error. Run Monitoring links to it from the publication and pull request steps. `Published` or `Pull request open` never means merged. Use **Refresh Pull Request Status** to see a merge that someone made on GitHub.
+
+### Security
+
+- Only the assigned approver can approve. Only the same user, with project edit access, can publish.
+- Agents have no approval or publication tool.
+- GitHub Actions runners receive no publication credential. The existing Named Credential stays in Salesforce.
+- Publication is limited to the project's connected repository and one derived feature branch. Protected branches and the default branch are refused as publication targets.
+- No object, field, permission set or credential was added.
+
+### Main problem codes
+
+| Code | Meaning and next step |
+| --- | --- |
+| `MISSING_…`, `STALE_…`, `BLOCKING_FINDINGS` | A required check is absent, belongs to another implementation or is blocked. Request changes or start a new run |
+| `REVIEW_REFRESH_REQUIRED`, `IMPLEMENTATION_CHANGED` | The screen or saved identity is out of date. Refresh the review |
+| `APPROVAL_RENEWAL_REQUIRED` | The approval was given before Step 7.7, in a workflow with required checks. Start a new run |
+| `ARTIFACT_REPLACED`, `ARTIFACT_CHANGED`, `DEBUG_ARTIFACT_CHANGED`, `INVALID_BINDING` | A File or saved identity changed after approval. Start a new run |
+| `BASE_ADVANCED_REFRESH_PROPOSAL` | The target branch moved. Start a new run |
+| `BRANCH_EXISTS_START_NEW_RUN`, `UNEXPECTED_BRANCH_HEAD` | The feature branch was not created by this publication or has other commits. Inspect it, then start a new run |
+| `CONTENT_MISMATCH`, `COMPARE_MISMATCH`, `PR_FILES_MISMATCH` | GitHub content differs from the approved content. Do not merge |
+
+### Manual verification for Step 7.7
+
+1. From AITeamsProject run `npm.cmd run test:unit -- --skipApiVersionCheck` and `node --test scripts/verify-workspace.cjs`.
+2. Run `sf apex run test --target-org myOrg --tests AIPublicationGateTest --tests AIGitPublicationTest --tests AIGitPullTest --result-format human --wait 20`. These tests use fixed GitHub responses.
+3. Record `git -C agentops-sandbox ls-remote origin`. In AI Projects confirm that the sandbox is Connected and shows a verified testing policy. The sandbox workflow did not change, so its approved fingerprint stays valid.
+4. In the workflow workspace use **Final approval and publication demo**, or create a draft with Max Steps 150 from [the example](workspace-publication.json) and publish it.
+5. Create a requirement on the sandbox project with the fields shown after this list, then submit and run. Approve the design if it lists only the requested file.
+6. At final approval compare the readiness list, identity, base commit, diff, QA case and limitations with the source steps in the run timeline.
+7. **Stale screen.** Keep this approval open in a second browser tab. In the first tab request changes, wait for the new final approval, then try to approve in the second tab. Expect a refusal.
+8. Approve the current version. Publication and the draft pull request follow automatically. Wait for Completed.
+9. Compare GitHub with the approval: one commit, parent equal to the base commit, only the approved files, tree equal to the expected tree in the publication result. Read the pull request text for anything that should not be public.
+10. Run `git -C agentops-sandbox ls-remote origin` again. Expect one new `agentops/…` branch and one new pull request. Main must be unchanged. Do not merge.
+11. **Drift.** This needs a commit on the sandbox main branch, so do it only with the owner's agreement. Take another run to final approval, add a commit to main, then approve. Expect `BASE_ADVANCED_REFRESH_PROPOSAL`, no branch and no pull request.
+12. **Replaced implementation.** On another waiting run upload a new version of the change-set File from the approval, then refresh the review. Expect `ARTIFACT_REPLACED` and a disabled Approve button. Approving from a screen opened earlier is refused with the same code. Nothing is published.
+
+Fields for step 5. If probe.js already exists on main, use another file name throughout.
+
+```text
+Description
+Create one new file, probe.js, at the repository root. Its content is exactly two lines, ending with a newline: the comment line // Adds two to a number. and then module.exports = n => n + 2; No other file is in scope: no tests, package.json, workflow or documentation changes.
+
+Acceptance Criteria
+Add two to a number | probe.js | [2] | 4
+
+Additional Context
+The repository has no probe.js and nothing else in it is relevant. No agent needs more than one repository lookup, and no agent should repeat a lookup. The Business Analyst restates the requirement in at most 100 words. The Solution Architect writes a design of at most 100 words that quotes the two lines and lists probe.js as the only affected file.
+```
+
+### Live results
+
+@@LIVE@@
+
+### Limits of this step
+
+- The approver must be the user who started the run.
+- If the publication step stops with a permanent error, the run ends and a new run is needed. Only the pull request step has its own retry.
+- A project has one testing policy. A project that uses the inspection workflow cannot also run post-publication CI from the same policy. The pull request says that no checks ran on its branch.
+- Only regular text files within the existing publication limits are supported: up to five files and 20,000 bytes each.
+- A run that needs QA cannot have an approval with a change-set source before the QA step.
+
 ## Step 7.6 — Agent feedback and revision loops
 
 [Example definition](workspace-feedback.json) · [Implementation status and file inventory](IMPLEMENTATION_STATUS.md)
@@ -59,7 +207,7 @@ The workflow validator rejects a target that is missing, is not an agent, can be
 
 The target's result and every result downstream of it leave the live run context. Verified patch pointers, QA evidence and the CI checkpoint are cleared with them. Step rows, Files, approvals and feedback stay as history. Run Monitoring marks replaced attempts as Historical.
 
-Each current result stores a hash of the exact upstream steps and artifacts it used. Opening or deciding a final approval rechecks every hash. The publication record also binds the review File and rejects a review of an earlier patch, a review with blocking findings, and stale QA or validation evidence. Human approval is still required, and publication stays a separate manual action.
+Each current result stores a hash of the exact upstream steps and artifacts it used. Opening or deciding a final approval rechecks every hash. The publication record also binds the review File and rejects a review of an earlier patch, a review with blocking findings, and stale QA or validation evidence. Human approval is still required. Step 7.7 adds the identity and readiness checks that publication uses.
 
 ### Limits and stop reasons
 

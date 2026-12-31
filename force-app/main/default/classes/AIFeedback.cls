@@ -151,7 +151,7 @@ public with sharing class AIFeedback {
     return (Integer) value;
   }
   // Walk forward. Optionally leave one node only through failure, or stop at gates.
-  private static Set<String> walk(
+  public static Set<String> walk(
     AIWorkflowDefinition d,
     String origin,
     String cut,
@@ -175,7 +175,7 @@ public with sharing class AIFeedback {
   public static Set<String> downstream(AIWorkflowDefinition d, String key) {
     return walk(d, key, null, false);
   }
-  private static Set<String> upstream(AIWorkflowDefinition d, String key) {
+  public static Set<String> upstream(AIWorkflowDefinition d, String key) {
     Map<String, List<String>> parents = new Map<String, List<String>>();
     for (AIWorkflowDefinition.Node n : d.nodes)
       for (String next : n.transitions.values()) {
@@ -1285,8 +1285,16 @@ public with sharing class AIFeedback {
   // Approval and publication evidence.
   public static Map<String, String> reviews(AIExecutionContext c) {
     Map<String, String> result = new Map<String, String>();
+    // Reviews before the Developer cover the design, not an implementation.
+    Set<String> later = c.feedback.producer == null
+      ? new Set<String>()
+      : downstream(c.workflow, c.feedback.producer);
     for (AIWorkflowDefinition.Node n : c.workflow.nodes)
-      if (reviewer(c.feedback, n) && c.outputs.containsKey(n.id))
+      if (
+        reviewer(c.feedback, n) &&
+        later.contains(n.id) &&
+        c.outputs.containsKey(n.id)
+      )
         result.put(
           String.valueOf(c.outputs.get(n.id).versionId),
           c.outputs.get(n.id).digest

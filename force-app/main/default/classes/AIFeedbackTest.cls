@@ -1,6 +1,6 @@
 @IsTest
-private class AIFeedbackTest {
-  private static final String GRAPH =
+public class AIFeedbackTest {
+  public static final String GRAPH =
     '{"schemaVersion":1,"startNode":"start","nodes":[' +
     '{"id":"start","type":"start","config":{"maxFeedbackCycles":3},"transitions":{"success":"ba"}},' +
     '{"id":"ba","type":"agent","agentKey":"business_analyst","transitions":{"success":"design","failure":"failed"}},' +
@@ -129,7 +129,8 @@ private class AIFeedbackTest {
         gate.Id,
         parts[1],
         parts[3],
-        parts[2] == '' ? null : parts[2]
+        parts[2] == '' ? null : parts[2],
+        AIGitPublicationTest.identity(gate.Id)
       );
     } else {
       AIExecutionContext c = load(run);
@@ -172,7 +173,7 @@ private class AIFeedbackTest {
     }
   }
   private static Integer clock = 1700;
-  private static void play(List<String> actions) {
+  public static void play(List<String> actions) {
     play(null, actions);
   }
   private static void play(Id run, List<String> actions) {
@@ -223,6 +224,9 @@ private class AIFeedbackTest {
   // Every test starts with a validated implementation and a dispatched QA run.
   @TestSetup
   static void setup() {
+    seed(GRAPH, null);
+  }
+  public static void seed(String graph, List<String> remaining) {
     AIWorkflowTest.grant();
     System.runAs(new User(Id = UserInfo.getUserId())) {
       agent('business_analyst', 'Business Analyst', 'BA');
@@ -231,7 +235,7 @@ private class AIFeedbackTest {
       agent('qa_engineer', 'QA Engineer', 'QA');
       agent('code_reviewer', 'Code Reviewer', 'REVIEW');
       AI_Workflow__c w = AIWorkflowTest.draft();
-      w.Definition_JSON__c = GRAPH;
+      w.Definition_JSON__c = graph;
       w.Max_Steps__c = 150;
       AIWorkspaceInspectionTest.begin(w, 'Return one | probe.js | [] | 1');
       clock = 0;
@@ -240,6 +244,8 @@ private class AIFeedbackTest {
       );
       play(build('success'));
       play(quality());
+      if (remaining != null)
+        play(remaining);
       Test.stopTest();
     }
   }
@@ -379,7 +385,14 @@ private class AIFeedbackTest {
       Assert.areEqual('STALE_RESULTS', e.getMessage());
     }
     AIWorkflowDispatcher.simulate = true;
-    AIApprovalController.decide(gate.Step_Run__c, gate.Id, 'approve', '', null);
+    AIApprovalController.decide(
+      gate.Step_Run__c,
+      gate.Id,
+      'approve',
+      '',
+      null,
+      bound.identity
+    );
     Assert.areEqual('done', AIRunService.state(run).Current_Node_Key__c);
   }
   private static void rejects(AIGitPublication.State s, String code) {
@@ -418,6 +431,7 @@ private class AIFeedbackTest {
       gate.Id,
       'requestChanges',
       'Freeze export',
+      null,
       null
     );
     AIApprovalService.requestChanges(

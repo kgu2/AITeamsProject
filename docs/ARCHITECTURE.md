@@ -130,3 +130,7 @@ AICiConfig pins one reviewed test workflow in the protected project policy. AICi
 ## Step 5.9.1 approved corrective commits
 
 AIRemediation records a bounded continuation in AIExecutionContext after verified CI failure. The existing agent path runs a separate analysis pass and a fresh proposal and review cycle. A new human approval seals the incremental artifact. AIGitPublication checks the previous verified publication and pins the original target separately from the current parent. AIGitPull verifies the original PR without creating another. AICiGate restarts discovery for the new commit. See [design, evidence, checkpoints and verification](remediation.md).
+
+## Step 7.7 final approval and publication
+
+AIPublicationGate derives readiness checks from the workflow snapshot, binds them to the approval and verifies saved evidence and Git content. It never writes to GitHub. AIGitPublication and AIGitPull call it when an approval opens, when it is decided, in every publication phase and when the pull request is checked. AIApprovalService compares the identity shown to the approver before recording the decision. The publication result is a Salesforce File. See [Step 7.7](sprint-7.md#step-77--final-approval-and-publication).

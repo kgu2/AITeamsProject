@@ -1,6 +1,8 @@
 public class AINodeResult {
   public AIGitPublication.State publication;
   public String implementationPatch;
+  // Saved as its own File beside the step output.
+  public String publicationResult;
   public Boolean checkpoint = false;
   public Integer delayMinutes = 0;
   public String status = 'Completed', outcome, error, input, nextNode;

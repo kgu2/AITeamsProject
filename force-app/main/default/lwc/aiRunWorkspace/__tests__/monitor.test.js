@@ -442,14 +442,22 @@ it("retrieves the tracked PR and refreshes its independent status", async () => 
   pullStatus
     .mockResolvedValueOnce(JSON.stringify(pull))
     .mockResolvedValueOnce(JSON.stringify({ ...pull, status: "Out of Sync" }));
+  inspect.mockResolvedValue({ publicationResult: "068result" });
   await select();
   root.querySelector('[data-step="second"]').click();
   await flush();
   expect(
     root.querySelector('a[href="https://github.com/org/demo/pull/7"]')
   ).toBeTruthy();
+  expect(root.textContent).toContain("AgentOps never merges pull requests");
+  expect(
+    root.querySelector(
+      'a[href="/sfc/servlet.shepherd/version/download/068result"]'
+    )
+  ).toBeTruthy();
   btn("Refresh Pull Request Status").click();
   await flush();
+  expect(root.textContent).not.toContain("AgentOps never merges");
   expect(pullStatus).toHaveBeenLastCalledWith({
     runId: "r",
     stepId: "second",

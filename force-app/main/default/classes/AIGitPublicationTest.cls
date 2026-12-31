@@ -12,8 +12,56 @@ public class AIGitPublicationTest {
       OLD +
       '"}]}';
   }
+  public static String identity(Id approval) {
+    String raw = [
+      SELECT Git_State__c
+      FROM AI_Approval__c
+      WHERE Id = :approval
+      WITH SYSTEM_MODE
+    ]
+    .Git_State__c;
+    return raw == null
+      ? null
+      : ((AIGitPublication.State) JSON.deserialize(
+            raw,
+            AIGitPublication.State.class
+          ))
+          .identity;
+  }
+  // What GitHub reports after publishing the approved change set.
+  public static String published(String scenario) {
+    AIChangeSet approved = ((AIChangeSet.Artifact) JSON.deserialize(
+        AIRemediation.file(saved().version),
+        AIChangeSet.Artifact.class
+      ))
+      .proposal;
+    List<Object> files = new List<Object>();
+    for (AIChangeSet.Change f : approved.files)
+      files.add(
+        new Map<String, Object>{
+          'filename' => f.path,
+          'status' => f.operation == 'CREATE'
+            ? 'added'
+            : f.operation == 'UPDATE' ? 'modified' : 'removed',
+          'sha' => f.operation == 'DELETE'
+            ? OLD
+            : AIPublicationGate.blobSha(
+                scenario == 'content' ? 'altered' : f.content
+              )
+        }
+      );
+    if (scenario == 'extra')
+      files.add(
+        new Map<String, Object>{
+          'filename' => 'qa/TC1.json',
+          'status' => 'added',
+          'sha' => OLD
+        }
+      );
+    return JSON.serialize(files);
+  }
   public virtual class Mock implements HttpCalloutMock {
-    String current, scenario;
+    public String current, scenario, newTree = NEW_TREE;
     Integer patches = 0, commits = 0;
     public virtual HttpResponse respond(HttpRequest req) {
       String path = req.getEndpoint(), verb = req.getMethod();
@@ -116,13 +164,25 @@ public class AIGitPublicationTest {
           BASE +
           '"}}';
       } else if (path.endsWith('/git/blobs')) {
-        Assert.isTrue(req.getBody().contains('base64'));
-        body = '{"sha":"' + NEW_TREE + '"}';
+        Map<String, Object> sent = (Map<String, Object>) JSON.deserializeUntyped(
+          req.getBody()
+        );
+        Assert.areEqual('base64', sent.get('encoding'));
+        body =
+          '{"sha":"' +
+          AIPublicationGate.blobSha(
+            EncodingUtil.base64Decode((String) sent.get('content')).toString() +
+            (scenario == 'blob' ? ' ' : '')
+          ) +
+          '"}';
       } else if (path.endsWith('/git/trees')) {
         Assert.isTrue(req.getBody().contains('"base_tree":"' + TREE + '"'));
-        Assert.isTrue(req.getBody().contains('"sha":null'));
-        Assert.isTrue(req.getBody().contains('remove.md'));
-        body = '{"sha":"' + NEW_TREE + '"}';
+        if (!req.getBody().contains('probe.js')) {
+          Assert.isTrue(req.getBody().contains('"sha":null'));
+          Assert.isTrue(req.getBody().contains('remove.md'));
+        }
+        Assert.isFalse(req.getBody().contains('qa/'));
+        body = '{"sha":"' + newTree + '"}';
       } else if (path.endsWith('/git/commits')) {
         commits++;
         Assert.isTrue(req.getBody().contains('"parents":["' + BASE + '"]'));
@@ -132,7 +192,7 @@ public class AIGitPublicationTest {
           '{"sha":"' +
           REV +
           '","tree":{"sha":"' +
-          NEW_TREE +
+          newTree +
           '"},"parents":[{"sha":"' +
           BASE +
           '"}]}';
@@ -147,7 +207,7 @@ public class AIGitPublicationTest {
           throw new CalloutException('timeout');
         body = '{}';
       } else if (path.contains('/compare/')) {
-        body = '{"ahead_by":1,"files":[{"filename":"new.md"},{"filename":"edit.md"},{"filename":"remove.md"}]}';
+        body = '{"ahead_by":1,"files":' + published(scenario) + '}';
       } else
         Assert.fail(path);
       res.setBody(body);
@@ -558,6 +618,72 @@ public class AIGitPublicationTest {
     Assert.areEqual('Verified', s.phase, JSON.serialize(s));
     Assert.areEqual(REV, s.revision);
     denied(s.approval);
+    AIPublicationGate.Outcome result = (AIPublicationGate.Outcome) JSON.deserialize(
+      AIRemediation.file(s.resultVersion),
+      AIPublicationGate.Outcome.class
+    );
+    Assert.areEqual('Published', result.status);
+    Assert.areEqual(s.digest, result.changeSetHash);
+    Assert.areEqual(3, result.integrity.size());
+    // This workflow has no validation, QA or structured review step.
+    Assert.isTrue(AIPublicationGate.describe(s).isEmpty());
+  }
+  @IsTest
+  static void concurrentRequests() {
+    Id key = approve();
+    Test.setMock(HttpCalloutMock.class, new Mock());
+    Test.startTest();
+    AIApprovalController.publishChanges(key, false);
+    Id first = saved().job;
+    try {
+      AIApprovalController.publishChanges(key, false);
+      Assert.fail();
+    } catch (AuraHandledException e) {
+      Assert.isTrue(e.getMessage().contains('JOB_ACTIVE'), e.getMessage());
+    }
+    Assert.areEqual(first, saved().job);
+  }
+  @IsTest
+  static void unauthorizedUsers() {
+    AIGitPublication.State s = saved();
+    AI_Approval__c row = [SELECT Id, Step_Run__c FROM AI_Approval__c];
+    User other = new User(
+      ProfileId = UserInfo.getProfileId(),
+      Username = UserInfo.getOrganizationId() + '.publisher@example.com',
+      Alias = 'publish',
+      LastName = 'Publisher',
+      Email = 'publisher@example.com',
+      TimeZoneSidKey = 'America/New_York',
+      LocaleSidKey = 'en_US',
+      EmailEncodingKey = 'UTF-8',
+      LanguageLocaleKey = 'en_US'
+    );
+    System.runAs(other) {
+      try {
+        AIApprovalController.decide(
+          row.Step_Run__c,
+          row.Id,
+          'approve',
+          null,
+          null,
+          s.identity
+        );
+        Assert.fail();
+      } catch (AuraHandledException expected) {
+        Assert.isNotNull(expected.getMessage());
+      }
+    }
+    Assert.areEqual('Validated', saved().phase);
+    Id key = approve();
+    System.runAs(other) {
+      try {
+        AIGitPublication.start(key, false);
+        Assert.fail();
+      } catch (AIChangeSet.InvalidException expected) {
+        Assert.areEqual('PUBLICATION_CLOSED', expected.getMessage());
+      }
+    }
+    Assert.areEqual('Approved', saved().phase);
   }
   @IsTest
   static void timeout() {

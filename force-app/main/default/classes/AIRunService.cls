@@ -867,6 +867,11 @@ public with sharing class AIRunService {
       );
       r.metadata.put('implementationVersionId', String.valueOf(patchVersion));
     }
+    if (r.publicationResult != null)
+      r.metadata.put(
+        'publicationResultVersionId',
+        String.valueOf(AIPublicationGate.save(c.runId, r.publicationResult))
+      );
     AI_Step_Run__c step = new AI_Step_Run__c(
       Id = claim?.Id,
       Run__c = c.runId,

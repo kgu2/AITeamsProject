@@ -17,8 +17,37 @@
       </header>
       <p role="alert" class="slds-text-color_error">{gitError}</p>
       <article lwc:if={publicationData} class="slds-box slds-m-vertical_small">
-        <h3 lwc:if={publicationData.verified}>Committed and verified</h3>
-        <h3 lwc:else>Validated proposal · publication unverified</h3>
+        <h3 lwc:if={publicationData.verified}>
+          Published and verified · not merged by AgentOps
+        </h3>
+        <h3 lwc:else>Implementation for approval · not published</h3>
+        <p lwc:if={publicationData.state.identity} class="slds-hyphenate">
+          Implementation {publicationData.state.attempt} · Workflow
+          {publicationData.state.workflow} · Identity
+          {publicationData.state.identity}
+        </p>
+        <template lwc:if={publicationData.evidence}>
+          <h4>Publication readiness</h4>
+          <p class="slds-text-title_bold" data-id="readiness">
+            {publicationData.evidence.status}
+          </p>
+          <ul class="slds-list_dotted">
+            <li
+              for:each={publicationData.evidence.gates}
+              for:item="gate"
+              key={gate.node}
+            >
+              {gate.name} · {gate.status}
+              <span lwc:if={gate.blocked} class="slds-text-color_error"
+                >{gate.detail}</span
+              >
+            </li>
+          </ul>
+          <p>
+            Approval, evidence, repository access and the target branch are
+            checked again immediately before publication.
+          </p>
+        </template>
         <p>
           {publicationData.state.snap.owner}/{publicationData.state.snap.repo} ·
           {publicationData.state.snap.branch}
@@ -79,6 +108,84 @@
         <p role="alert" class="slds-text-color_error">
           {publicationData.state.error} {publicationData.problem}
         </p>
+        <template lwc:if={publicationData.evidence}>
+          <details lwc:if={publicationData.state.requirementText}>
+            <summary>Requirement</summary>
+            <p class="wrap">{publicationData.state.requirementText}</p>
+          </details>
+          <details lwc:if={publicationData.state.design}>
+            <summary>Approved solution (excerpt)</summary>
+            <p class="wrap">{publicationData.state.design}</p>
+          </details>
+          <details open>
+            <summary>Validation, QA and review results</summary>
+            <p
+              for:each={publicationData.evidence.checks}
+              for:item="check"
+              key={check.id}
+            >
+              {check.source} · {check.name} · {check.status}
+            </p>
+            <p lwc:if={publicationData.evidence.qaSummary}>
+              {publicationData.evidence.qaSummary}
+            </p>
+            <div
+              for:each={publicationData.evidence.cases}
+              for:item="scenario"
+              key={scenario.id}
+              class="slds-m-bottom_x-small"
+            >
+              <p class="slds-text-title_bold">{scenario.title}</p>
+              <p>{scenario.description}</p>
+              <p>{scenario.requirement}</p>
+              <p>Expected {scenario.expected} · Actual {scenario.actual}</p>
+              <p lwc:if={scenario.defect} class="slds-text-color_error">
+                {scenario.defect}
+              </p>
+            </div>
+            <div
+              for:each={publicationData.evidence.reviews}
+              for:item="report"
+              key={report.key}
+            >
+              <p class="slds-text-title_bold">
+                Code review · {report.recommendation}
+              </p>
+              <p>{report.summary}</p>
+              <p
+                for:each={report.findings}
+                for:item="finding"
+                key={finding.key}
+              >
+                {finding.text} · {finding.recommendation}
+              </p>
+            </div>
+          </details>
+          <details lwc:if={publicationData.state.revisions}>
+            <summary>Revision history</summary>
+            <p
+              for:each={publicationData.state.revisions}
+              for:item="revision"
+              key={revision}
+            >
+              {revision}
+            </p>
+          </details>
+          <template lwc:if={publicationData.evidence.limitations}>
+            <h4>Testing limitations</h4>
+            <p
+              for:each={publicationData.evidence.limitations}
+              for:item="limitation"
+              key={limitation}
+            >
+              {limitation}
+            </p>
+          </template>
+          <details lwc:if={publicationData.evidence.diff}>
+            <summary>Validated Git diff</summary>
+            <pre>{publicationData.evidence.diff}</pre>
+          </details>
+        </template>
         <template lwc:if={publicationData.proposal}>
           <p>{publicationData.proposal.summary}</p>
           <p>Commit message · {publicationData.proposal.commitMessage}</p>
