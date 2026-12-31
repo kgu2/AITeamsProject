@@ -10,7 +10,7 @@ Local verification passed 107/107 Lightning tests across 10 suites, ESLint on th
 
 Deployment `0Afaj00000wvPxxCAE` installed the 26 changed classes and Lightning components in myOrg. No object, permission, credential or other metadata was included in that deployment.
 
-Live reviewer-to-Developer revision passed in RUN-000030 and waits at final approval. The full live loop with QA is blocked. RUN-000028 stopped with `INFRASTRUCTURE` because GitHub served its artifact from a storage host that Remote Site Settings do not trust. See [live results](sprint-7.md#live-results). The sandbox branches and pull requests did not change. Nothing was published.
+The full live loop passed in RUN-000036 and waits at final approval. It covered a QA failure, a revision, a QA pass, a blocking review, a second revision and a repeat of validation, QA and review. Seven earlier live runs took other paths or stopped for the reasons listed in [live results](sprint-7.md#live-results). Remote Site Settings for 39 more GitHub artifact hosts were added in myOrg with deployment `0Afaj00000wvU3BCAU` after approval by the org owner. The sandbox branches and pull requests did not change. Nothing was published.
 
 <details>
 <summary>Step 7.6 file inventory</summary>

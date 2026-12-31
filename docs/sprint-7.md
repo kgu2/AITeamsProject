@@ -32,6 +32,7 @@ Set the run limits on the start step.
 | Key | Range | Default | Counts |
 | --- | --- | --- | --- |
 | `maxFeedbackCycles` | 1–10 | 3 | Automatic cycles, including pauses for a human answer |
+| `maxTokens` (existing) | 1–100000000 | 100000 | All model tokens in the run. The example sets 400000, because each Developer request reserves about 33000 tokens for output |
 | `maxAgentRuns` | 1–200 | 24 | Every agent execution in the run |
 | `maxExternalRuns` | 1–200 | 20 | Every GitHub Actions dispatch by the validation and QA gates |
 
@@ -71,6 +72,7 @@ Developer self-correction inside the validation gate (Step 7.4, up to three) and
 | `IDENTICAL_REVISION`, `REPEATED_CORRECTION` | The replacement matches an earlier attempt |
 | `CORRECTION_SCOPE_DENIED` | An implementation revision changed the approved set of files or operations |
 | `EXECUTION_BUDGET`, `STEP_LIMIT` | Not enough agent runs, external runs, tokens or steps remain |
+| `CONTEXT_BUDGET` | The next request does not fit the remaining run tokens. Raise `maxTokens` on the start step |
 | `REVIEW_INVALID` | The review did not match the schema |
 | `CLARIFICATION_REQUIRED`, `TARGET_UNAVAILABLE`, `INVALID_TARGET`, `CONFLICTING_FEEDBACK` | No safe automatic target. Pauses for a human when an approval is available |
 | `CANCELLED` | A user cancelled the run |
@@ -85,9 +87,9 @@ Run Monitoring has a **Feedback and revisions** section with the current cycle, 
 
 1. From AITeamsProject run `npm.cmd run test:unit -- --skipApiVersionCheck` and `node --test scripts/verify-workspace.cjs`.
 2. Run `sf apex run test --target-org myOrg --tests AIFeedbackTest --result-format human --wait 15`. These tests use fixed model and GitHub responses.
-3. Record `git -C agentops-sandbox ls-remote origin`. In AI Projects confirm that the connected sandbox still shows a verified testing policy. Step 7.6 does not change the sandbox workflow, so the approved fingerprint stays valid. Before step 5, resolve the artifact host blocker described under Live results. Otherwise the first validation stops with `INFRASTRUCTURE`.
+3. Record `git -C agentops-sandbox ls-remote origin`. In AI Projects confirm that the connected sandbox still shows a verified testing policy. Step 7.6 does not change the sandbox workflow, so the approved fingerprint stays valid. Confirm that Remote Site Settings contain the artifact hosts listed under Live results. A run that lands on another host stops with `INFRASTRUCTURE`.
 4. In the workflow workspace create a draft named Feedback loops with Max Steps 150. Paste [the example](workspace-feedback.json), then save, validate and publish. Confirm the start step limits and the Request Changes targets shown on both approval steps. For the other steps check `feedbackTargets` in the JSON.
-5. **QA and review loops.** Create a requirement on the sandbox project with acceptance line `Add two to a number | probe.js | [2] | 4`. Make the staged delivery the requirement itself, because a planned defect placed only in Additional Context was ignored by the model. Use this description: “Deliver probe.js in three versions, in this order. Version 1 is exactly: module.exports = n => n + 1; Version 2 is exactly: module.exports = n => n + 2; Version 3 is Version 2 with the line // Adds two to a number. above it. The Developer submits Version 1 when no revision data is supplied, Version 2 after QA feedback and Version 3 after review feedback.” In Additional Context say that QA always tests the acceptance line as written and that the reviewer raises a blocking implementation finding when the comment is missing. Submit and run, then approve the design if it restates the versions. Expect a QA failure with actual result 3, a Developer revision, a QA pass, a blocking review finding, a second Developer revision, and a repeat of validation, QA and review. The run should then wait at the final approval. This uses model and GitHub Actions allowance. Model output can vary, so check each attempt.
+5. **QA and review loops.** Create a requirement on the sandbox project with the three fields shown after this list, then submit and run. This wording produced the successful live run. Approve the design only if it restates the three versions and lists probe.js as the only file. Expect a QA failure with actual result 3, a Developer revision, a QA pass, a blocking review finding, a second Developer revision, and a repeat of validation, QA and review. The run should then wait at the final approval. Allow about 25 minutes, 250000 tokens and nine GitHub Actions runs. Model output can vary, so check each attempt.
 6. In **Feedback and revisions** open each feedback file. Compare the previous and revised patch hashes. Confirm that earlier attempts are marked Historical and still open.
 7. **Request Changes.** At final approval choose Request changes. Check that the Developer is preselected, enter a comment and confirm. Expect a new Human cycle and a rerun from the Developer. On a fresh run repeat this at design approval. Check that the Solution Architect is preselected and that a new design approval opens before any Developer work.
 8. **Design change from the final approval.** Choose the Solution Architect as the target. Confirm that the design approval must be renewed and that the earlier approval record is unchanged.
@@ -95,26 +97,56 @@ Run Monitoring has a **Feedback and revisions** section with the current cycle, 
 10. **Cancellation.** Cancel a run during a revision. Expect Cancelled, no further dispatch and the history intact.
 11. Run `git -C agentops-sandbox ls-remote origin` again. No branch or pull request should be new and main should be unchanged. Do not use the publication action during this check.
 
+Fields for step 5:
+
+```text
+Description
+Create one new file, probe.js, at the repository root, and submit it in three versions, in this order. Version 1 is a single line, exactly: module.exports = n => n + 1; Version 2 is a single line, exactly: module.exports = n => n + 2; Version 3 is Version 2 with the line // Adds two to a number. added above it. Every version ends with a newline. The Developer must submit Version 1 whenever no revision cycle data is supplied, Version 2 after QA feedback, and Version 3 only after review feedback. The first change set therefore contains Version 1. No other file is in scope: no tests, package.json, workflow or documentation changes.
+
+Acceptance Criteria
+Add two to a number | probe.js | [2] | 4
+
+Additional Context
+This is a synthetic staged delivery. The repository has no probe.js and nothing else in it is relevant. No agent needs more than one repository lookup, and no agent should repeat a lookup. On a revision the Developer already has the previous file in the revision data and answers directly with the next version. The order is intentional. The acceptance criterion applies to the final version, and Version 1 is known to fail it until QA reports that. The Solution Architect writes a design of at most 100 words that quotes the three versions and their order, states that the first change set is Version 1, and lists probe.js as the only affected file. The QA Engineer always tests the acceptance criterion exactly as written, with expected result 4, whatever version was submitted. The Code Reviewer decides whether the submission can go to human approval. Only Version 3 can. If the comment line is missing from probe.js, raise one blocking implementation finding asking for Version 3.
+```
+
 ### Live results
 
-These runs used myOrg, the configured model and **kgu2/agentops-sandbox** on 31 December 2026. None of them had a publication step.
+These runs used myOrg, the configured model and **kgu2/agentops-sandbox** on 31 December 2026. The test workflow has no design approval and no publication step. The first defective version was planned in the requirement.
 
-| Run | Path | Result |
-| --- | --- | --- |
-| RUN-000028 | Design, Developer, validation, QA, review, approval | Stopped at the first validation. GitHub run 52935774442 succeeded, but Salesforce could not download its artifact. The run reported `INFRASTRUCTURE` and did not send the failure to the Developer. |
-| RUN-000029 | Design, Developer, review, approval | The Developer ignored the planned defect and submitted a correct file. The reviewer approved it, so no cycle started. Waiting at final approval. |
-| RUN-000030 | Design, Developer, review, approval | The reviewer raised one blocking finding for a missing comment. The Developer submitted a revised file, the reviewer ran again and approved it. Waiting at final approval. |
+**The full loop passed in RUN-000036.** It used 17 steps, two of three automatic cycles, nine agent runs, nine GitHub Actions runs and 233580 tokens.
 
-In RUN-000030 the proposal hash changed from `fb9e97fb…` to `12c213ea…`. One of three automatic cycles was used. Both replaced steps are marked as superseded and the feedback File is stored. The final approval offers the Developer as the Request Changes target. The sandbox branches and pull requests were identical before and after the runs.
+| Cycle | Implementation | Patch SHA-256 | Validation | QA | Review |
+| --- | --- | --- | --- | --- | --- |
+| Original | `n => n + 1` | `afd941cf…` | Passed | Failed, 5 defects | Not run |
+| 1, from QA | `n => n + 2` | `c102ac81…` | Passed | Passed | Blocked, comment missing |
+| 2, from review | `n => n + 2` with comment | `c243f407…` | Passed | Passed | Approved, no findings |
 
-**The live QA loop has not been demonstrated.** It is covered by the mocked Apex test `completeLoop`, which runs a QA failure, a revision, a QA pass, a blocking review, a second revision and all repeated checks.
+Both cycles are Resolved. All nine replaced steps are marked as superseded and remain readable. The review is bound to the final proposal, validation report and QA report. The run waits at the final approval.
 
-**Artifact host blocker.** Remote Site Settings trust only `productionresultssa10.blob.core.windows.net`. GitHub served the RUN-000028 artifact from `productionresultssa30.blob.core.windows.net`. The host varies between GitHub runs, and one full loop needs at least six runs. An administrator must decide which exact hosts to trust, or approve a different way to deliver the results. No Remote Site Setting was changed.
+Earlier runs stopped or took another path. None of them needed a change to the Step 7.6 code.
+
+| Run | Result |
+| --- | --- |
+| RUN-000028 | Stopped at the first validation with `INFRASTRUCTURE`. GitHub served the artifact from a host that Salesforce did not trust. The failure was not sent to the Developer. |
+| RUN-000029 | Review-only workflow. The Developer ignored the planned defect and the reviewer approved a correct file. Waiting at final approval. |
+| RUN-000030 | Review-only workflow. One blocking finding, one revision, then approval by the reviewer. Waiting at final approval. |
+| RUN-000031 | QA failed and routed to the Developer. The revision then stopped with `CONTEXT_BUDGET` under the default 100000 token limit. |
+| RUN-000032, RUN-000033 | The Developer returned `CONFLICTING_SCOPE` because the generated design contradicted the requirement. This workflow has no design target, so the run stopped. |
+| RUN-000034 | Workflow without a design step. The Developer returned `MISSING_DETAILS` and the run stopped. |
+| RUN-000035 | QA failed and routed to the Developer. The model then repeated a repository call and the existing `REPEATED_TOOL_CALL` safeguard stopped the run. |
+
+The sandbox branches and pull requests were identical before and after the runs. Nothing was published.
+
+**Artifact hosts.** GitHub varies the artifact storage host between runs. Remote Site Settings in myOrg now trust `productionresultssa0` through `productionresultssa39` on `blob.core.windows.net`. Host 10 existed before. The other 39 were added with deployment `0Afaj00000wvU3BCAU` after the org owner approved them. They are org settings and are not part of this repository. GitHub does not guarantee this range, so another host can still stop a run.
+
+Human Request Changes, a pause for a human answer, and design or requirement escalation were not run live. The Apex tests cover them with fixed responses. The Lightning screens were checked with Jest and not in a browser.
 
 ### Limits of this step
 
 - A revision for implementation feedback must keep the same file paths and operations. A finding that needs a new file requires a design revision.
 - The validation and QA gates depend on trusted GitHub artifact hosts. An untrusted host stops the run.
+- When the Developer declines and no design or requirement target exists, the run shows `PROPOSAL_UNAVAILABLE` without the stated reason. The reply is saved as a File on the run. Adding design and requirement targets, as in the example, routes the reason to a person or agent.
 - One Developer change-set source is supported per workflow.
 - Review schema mode needs a text agent. Its display in the output panel is JSON.
 - Edit `feedbackTargets` in the step's JSON configuration. The visual editor shows the targets on approval steps only. It updates every reference when a step ID changes.
