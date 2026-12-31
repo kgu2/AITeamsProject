@@ -17,6 +17,16 @@ private class AIToolLoopTest {
         if (scenario == 'newDocs') {
           Assert.isTrue(payload.contains('read_file'));
           Assert.isFalse(payload.contains('github_read_file'));
+          // The inspection round must not leave a ban that outlives it.
+          Assert.isFalse(payload.contains('Do not propose changes'));
+          Assert.areEqual(
+            models == 1,
+            payload.contains('"tool_choice":"required"')
+          );
+          Assert.areEqual(
+            models > 1,
+            payload.contains('the change set is requested now')
+          );
         } else
           Assert.isTrue(payload.contains('github_read_file'));
         Assert.isTrue(payload.contains('"store":false'));
@@ -418,6 +428,40 @@ private class AIToolLoopTest {
     Assert.areEqual('INVALID_JSON', invalid.metadata.get('errorCode'));
     Assert.isNull(invalid.output.proposalHash);
     Test.stopTest();
+  }
+  @IsTest
+  static void encryptedReasoning() {
+    String lookalike = 'x_ghp_' + 'a1'.repeat(14);
+    String item =
+      '[{"type":"reasoning","encrypted_content":"' +
+      lookalike +
+      '"';
+    Assert.isTrue(AIRepositoryPolicy.sensitive(item));
+    Assert.isFalse(
+      AIRepositoryPolicy.sensitive(
+        AIToolLoop.readable(item + ',"summary":[]}]')
+      )
+    );
+    // Readable text, other item types and unknown formats are still screened.
+    for (
+      String unsafe : new List<String>{
+        item +
+        ',"summary":[{"text":"' +
+        lookalike +
+        '"}]}]',
+        '[{"type":"function_call","encrypted_content":"' +
+        lookalike +
+        '"}]',
+        '{"encrypted_content":"' +
+        lookalike +
+        '"}',
+        lookalike
+      }
+    )
+      Assert.isTrue(
+        AIRepositoryPolicy.sensitive(AIToolLoop.readable(unsafe)),
+        unsafe
+      );
   }
   @IsTest
   static void safeBlocker() {

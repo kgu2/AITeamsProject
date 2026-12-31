@@ -172,7 +172,7 @@ public class AIFeedbackTest {
       AIGitPublicationTest.step(run);
     }
   }
-  private static Integer clock = 1700;
+  public static Integer clock = 1700;
   public static void play(List<String> actions) {
     play(null, actions);
   }
@@ -182,7 +182,7 @@ public class AIFeedbackTest {
       turn(run, action, clock);
     }
   }
-  private static List<String> build(String last) {
+  public static List<String> build(String last) {
     return new List<String>{
       'success',
       'success',
@@ -196,7 +196,7 @@ public class AIFeedbackTest {
       'success'
     };
   }
-  private static List<String> quality() {
+  public static List<String> quality() {
     return new List<String>{
       'success',
       'success',

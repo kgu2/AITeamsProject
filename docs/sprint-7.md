@@ -1,5 +1,7 @@
 # Sprint 7 — Isolated execution
 
+[Sprint review, test evidence, open issues and the end-to-end test script](SPRINT_7_REVIEW.md)
+
 ## Step 7.7 — Final approval and publication
 
 [Example definition](workspace-publication.json) · [Implementation status and file inventory](IMPLEMENTATION_STATUS.md) · [GitHub publication](github-publication.md) · [Pull requests](github-pull-requests.md)
@@ -138,7 +140,7 @@ The repository has no probe.js and nothing else in it is relevant. No agent need
 
 ### Live results
 
-@@LIVE@@
+Not completed as of December 31, 2026. No implementation has been approved or published live with this code. RUN-000037 covers design approval, validation, QA and design escalation, and waits at a renewed design approval. See the [Sprint 7 review](SPRINT_7_REVIEW.md#live-results).
 
 ### Limits of this step
 
@@ -308,7 +310,7 @@ Human Request Changes, a pause for a human answer, and design or requirement esc
 
 ### Workflow
 
-The opt-in path is Business Analyst → Solution Architect → design approval → Developer → verified application and validation → QA Engineer → independent QA execution → Code Reviewer → human implementation approval. The QA gate uses the existing `runAutomatedTests` node. It must follow a QA Engineer whose immediate predecessor successfully applied and validated the Developer proposal. Existing published workflows keep their behavior. Automatic publication and PR nodes cannot be combined with this path.
+The opt-in path is Business Analyst → Solution Architect → design approval → Developer → verified application and validation → QA Engineer → independent QA execution → Code Reviewer → human implementation approval. The QA gate uses the existing `runAutomatedTests` node. It must follow a QA Engineer whose immediate predecessor successfully applied and validated the Developer proposal. Existing published workflows keep their behavior. Since [Step 7.7](#step-77--final-approval-and-publication) the publication steps can follow the final approval.
 
 ```json
 {
@@ -320,7 +322,7 @@ The opt-in path is Business Analyst → Solution Architect → design approval �
 }
 ```
 
-The first gate still owns Step 7.4 corrections. The second gate reuses the project policy, Named Credential, CI dispatcher, claim and recovery controls, artifact download and validation checks. Each QA request has a fresh step and correlation. The second gate reconstructs the verified patch from the pinned base, checks the patch SHA-256 and Git tree, then executes all required project checks and independent cases. A recovered uncertain dispatch resumes discovery. A QA failure ends this workflow without routing to the Developer.
+The first gate still owns Step 7.4 corrections. The second gate reuses the project policy, Named Credential, CI dispatcher, claim and recovery controls, artifact download and validation checks. Each QA request has a fresh step and correlation. The second gate reconstructs the verified patch from the pinned base, checks the patch SHA-256 and Git tree, then executes all required project checks and independent cases. A recovered uncertain dispatch resumes discovery. A QA failure ends this workflow unless the gate has `feedbackTargets` from [Step 7.6](#step-76--agent-feedback-and-revision-loops).
 
 ### Planning and supported execution
 
@@ -391,7 +393,7 @@ Reproduce the recorded checks with `node --test --test-name-pattern="Independent
 
 ### Limits
 
-The raw plan limit is 12,000 bytes. The normalized test change set is limited to 20,000 bytes. Patch and test inputs share a 64,500-character validation payload. Oversized bundles fail closed. Each argument array and expected JSON string is limited to 512 characters. Use simple JSON values with exact Node equality. Project commands retain Step 7.3 isolation and time limits. These probes verify observable module output for specific inputs. They cannot prove wider behavior or prevent adversarial code from tailoring its output to those inputs. Human review is still essential. No QA-to-Developer loop is implemented.
+The raw plan limit is 12,000 bytes. The normalized test change set is limited to 20,000 bytes. Patch and test inputs share a 64,500-character validation payload. Oversized bundles fail closed. Each argument array and expected JSON string is limited to 512 characters. Use simple JSON values with exact Node equality. Project commands retain Step 7.3 isolation and time limits. These probes verify observable module output for specific inputs. They cannot prove wider behavior or prevent adversarial code from tailoring its output to those inputs. Human review is still essential. The QA-to-Developer loop is part of Step 7.6.
 
 ## Step 7.4 — Automatic Developer corrections
 
@@ -403,7 +405,7 @@ Use [the example workflow](workspace-debugging.json) in a new draft. The existin
 2. Each attempt runs the Step 7.2 application and Step 7.3 validation in separate disposable GitHub Actions workspaces. The existing project policy, source version, identity, original commit, patch digest, tree, ordered checks and exit status checks remain mandatory. If the branch moves, start a fresh run after review.
 3. After checking claim ownership, AIRunService persists the step, Files, attempt state and next node in one transaction. A correctable failure retains the failed step, removes only the live Developer and validation outputs, clears the CI checkpoint and schedules the same Developer with a fresh sequence. The workflow graph stays acyclic. The dispatcher owns execution keys, claim tokens, queueable handoffs, recovery and cancellation. Recovery of an uncertain dispatch discovers the original correlation. An uncertain model call stops instead of being replayed.
 4. The Developer gets the original requirement, earlier design and other outputs, pinned repository tools and project notes. Bounded revision evidence contains the prior complete proposal, verified patch, operation diagnostics, attempt history and remaining allowance. The Developer must explain the change in the existing summary field and produce a complete replacement against the original SHA. Use the existing unavailable proposal with `CONFLICTING_SCOPE` when a design change is required. Resolve the decision with a human and start a newly approved run.
-5. Only a successful gate advances to QA and Code Reviewer. The example finishes with a human review of the verified change set. Publication, PR creation and merging are never automatic in this mode. Debug workflows exclude publication and PR nodes. The existing separate manual publication action still requires approval, completion and the matching proposal, patch and validation report. Reject if the proposal changes the approved scope or weakens tests.
+5. Only a successful gate advances to QA and Code Reviewer. The example finishes with a human review of the verified change set. Merging is never automatic. Since Step 7.7 the publication steps can follow the final approval. Publication always requires approval, completion and the matching proposal, patch and validation report. Reject if the proposal changes the approved scope or weakens tests.
 
 ### Which failures trigger a revision?
 
@@ -423,7 +425,7 @@ The validator reserves two additional steps per allowed revision. Keep the run d
 - The run context stores ordered attempts, timestamps, source and gate step IDs, response and change-set version IDs and hashes, application and validation correlations, report IDs, patch hash, explanation and decision. Files retain the complete safe Developer output, captured source, application report, patch and validation evidence separately. An invalid or sensitive response may have no stored content. Earlier step viewers read their own report version. The live candidate is `debugging.candidateVersion`. Only `debugging.verifiedVersion` identifies a passing patch. Downstream prompts use the final source and validation report including the diff.
 - Corrections are deliberately limited to CREATE and UPDATE of production JavaScript modules with simple paths ending in .js, .cjs or .mjs. Paths and operations must match the initial proposal. Tests, fixtures, configuration, execution scripts, deletion, common assertion and suppression patterns, and certain runtime APIs are blocked. Both sides of an UPDATE are screened. These conservative guards can reject legitimate code. Text screening cannot establish semantic equivalence, detect every disguised bypass or prove a design stayed in scope. Keep tests and execution infrastructure under trusted review. Never interpret model prose or command output as validation authority.
 - The trusted syntax check emits a fixed diagnostic with an eligible filename and line when available. It withholds arbitrary Node exception text and source lines. The existing redaction still applies. A successful syntax check establishes parsing only. Select additional required operations where supported. Runner-side Salesforce validation remains unsupported.
-- No new objects, permission sets, tools, services outside Salesforce or persistent workspaces are required. No QA-driven revision loop is included.
+- No new objects, permission sets, tools, services outside Salesforce or persistent workspaces are required. The QA-driven revision loop is part of Step 7.6.
 
 ### Manual verification for Step 7.4
 

@@ -359,6 +359,7 @@ public with sharing class AIRunMonitoringService {
       );
     }
     result.putAll(attemptPage(runId, 1000000, 1000));
+    result.put('publication', publication(runId));
     List<AI_Step_Run__c> latest = [
       SELECT Tool_Trace__c, Status__c, Node_Key__c
       FROM AI_Step_Run__c
@@ -373,6 +374,59 @@ public with sharing class AIRunMonitoringService {
       result.put('toolStatus', latest[0].Status__c);
     }
     return result;
+  }
+  // Recorded result of the latest workflow publication step. No callout.
+  private static Map<String, Object> publication(Id runId) {
+    for (AI_Step_Run__c s : [
+      SELECT Node_Type__c, Output__c
+      FROM AI_Step_Run__c
+      WHERE
+        Run__c = :runId
+        AND Node_Type__c IN ('publishChanges', 'createPullRequest')
+        AND Status__c IN ('Completed', 'Failed')
+      WITH USER_MODE
+      ORDER BY Sequence__c DESC, Attempt_Number__c DESC
+      LIMIT 5
+    ]) {
+      if (s.Output__c == null)
+        continue;
+      Map<String, Object> meta = (Map<String, Object>) ((Map<String, Object>) JSON.deserializeUntyped(
+          s.Output__c
+        ))
+        .get('metadata');
+      Id version = (Id) meta?.get('publicationResultVersionId');
+      List<ContentVersion> files = [
+        SELECT VersionData
+        FROM ContentVersion
+        WHERE Id = :version
+        WITH USER_MODE
+      ];
+      if (version == null || files.isEmpty())
+        continue;
+      AIPublicationGate.Outcome o = (AIPublicationGate.Outcome) JSON.deserialize(
+        files[0].VersionData.toString(),
+        AIPublicationGate.Outcome.class
+      );
+      Map<String, Object> result = new Map<String, Object>{
+        'status' => o.status,
+        'branch' => o.publicationBranch,
+        'commit' => o.commitSha,
+        'number' => o.pullNumber,
+        'url' => o.pullUrl,
+        'error' => o.error
+      };
+      // A later status refresh can record a merge or close made on GitHub.
+      if (meta.get('pull') != null) {
+        AIGitPull.Result pull = (AIGitPull.Result) JSON.deserialize(
+          (String) meta.get('pull'),
+          AIGitPull.Result.class
+        );
+        result.put('pullStatus', pull.status);
+        result.put('checked', pull.synced);
+      }
+      return result;
+    }
+    return null;
   }
   @TestVisible
   private static Integer attemptLimit = 100;

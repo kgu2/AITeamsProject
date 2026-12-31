@@ -156,6 +156,30 @@
           </div>
           <p lwc:if={cancelPending} role="status">Cancellation requested</p>
           <section
+            lwc:if={run.publication}
+            class="slds-box slds-m-vertical_small slds-hyphenate"
+            aria-label="Publication"
+          >
+            <h3 class="slds-text-heading_small">
+              Publication · {run.publication.status}
+            </h3>
+            <p lwc:if={run.publication.url}>
+              <a
+                href={run.publication.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                >{run.publication.label}</a
+              >
+            </p>
+            <p lwc:if={run.publication.commit}>
+              Branch {run.publication.branch} · Commit {run.publication.commit}
+            </p>
+            <p lwc:if={run.publication.checked}>{run.publication.checked}</p>
+            <p lwc:if={run.publication.error} class="slds-text-color_error">
+              {run.publication.error}
+            </p>
+          </section>
+          <section
             lwc:if={run.qa}
             class="slds-box slds-m-vertical_small slds-hyphenate"
             aria-label="Independent QA"
@@ -292,8 +316,8 @@
             </ol>
           </section>
           <p>
-            {run.workflow} · {plan.version} · {run.Status__c} · Current node
-            {run.Current_Node_Key__c}
+            {run.workflow} · {plan.version} · {run.Status__c} · Current step
+            {run.step}
           </p>
           <p>
             Started {run.start} · Finished {run.end} · Elapsed {run.duration}

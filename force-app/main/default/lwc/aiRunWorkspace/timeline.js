@@ -31,6 +31,31 @@ export function usage(row) {
     )
     .join(" · ");
 }
+// Name the step and agent instead of the internal workflow step ID.
+export function currentStep(run, plan) {
+  const node = plan?.nodes.find((n) => n.id === run.Current_Node_Key__c);
+  if (!node) return run.Current_Node_Key__c;
+  const name = node.label || node.id;
+  return node.agent ? `${name} (${node.agent})` : name;
+}
+export function publicationView(data, run, plan) {
+  if (!data) {
+    if (!plan?.nodes.some((n) => n.type === "publishChanges")) return null;
+    return {
+      status: ["In Progress", "Waiting for Approval"].includes(run.Status__c)
+        ? "Not published. Waits for final approval."
+        : "Nothing was published"
+    };
+  }
+  const pull = data.pullStatus && `Pull request ${data.pullStatus}`;
+  return {
+    ...data,
+    status: pull || data.status,
+    label: data.url && `Open pull request #${data.number}`,
+    checked:
+      data.checked && `Pull request status as of ${stamp(data.checked)}`
+  };
+}
 function link(id) {
   return /^068[a-zA-Z0-9]{15}$/.test(id || "")
     ? "/sfc/servlet.shepherd/version/download/" + id

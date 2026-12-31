@@ -1,8 +1,8 @@
 @IsTest
-private class AIPublicationGateTest {
+public class AIPublicationGateTest {
   private static final String BASE = 'a'.repeat(40), REV = 'd'.repeat(40);
   // The feedback workflow, followed by publication and a pull request.
-  private static String graph() {
+  public static String graph() {
     return AIFeedbackTest.GRAPH.replace(
         '"approved":"done"',
         '"approved":"publish"'
@@ -46,7 +46,7 @@ private class AIPublicationGateTest {
   }
   // One execution of the current step. Records what reached GitHub.
   @future(callout=true)
-  private static void go(String scenario, String expected) {
+  public static void go(String scenario, String expected) {
     AIWorkflowDispatcher.simulate = true;
     Id run = saved().run;
     Api mock = new Api();
@@ -210,7 +210,7 @@ private class AIPublicationGateTest {
       Assert.isTrue(e.getMessage().contains('already published'));
     }
   }
-  private static List<AIPublicationGate.Outcome> results() {
+  public static List<AIPublicationGate.Outcome> results() {
     List<AIPublicationGate.Outcome> found = new List<AIPublicationGate.Outcome>();
     for (ContentVersion v : [
       SELECT VersionData

@@ -805,3 +805,44 @@ it("separates current from historical results across feedback cycles", async () 
   await flush();
   expect(detail).toHaveBeenLastCalledWith({ runId: "r", includePlan: true });
 });
+it("names the active agent and shows publication state without opening a step", async () => {
+  const plan = {
+    nodes: [
+      { id: "ba", label: "Analyst", agent: "business_analyst", targets: [] },
+      { id: "publish", type: "publishChanges" }
+    ]
+  };
+  detail.mockResolvedValue({ ...data, plan });
+  await select();
+  const publication = () =>
+    root.querySelector('[aria-label="Publication"]').textContent;
+  expect(root.textContent).toContain("Analyst (business_analyst)");
+  expect(publication()).toContain("Waits for final approval");
+  detail.mockResolvedValue({
+    ...done,
+    plan,
+    publication: {
+      status: "Pull request open",
+      pullStatus: "Draft",
+      number: 7,
+      url: "https://github.com/org/demo/pull/7",
+      branch: "agentops/q/r",
+      commit: "abc"
+    }
+  });
+  btn("Refresh").click();
+  await flush();
+  await flush();
+  expect(publication()).toContain("Pull request Draft");
+  expect(publication()).toContain("Open pull request #7");
+  detail.mockResolvedValue({
+    ...done,
+    run: { ...row, Status__c: "Failed" },
+    plan,
+    publication: { status: "Failed", error: "Target branch changed" }
+  });
+  btn("Refresh").click();
+  await flush();
+  await flush();
+  expect(publication()).toContain("Target branch changed");
+});

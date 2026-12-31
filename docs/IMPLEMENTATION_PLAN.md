@@ -37,6 +37,19 @@ See [Step 6.6 validation and acceptance](sprint-6-validation.md) for the regress
 
 - [x] 6.5 [Context versioning and traceability](context-traceability.md). Preserve baseline and artifact identities, record bounded execution evidence, display it in Run Monitoring and block publication on target drift.
 
+## Sprint 7
+
+See the [Sprint 7 review](SPRINT_7_REVIEW.md) for evidence, limits and open items.
+
+- [x] 7.1 Isolated execution on GitHub Actions.
+- [x] 7.2 Controlled file modification.
+- [x] 7.3 Allowlisted commands and tests.
+- [x] 7.4 Automatic Developer corrections. Verified with fixtures only.
+- [x] 7.5 Independent QA execution.
+- [x] 7.6 Agent feedback and revision loops.
+- [x] 7.7 Final approval and automated publication. Verified with fixtures only.
+- [ ] 7.8 End-to-end testing and closure. One live run through final approval, publication and a pull request is still required.
+
 ## Sprint 5 step 5.9.1
 
 [Automated test failure remediation](remediation.md) adds an opt-in corrective cycle after verified CI failure. Preserve v5 and configure a separate draft for controlled verification. No automatic merging.

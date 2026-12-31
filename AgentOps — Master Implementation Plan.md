@@ -1,4 +1,4 @@
-**Current sprint: 5 — GitHub integration, awaiting manual acceptance.** Steps 5.1 through 5.10 are implemented and deployed to agentops-dev. See the [Sprint 5 review](docs/SPRINT_5_REVIEW.md) for evidence and open tests. Formal acceptance of Sprints 3 and 4 is still open in their [own](docs/SPRINT_3_REVIEW.md) [reviews](docs/SPRINT_4_REVIEW.md). Checked items are implemented and tested. Notes mark anything not verified live.
+**Current sprint: 7 — Autonomous execution and publication, not closed.** Steps 7.1 through 7.7 are implemented and deployed to agentops-dev. Live final approval and publication are still open. See the [Sprint 7 review](docs/SPRINT_7_REVIEW.md). Sprint 5 also awaits manual acceptance. See the [Sprint 5 review](docs/SPRINT_5_REVIEW.md) for evidence and open tests. Formal acceptance of Sprints 3 and 4 is still open in their [own](docs/SPRINT_3_REVIEW.md) [reviews](docs/SPRINT_4_REVIEW.md). Checked items are implemented and tested. Notes mark anything not verified live.
 
 # Architecture and scope
 
@@ -187,13 +187,13 @@ Unchecked items below are still open. Later sprints delivered the rest.
 
 # Sprint 7 — Review and automated PRs
 
-- [ ] Configure Reviewer and Release agents; capture findings and PR summary.
+- [x] Configure Reviewer agents; capture findings and PR summary. The PR summary is built from verified evidence, so no Release agent is used.
 
-- [ ] Add implementation approval bound to exact tested commit SHA.
+- [x] Add implementation approval bound to the exact tested implementation: base commit, patch hash and expected tree. The commit is created after approval and compared with them.
 
-- [ ] Implement idempotent GitHub PR creation and status tracking.
+- [x] Implement idempotent GitHub PR creation and status tracking. The Step 7.7 path is not yet verified live.
 
-- [ ] Enforce required checks and branch protection; human merge only.
+- [ ] Enforce required checks and branch protection; human merge only. AgentOps enforces its own checks and never merges. The sandbox main branch has no protection rule in GitHub.
 
 - [ ] Demonstrate requirement-to-PR flow with audit trail.\
   **Exit:** A tested, reviewed and human-approved feature produces a GitHub PR. MVP 2 complete.

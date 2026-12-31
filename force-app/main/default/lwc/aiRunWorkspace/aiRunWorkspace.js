@@ -11,6 +11,8 @@ import { ShowToastEvent } from "lightning/platformShowToastEvent";
 import {
   timeline,
   feedbackView,
+  currentStep,
+  publicationView,
   stamp,
   elapsed,
   version,
@@ -367,6 +369,8 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
           url: "/sfc/servlet.shepherd/version/download/" + id
         }));
     this.run = {
+      step: currentStep(r, this.plan),
+      publication: publicationView(d.publication, r, this.plan),
       feedback: feedbackView(d.feedback, this.plan),
       qa: qa && {
         ...qa,

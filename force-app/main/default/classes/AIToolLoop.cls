@@ -214,11 +214,11 @@ public with sharing class AIToolLoop {
           if (s.inspected != true) {
             // Do not ask for a final proposal until the tool loop has real evidence.
             request.toolChoice = 'required';
-            request.instructions += '\nFirst inspect the pinned repository using an authorized listing or file read. Choose a relevant directory or file. Do not propose changes in this round.';
+            request.instructions += '\nFirst inspect the pinned repository using an authorized listing or file read. Choose a relevant directory or file. Respond with a tool call only. The change set is requested in the next response, after the result arrives.';
           } else {
             request.responseFormat = AIChangeSet.responseFormat();
             request.instructions +=
-              '\nPropose only the complete files explicitly requested. Use the supplied change-set schema. Publication is handled separately after approval. Read existing files before changing them and use verified original blob SHAs for UPDATE and DELETE. For CREATE include complete content and set originalSha to null. For DELETE set content to null. Do not invent hashes or new tasks. Use a short ID such as docs-01, a printable ASCII commit subject, and nonblank summary, tests and limitations strings. Describe manual checks in tests. If there are no known limitations say so. Do not add test files unless requested. Return 1-5 changes. If evidence is missing, request the relevant authorized reads. For CREATE, a missing destination is expected. A documentation-only CREATE is complete with just the requested file. Missing parent directories are allowed. Preserve exact text and final newline. No application code, unit tests or additional documentation are required for that task. Describe manual verification in tests without claiming execution. Use the response schema even when design examples use other keys. Only if blocked, set files to null and set limitations to exactly one of these reason codes: ' +
+              '\nRepository inspection is complete and the change set is requested now. The earlier instruction to respond with a tool call only no longer applies and is not a blocker. Propose only the complete files explicitly requested. Use the supplied change-set schema. Publication is handled separately after approval. Read existing files before changing them and use verified original blob SHAs for UPDATE and DELETE. For CREATE include complete content and set originalSha to null. For DELETE set content to null. Do not invent hashes or new tasks. Use a short ID such as docs-01, a printable ASCII commit subject, and nonblank summary, tests and limitations strings. Describe manual checks in tests. If there are no known limitations say so. Do not add test files unless requested. Return 1-5 changes. If evidence is missing, request the relevant authorized reads. For CREATE, a missing destination is expected. A documentation-only CREATE is complete with just the requested file. Missing parent directories are allowed. Preserve exact text and final newline. No application code, unit tests or additional documentation are required for that task. Describe manual verification in tests without claiming execution. Use the response schema even when design examples use other keys. Only if blocked, set files to null and set limitations to exactly one of these reason codes: ' +
               String.join(new List<String>(BLOCKERS.keySet()), ', ') +
               '. On revision return only the replacement proposal without prior evidence.';
           }
@@ -510,7 +510,7 @@ public with sharing class AIToolLoop {
     );
     require(
       String.isNotBlank(response.continuation) &&
-      !AIRepositoryPolicy.sensitive(response.continuation),
+      !AIRepositoryPolicy.sensitive(readable(response.continuation)),
       'UNSAFE_CONTINUATION'
     );
     for (LLMResponse.ToolCall call : response.calls) {
@@ -749,5 +749,25 @@ public with sharing class AIToolLoop {
       s.cursor = 0;
     }
     return pause(0);
+  }
+  // Encrypted reasoning is random text that nobody can read here. It can match a
+  // credential pattern by chance, so only the readable fields are screened.
+  @TestVisible
+  private static String readable(String continuation) {
+    Object items;
+    try {
+      items = JSON.deserializeUntyped(continuation);
+    } catch (JSONException e) {
+      return continuation;
+    }
+    if (!(items instanceof List<Object>))
+      return continuation;
+    for (Object item : (List<Object>) items)
+      if (
+        item instanceof Map<String, Object> &&
+        ((Map<String, Object>) item).get('type') == 'reasoning'
+      )
+        ((Map<String, Object>) item).remove('encrypted_content');
+    return JSON.serialize(items);
   }
 }

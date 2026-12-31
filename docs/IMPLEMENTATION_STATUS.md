@@ -1,5 +1,106 @@
 # AgentOps implementation status
 
+## Step 7.8 end-to-end testing and closure
+
+[Sprint 7 review](SPRINT_7_REVIEW.md) · **Sprint 7 is not closed**
+
+The review found no broken transition or approval bypass. It led to one lifecycle test, a Publication section and clearer current step in Run Monitoring, and two corrections in AIToolLoop: a secret scan that misread encrypted reasoning, and a prompt that could make the Developer decline its task.
+
+All 301 Apex tests passed on the deployed code across two runs. The first (`707aj00001eUOx0`) reached the daily file limit of the org, and the 13 affected classes passed 112/112 when repeated (`707aj00001eUpSc`). Lightning tests passed 111/111, ESLint had no findings and the workflow runner tests passed 51/51.
+
+Deployments to myOrg: `0Afaj00000wvfzXCAQ` (5/5), `0Afaj00000ww2CvCAI` (2/2) and `0Afaj00000wwBw9CAE` (29/29). No object, permission or credential changed.
+
+Open: live final approval, publication and pull request. RUN-000037 waits at a renewed design approval.
+
+<details>
+<summary>Step 7.8 file inventory</summary>
+
+Created in AITeamsProject
+
+- `docs/SPRINT_7_REVIEW.md`
+- `force-app/main/default/classes/AILifecycleTest.cls`
+- `force-app/main/default/classes/AILifecycleTest.cls-meta.xml`
+
+Modified in AITeamsProject
+
+- `AgentOps — Master Implementation Plan.md`
+- `docs/IMPLEMENTATION_PLAN.md`
+- `docs/IMPLEMENTATION_STATUS.md`
+- `docs/sprint-7.md`
+- `force-app/main/default/classes/AIFeedbackTest.cls`
+- `force-app/main/default/classes/AIPublicationGateTest.cls`
+- `force-app/main/default/classes/AIRunMonitoringService.cls`
+- `force-app/main/default/classes/AIToolLoop.cls`
+- `force-app/main/default/classes/AIToolLoopTest.cls`
+- `force-app/main/default/lwc/aiRunWorkspace/__tests__/monitor.test.js`
+- `force-app/main/default/lwc/aiRunWorkspace/aiRunWorkspace.html`
+- `force-app/main/default/lwc/aiRunWorkspace/aiRunWorkspace.js`
+- `force-app/main/default/lwc/aiRunWorkspace/timeline.js`
+
+The separate agentops-sandbox repository has no changes.
+
+</details>
+
+## Step 7.7 final approval and automated publication
+
+[Configuration, checks and manual verification](sprint-7.md) · [Example workflow](workspace-publication.json)
+
+A final approval is bound to one exact implementation and its validation, QA and review evidence. Publication to a feature branch and a draft pull request then follow automatically and are compared with the approved content. AgentOps does not merge.
+
+Salesforce validation `0Afaj00000wvp2oCAA` passed 299/299 Apex tests with no coverage warnings. AIPublicationGate has 98% coverage. Deployment `0Afaj00000wvwKPCAY` passed 25/25. No object, permission or credential changed.
+
+Publication has not run live with this code. See the [open item](SPRINT_7_REVIEW.md#outstanding-issues).
+
+<details>
+<summary>Step 7.7 file inventory</summary>
+
+Created in AITeamsProject
+
+- `docs/workspace-publication.json`
+- `force-app/main/default/classes/AIPublicationGate.cls`
+- `force-app/main/default/classes/AIPublicationGate.cls-meta.xml`
+- `force-app/main/default/classes/AIPublicationGateTest.cls`
+- `force-app/main/default/classes/AIPublicationGateTest.cls-meta.xml`
+
+Modified in AITeamsProject
+
+- `docs/ARCHITECTURE.md`
+- `docs/DECISIONS.md`
+- `docs/github-publication.md`
+- `docs/github-pull-requests.md`
+- `docs/sprint-7.md`
+- `force-app/main/default/classes/AIApprovalController.cls`
+- `force-app/main/default/classes/AIApprovalIntegrationTest.cls`
+- `force-app/main/default/classes/AIApprovalNodeHandler.cls`
+- `force-app/main/default/classes/AIApprovalService.cls`
+- `force-app/main/default/classes/AICiTest.cls`
+- `force-app/main/default/classes/AIDebugCycle.cls`
+- `force-app/main/default/classes/AIFeedback.cls`
+- `force-app/main/default/classes/AIFeedbackTest.cls`
+- `force-app/main/default/classes/AIGitAction.cls`
+- `force-app/main/default/classes/AIGitPublication.cls`
+- `force-app/main/default/classes/AIGitPublicationTest.cls`
+- `force-app/main/default/classes/AIGitPull.cls`
+- `force-app/main/default/classes/AIGitPullTest.cls`
+- `force-app/main/default/classes/AINodeResult.cls`
+- `force-app/main/default/classes/AIQualityGate.cls`
+- `force-app/main/default/classes/AIRemediationTest.cls`
+- `force-app/main/default/classes/AIRevisionTest.cls`
+- `force-app/main/default/classes/AIRunMonitoringService.cls`
+- `force-app/main/default/classes/AIRunService.cls`
+- `force-app/main/default/classes/AIWorkflowValidator.cls`
+- `force-app/main/default/classes/AIWorkspaceInspectionTest.cls`
+- `force-app/main/default/lwc/aiApprovalReview/__tests__/review.test.js`
+- `force-app/main/default/lwc/aiApprovalReview/aiApprovalReview.html`
+- `force-app/main/default/lwc/aiApprovalReview/aiApprovalReview.js`
+- `force-app/main/default/lwc/aiRunWorkspace/__tests__/monitor.test.js`
+- `force-app/main/default/lwc/aiRunWorkspace/aiRunWorkspace.html`
+- `force-app/main/default/lwc/aiRunWorkspace/aiRunWorkspace.js`
+
+The separate agentops-sandbox repository has no changes.
+
+</details>
+
 ## Step 7.6 agent feedback and revision loops
 
 [Configuration, limits and manual verification](sprint-7.md#step-76--agent-feedback-and-revision-loops) · [Example workflow](workspace-feedback.json)
