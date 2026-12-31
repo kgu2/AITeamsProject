@@ -4,7 +4,7 @@
 
 [Inspection workflow, setup and verification](sprint-7.md) implemented. Salesforce validation-only job `0Afaj00000wtkonCAA` passed 98/98 tests with no coverage warnings. No deployment occurred. YAML parsing, Bash syntax and five local input and HEAD checks passed.
 
-`agentops-sandbox` is the connected execution target. Workflow installation and live execution there remain unverified. The earlier remote check covered only `AITeamsProject`, the orchestration repository. See [repository roles](ARCHITECTURE.md#repository-roles).
+The inspection workflow was moved to the independent `kgu2/agentops-sandbox` checkout. Publication to GitHub and live execution are pending. See [repository roles](ARCHITECTURE.md#repository-roles).
 
 ## Step 6.6 integration review
 

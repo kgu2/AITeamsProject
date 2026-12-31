@@ -4,8 +4,8 @@
 
 | Repository | Role |
 | --- | --- |
-| `AITeamsProject` | Maintains the AgentOps orchestration platform, Salesforce metadata, Apex services and workflow templates. |
-| `agentops-sandbox` | Connected target for agent repository inspection, future code changes and test execution. Run live GitHub Actions verification here. |
+| `AITeamsProject` | Maintains the AgentOps orchestration platform, Salesforce metadata and Apex services. |
+| `agentops-sandbox` | Owns `.github/workflows/agentops-inspect.yml` and `agentops-ci.yml`. Use this independent Git repository for inspection, future code changes and test execution. |
 
 Resolve the execution target from the authorized Salesforce project configuration. For this project, verify that it points to `agentops-sandbox`. Never infer the target from the orchestration checkout's Git remote.
 
