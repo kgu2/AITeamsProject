@@ -75,6 +75,9 @@ export default class AiWorkflowNodeEditor extends LightningElement {
       this.node.type === "publishChanges"
     );
   }
+  get validationOperations() {
+    return this.cfg.validation || "";
+  }
   get applying() {
     return this.cfg.inspect && this.cfg.changeSetSourceNodeId !== undefined;
   }

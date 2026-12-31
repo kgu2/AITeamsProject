@@ -1,5 +1,6 @@
 public with sharing class AIGitHubToolHandler implements AIToolHandler {
   private static final Map<String, String> keys = new Map<String, String>{
+    'request_validation' => 'operation',
     'list_files' => 'path',
     'read_file' => 'path',
     'search_code' => 'query',
@@ -21,6 +22,7 @@ public with sharing class AIGitHubToolHandler implements AIToolHandler {
     Boolean search = d.name == 'search_code';
     Boolean mandatory =
       search ||
+      d.name == 'request_validation' ||
       d.name == 'read_file' ||
       d.name == 'github_read_file';
     if (
@@ -230,6 +232,8 @@ public with sharing class AIGitHubToolHandler implements AIToolHandler {
       );
     }
     String name = invocation.name;
+    if (name == 'request_validation')
+      return AIRunService.validationTool(invocation);
     if (
       invocation.projectRevision != null &&
       !invocation.projectRevision.equals(c.revision)

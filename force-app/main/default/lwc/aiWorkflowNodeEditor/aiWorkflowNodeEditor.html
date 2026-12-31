@@ -47,7 +47,7 @@
       <template lwc:if={cfg.inspect}>
         <p>
           Uses the project's approved inspection workflow with correlation. No
-          tests or publication.
+          publication.
         </p>
         <label lwc:if={applying}
           >Developer change-set source
@@ -70,6 +70,20 @@
               {agent.label} ({agent.id})
             </option>
           </select>
+        </label>
+        <label lwc:if={applying}
+          >Validation operations (optional)
+          <input
+            class="slds-input"
+            name="validation"
+            maxlength="96"
+            value={validationOperations}
+            placeholder="syntax,?lint"
+            onchange={ciOption}
+          />
+          Enter comma-separated IDs without spaces. Use install first, then
+          build, unit, lint, analyze or syntax. Prefix an optional Developer
+          request with ?. Leave blank to apply only.
         </label>
       </template>
     </template>

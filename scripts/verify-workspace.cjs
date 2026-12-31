@@ -159,7 +159,151 @@ function exercise(t, files, options = {}) {
       assert.equal(git(["ls-files", "--", f.path]), "");
     else assert.equal(git(["show", ":" + f.path]), f.content);
   }
+  return { tmp, env, patch, result };
 }
+// Reuse the real patch generator, then replay in a second checkout.
+// Docker isn't required locally. Substitute fixed child fixtures at the process
+// boundary; never execute scripts or dependencies from the project on the host.
+const validationScript = yaml.jobs.inspect.steps.find(
+  (s) => s.name === "Validate verified implementation"
+).run;
+assert.equal(
+  hash(validationScript),
+  "b235b63d8fe332179cdfbe7712822653f192b00fcf099941c5b290c6bf6e3598"
+);
+const validator = validationScript
+  .split("<<'VALIDATION_NODE'\n")[1]
+  .split("\nVALIDATION_NODE")[0];
+function checkValidation(t, keys, scenario = "ok") {
+  const { tmp, env, patch, result } = exercise(t, [
+    create(
+      "probe.test.js",
+      scenario === "invalid" ? "const = ;" : "const ok = 1;\n"
+    )
+  ]);
+  delete env.NODE_TEST_CONTEXT;
+  const cwd = path.join(tmp, "second");
+  fs.mkdirSync(cwd);
+  const run = (args) => execFileSync("git", args, { env, cwd, stdio: "pipe" });
+  run(["init", "-q"]);
+  run(["-c", "core.hooksPath=" + tmp, "checkout", "-q", "--detach", base]);
+  const plan = {
+    versionId: "068" + "a".repeat(15),
+    stepId: "b".repeat(18),
+    implementationHash: scenario === "hash" ? "a".repeat(64) : hash(patch),
+    treeSha: scenario === "tree" ? "f".repeat(40) : result.treeSha,
+    repositoryId: "14",
+    baseCommit: base,
+    operations: keys
+  };
+  const validation = JSON.stringify({
+    plan,
+    patch: Buffer.from(patch).toString("base64")
+  });
+  fs.writeFileSync(
+    env.GITHUB_EVENT_PATH,
+    JSON.stringify({ inputs: { validation } })
+  );
+  const resultFile = path.join(tmp, "inspection", "result.json");
+  fs.writeFileSync(
+    resultFile,
+    JSON.stringify({
+      status: "success",
+      checkedOutSha: base,
+      runId: env.RUN,
+      correlation: env.EXECUTION,
+      repository: env.GITHUB_REPOSITORY,
+      workflowRunId: "702"
+    })
+  );
+  fs.writeFileSync(
+    path.join(cwd, "safe.test.cjs"),
+    "require('node:test')('sample',()=>{require('node:assert/strict').equal(1," +
+      (scenario === "failedTest" ? "2" : "1") +
+      ")});"
+  );
+  const fixture = [
+    "const scenario=" + JSON.stringify(scenario) + ";",
+    "const original=capture;",
+    "const config=read;",
+    "read=name=>name==='package.json'? JSON.stringify({scripts:{build:'untrusted',lint:'untrusted'}}):config(name);",
+    "capture=async(program,args,ms)=>{",
+    "if(program!=='docker')throw Error();",
+    "if(args[0]==='pull'||args[0]==='rm')return {code:0};",
+    "must(args.includes('--network=none') && args.includes('--read-only') && args.includes('--user=1000:1000') && !args.includes('--privileged'));",
+    "must(!args.join(' ').includes('untrusted') && !args.join(' ').includes('GITHUB_'));",
+    "if(scenario==='timeout')return original(process.execPath,['-e','setTimeout(()=>{},5000)'],30);",
+    "if(scenario==='infra')return {code:125};",
+    "if(scenario==='streams')return original(process.execPath,['-e',\"console.log('a '.repeat(6000));console.error('Authorization: Bearer fake')\"],ms);",
+    "if(args.includes('--test-reporter=junit'))return original(process.execPath,['--test','--test-reporter=junit','safe.test.cjs'],ms);",
+    "if(args.includes('build'))return original(process.execPath,['-e','process.exit(2)'],ms);",
+    "must(args.includes(syntax));",
+    "return original(process.execPath,['-e', 'process.chdir('+JSON.stringify(source)+');'+syntax],ms);",
+    "};",
+    "main();"
+  ].join("\n");
+  const child = spawnSync(process.execPath, ["--input-type=commonjs"], {
+    env,
+    cwd,
+    input: validator.replace(/main\(\);\s*$/, () => fixture),
+    encoding: "utf8",
+    timeout: 20000
+  });
+  assert.equal(child.stdout, "");
+  assert.equal(child.stderr, "");
+  const evidence = JSON.parse(fs.readFileSync(resultFile));
+  assert.equal(child.status, evidence.status === "success" ? 0 : 1);
+  if (evidence.validation) {
+    assert.equal(evidence.validation.versionId, plan.versionId);
+    assert.deepEqual(
+      evidence.validation.operations.map((r) => r.operation),
+      keys
+    );
+  }
+  return evidence;
+}
+test("verified reconstruction, syntax and unit evidence", (t) => {
+  const r = checkValidation(t, ["syntax", "unit"]);
+  assert.equal(r.status, "success", JSON.stringify(r));
+  assert.equal(r.validation.operations[0].exitCode, 0);
+  assert.match(r.validation.operations[1].junit, /<testcase/);
+});
+for (const [name, key, scenario, status] of [
+  ["patch digest mismatch", "syntax", "hash", "infrastructure"],
+  ["wrong reconstructed tree", "syntax", "tree", "infrastructure"],
+  ["invalid syntax", "syntax", "invalid", "failed"],
+  ["failed build", "build", "build", "failed"],
+  ["failed unit test", "unit", "failedTest", "failed"],
+  ["process deadline", "lint", "timeout", "timeout"],
+  ["missing executable", "lint", "infra", "infrastructure"],
+  ["no approved Salesforce environment", "apex", "ok", "unsupported"],
+  ["undiscovered analysis command", "analyze", "ok", "unsupported"]
+])
+  test(name, (t) => {
+    const r = checkValidation(t, [key], scenario);
+    assert.equal(r.status, "failure");
+    assert.equal(r.validation.operations[0].status, status, JSON.stringify(r));
+  });
+test("no command input", (t) => {
+  const r = checkValidation(t, ["npm run build"]);
+  assert.equal(r.status, "failure");
+  assert.equal(r.validation, undefined);
+});
+test("bounded and filtered streams", (t) => {
+  const op = checkValidation(t, ["lint"], "streams").validation.operations[0];
+  assert.equal(op.truncated, true);
+  assert.equal(op.stdout.length, 1200);
+  assert.equal(op.stderr, "[redacted]");
+});
+test("missing lockfile blocks dependent operation", (t) => {
+  const r = checkValidation(t, ["install", "unit", "syntax"]);
+  assert.equal(r.errorCode, "VALIDATION_INCOMPLETE");
+  assert.deepEqual(
+    r.validation.operations.map((x) => x.status),
+    ["unsupported", "skipped", "passed"]
+  );
+});
+
 test("inspection only", (t) => exercise(t, [], { inspect: true }));
 test("create, update, delete and replay including empty files", (t) =>
   exercise(t, [

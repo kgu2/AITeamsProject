@@ -195,13 +195,19 @@ public with sharing class AICiConfig {
     if (cfg.get('inspect') == true) {
       AIChangeSet.check(
         (cfg.size() == 3 ||
-          (cfg.size() == 4 &&
+          ((cfg.size() == 4 ||
+          (cfg.size() == 5 && cfg.get('validation') instanceof String)) &&
           cfg.get('changeSetSourceNodeId') instanceof String)) &&
           cfg.get('mode') == 'DISPATCH_WORKFLOW' &&
           cfg.get('correlation') == true,
         'CI_INVALID_INSPECTION'
       );
       if (cfg.containsKey('changeSetSourceNodeId')) {
+        if (cfg.containsKey('validation'))
+          AIWorkspaceValidation.selected(
+            (String) cfg.get('validation'),
+            new Map<String, String>()
+          );
         String source = (String) cfg.get('changeSetSourceNodeId');
         AIChangeSet.check(
           d.getNode(source)?.type == 'agent',

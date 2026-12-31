@@ -138,6 +138,8 @@ it("configures verified application and preserves the source through a rename", 
   await edit(field("workspaceAction"), "apply");
   expect(field("sourceNodeId")).toBeNull();
   await edit(field("changeSetSourceNodeId"), "dev");
+  expect(field("validation").value).toBe("");
+  await edit(field("validation"), "syntax,?lint");
   await click('.split [data-index="1"]');
   await edit(field("id"), "producer");
   await click("[data-view=json]");
@@ -145,6 +147,7 @@ it("configures verified application and preserves the source through a rename", 
     inspect: true,
     mode: "DISPATCH_WORKFLOW",
     correlation: true,
+    validation: "syntax,?lint",
     changeSetSourceNodeId: "producer"
   });
 });

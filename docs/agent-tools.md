@@ -6,6 +6,10 @@ Open AgentOps → Agent Builder, select an agent, and use **Allowed tools**. Che
 
 AI_Agent__c.Tool_Configuration__c stores a JSON array of up to 32 distinct case-sensitive identifiers, maximum 4,096 characters. Blank and [] grant nothing. AIAgentTools validates changed assignments and does not block unrelated edits when a tool is retired. AgentExecutionService checks snapshot syntax. Standalone agent requests remain prompt-only. [Tool-enabled workflows](repository-tool-calling.md) can send repository data to the external model provider.
 
+## Validation requests
+
+The project-scoped `request_validation` grant accepts one operation ID. It records a request for the workflow's approved validation phase or reads a recorded result. It never invokes a shell or dispatches an Actions run directly. See [Step 7.3](sprint-7.md) for policy syntax, supported adapters and limits.
+
 ## Registry
 
 AI_Tool__mdt is Custom Metadata. The seven business objects and existing permission sets remain. AgentOps_Access grants metadata read access and already grants the configuration field and AgentBuilderController. Only listTools() exposes catalog data to Lightning. Configuration changes use Lightning Data Service field permissions and the existing LastModifiedDate guard.

@@ -36,6 +36,18 @@ public with sharing class AIRunService {
       return null;
     return active.repository;
   }
+  public static AIToolTypes.Result validationTool(
+    AIToolExecutor.Invocation invocation
+  ) {
+    return AIWorkspaceValidation.request(
+      active?.runId != null &&
+        active.runId == invocation.runId &&
+        active.claim?.Id == invocation.stepRunId
+        ? active
+        : null,
+      (String) invocation.args.get('operation')
+    );
+  }
   private static Boolean changing = false;
   public static Boolean changingRequirement() {
     return changing || AIApprovalService.isRouting();
@@ -562,6 +574,8 @@ public with sharing class AIRunService {
         }
       }
       if (r?.checkpoint == true) {
+        if (r.implementationPatch != null)
+          AIWorkspaceValidation.checkpoint(c, r);
         c.inputTokens += r.inputTokens;
         c.outputTokens += r.outputTokens;
         c.totalTokens += r.totalTokens;

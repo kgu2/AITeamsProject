@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomMetadata xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="http://soap.sforce.com/2006/04/metadata">
+    <label>request_validation</label>
+    <protected>false</protected>
+    <values>
+        <field>Tool_Name__c</field>
+        <value xsi:type="xsd:string">request_validation</value>
+    </values>
+    <values>
+        <field>Description__c</field>
+        <value xsi:type="xsd:string">Request one authorized operation after application or retrieve its untrusted evidence. Use install, build, unit, lint, analyze or syntax. Never submit command text.</value>
+    </values>
+    <values>
+        <field>Category__c</field>
+        <value xsi:type="xsd:string">GitHub</value>
+    </values>
+    <values>
+        <field>Handler_Key__c</field>
+        <value xsi:type="xsd:string">GITHUB</value>
+    </values>
+    <values>
+        <field>Input_Schema__c</field>
+        <value xsi:type="xsd:string">{"type":"object","properties":{"operation":{"type":"string"}},"required":["operation"],"additionalProperties":false}</value>
+    </values>
+    <values>
+        <field>Is_Active__c</field>
+        <value xsi:type="xsd:boolean">true</value>
+    </values>
+    <values>
+        <field>Requires_Approval__c</field>
+        <value xsi:type="xsd:boolean">false</value>
+    </values>
+    <values>
+        <field>Is_Read_Only__c</field>
+        <value xsi:type="xsd:boolean">true</value>
+    </values>
+    <values>
+        <field>Requires_Project__c</field>
+        <value xsi:type="xsd:boolean">true</value>
+    </values>
+</CustomMetadata>

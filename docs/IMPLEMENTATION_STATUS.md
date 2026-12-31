@@ -1,5 +1,9 @@
 # AgentOps implementation status
 
+## Step 7.3 controlled validation
+
+[Validation operations and verification](sprint-7.md) are opt-in after verified application. Salesforce validation-only job `0Afaj00000wtsnxCAA` passed 158/158 Apex tests with no coverage warnings. No metadata was deployed. Local tests passed 100/100 Lightning tests in 10 suites and 39/39 runner tests. The runner tests used real Git and fixture processes, with the Docker boundary substituted. The sandbox remote main stayed at `086a90f0bcae947735c583d67b132ad025326209` before and after testing. That remote lacks the updated workflow. Live success and failure, container isolation and dependency installation still need hosted verification.
+
 ## Step 7.2 verified workspace changes
 
 [Application and verification](sprint-7.md#step-72--apply-and-verify-a-developer-change-set) adds an optional action between Developer and QA. Use the [example definition](workspace-application.json) for a separate workflow. This preserves the original proposal, records the verified diff and manifest in the step report and saves a separate patch File.

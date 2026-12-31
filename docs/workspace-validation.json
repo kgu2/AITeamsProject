@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 1,
+  "startNode": "start",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "label": "Start",
+      "transitions": {
+        "success": "dev"
+      }
+    },
+    {
+      "id": "dev",
+      "type": "agent",
+      "agentKey": "developer",
+      "label": "Developer",
+      "transitions": {
+        "success": "apply",
+        "failure": "failed"
+      }
+    },
+    {
+      "id": "apply",
+      "type": "runAutomatedTests",
+      "label": "Apply and validate change set",
+      "config": {
+        "inspect": true,
+        "changeSetSourceNodeId": "dev",
+        "mode": "DISPATCH_WORKFLOW",
+        "correlation": true,
+        "validation": "syntax"
+      },
+      "transitions": {
+        "success": "qa"
+      }
+    },
+    {
+      "id": "qa",
+      "type": "agent",
+      "agentKey": "qa_engineer",
+      "label": "QA Engineer",
+      "transitions": {
+        "success": "review",
+        "failure": "failed"
+      }
+    },
+    {
+      "id": "review",
+      "type": "agent",
+      "agentKey": "code_reviewer",
+      "label": "Code Reviewer",
+      "transitions": {
+        "success": "done",
+        "failure": "failed"
+      }
+    },
+    {
+      "id": "done",
+      "type": "end",
+      "label": "Completed",
+      "outcome": "Completed"
+    },
+    {
+      "id": "failed",
+      "type": "end",
+      "label": "Failed",
+      "outcome": "Failed"
+    }
+  ]
+}

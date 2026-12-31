@@ -298,7 +298,8 @@ private class AIToolTest {
   static void discovery() {
     Id agent = context().agentId;
     Assert.areEqual(6, AIToolRegistry.authorized(agent).size());
-    Assert.areEqual(9, AgentBuilderController.listTools().size());
+    Assert.areEqual(10, AgentBuilderController.listTools().size());
+    Assert.isTrue(AIToolRegistry.lookup('request_validation').available());
     List<Map<String, Object>> functions = AIToolRegistry.functions(agent);
     Assert.areEqual(6, functions.size());
     Assert.isNotNull(functions[0].get('parameters'));

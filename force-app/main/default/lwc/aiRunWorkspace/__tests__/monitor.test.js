@@ -572,6 +572,23 @@ it("shows CI evidence and refreshes without a dispatch", async () => {
         phase: "FAILED",
         conclusion: "failure",
         failures: ["Unit / Assertions"],
+        plan: { versionId: "patch-version" },
+        execution: {
+          validation: {
+            operations: [
+              {
+                operation: "unit",
+                status: "failed",
+                durationMs: 100,
+                exitCode: 1,
+                stderr: "assertion failed",
+                junit:
+                  "<testsuites><!-- tests 2 --><!-- suites 0 --><!-- pass 1 --><!-- fail 1 --><!-- cancelled 0 --><!-- skipped 0 --><!-- todo 0 --><!-- duration_ms 100 --></testsuites>",
+                truncated: true
+              }
+            ]
+          }
+        },
         jobs: [{ id: 1, name: "Unit", steps: [] }]
       })
     )
@@ -580,6 +597,9 @@ it("shows CI evidence and refreshes without a dispatch", async () => {
   root.querySelector('[data-step="second"]').click();
   await flush();
   expect(root.textContent).toContain("Unit / Assertions");
+  expect(root.textContent).toContain("assertion failed");
+  expect(root.textContent).toContain("Exit code 1");
+  expect(root.textContent).toContain("Reported tests 2");
   btn("Refresh Test Status").click();
   await flush();
   expect(testStatus).toHaveBeenLastCalledWith({

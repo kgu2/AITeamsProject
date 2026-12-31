@@ -550,8 +550,23 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
   async getCI(runId, stepId, refresh) {
     const raw = await testStatus({ runId, stepId, refresh });
     const r = raw ? JSON.parse(raw) : { phase: "Awaiting first checkpoint" };
+    // Only show a complete Node JUnit summary. Never infer success from XML.
+    for (const op of r.execution?.validation?.operations || []) {
+      if (!op.junit) continue;
+      const counts =
+        /<!-- tests (\d+) -->\s*<!-- suites \d+ -->\s*<!-- pass (\d+) -->\s*<!-- fail (\d+) -->\s*<!-- cancelled (\d+) -->\s*<!-- skipped (\d+) -->\s*<!-- todo (\d+) -->\s*<!-- duration_ms [\d.]+ -->\s*<\/testsuites>\s*$/.exec(
+          op.junit
+        );
+      if (
+        counts &&
+        Number(counts[1]) ===
+          counts.slice(2).reduce((sum, count) => sum + Number(count), 0)
+      )
+        op.reported = `Reported tests ${counts[1]} · Passed ${counts[2]} · Failed ${counts[3]} · Cancelled ${counts[4]} · Skipped ${counts[5]} · Todo ${counts[6]}`;
+    }
     return {
       ...r,
+      execution: r.execution || {},
       artifacts: r.artifacts || [],
       mode: r.mode,
       summary: (r.failures || []).join(" / "),

@@ -29,6 +29,7 @@ public with sharing class AICiGate {
     public Integer attempt, prNumber, polls = 0, retries = 0;
     public Datetime since, deadline, checked, nextPoll, started, finished;
     public Boolean inspection;
+    public AIWorkspaceValidation.Plan plan;
     public String sourceNode, sourceHash;
     public Id sourceStep;
     public AIWorkspaceInspection.Result execution;
@@ -576,10 +577,49 @@ public with sharing class AICiGate {
     if (r.deadline <= AIWorkflowDispatcher.clockNow())
       return finish(r, 'CI_TIMEOUT', 'Monitoring failure');
     r.execution = execution;
+    if (r.plan != null) {
+      AINodeResult validated = finish(
+        r,
+        passed(data) ? null : execution.errorCode,
+        passed(data) ? 'Validation passed' : 'Validation did not pass'
+      );
+      execution.diff = null;
+      validated.metadata.put(
+        'implementationVersionId',
+        String.valueOf(r.plan.versionId)
+      );
+      validated.metadata.put(
+        'applicationReportId',
+        String.valueOf(r.plan.applicationReport)
+      );
+      return validated;
+    }
     if (passed(data)) {
       AINodeResult success = finish(r, null, 'Workflow succeeded');
       if (execution?.diff != null) {
         success.implementationPatch = execution.diff;
+        String policy = (String) c.workflow.getNode(c.currentNode)
+          .config.get('validation');
+        if (policy != null) {
+          // Commit the verified File and a fresh correlation before the second dispatch.
+          Report next = initialize(c, null);
+          next.deadline = r.deadline;
+          next.earlierRuns.add(r.externalId);
+          next.plan = new AIWorkspaceValidation.Plan();
+          next.plan.operations = AIWorkspaceValidation.selected(
+            policy,
+            c.metadata
+          );
+          next.plan.stepId = r.stepId;
+          next.plan.repositoryId = r.repositoryId;
+          next.plan.implementationHash = execution.implementationHash;
+          next.plan.treeSha = execution.treeSha;
+          next.plan.baseCommit = r.published;
+          c.ci = next;
+          success.checkpoint = true;
+          success.delayMinutes = 0;
+          return success;
+        }
         // The File-backed step output holds the diff. Keep checkpoints small.
         execution.diff = null;
       }

@@ -6,10 +6,14 @@ public with sharing class AIToolExecutor {
     public String projectRevision { get; private set; }
     public String name { get; private set; }
     public Id projectId { get; private set; }
+    public Id runId { get; private set; }
+    public Id stepRunId { get; private set; }
     public Map<String, Object> args { get; private set; }
     private Invocation(AIToolTypes.Request req, AIToolTypes.Context ctx) {
       name = req.name;
       projectId = ctx.projectId;
+      runId = ctx.runId;
+      stepRunId = ctx.stepRunId;
       if (ctx.runId != null) {
         AIToolLoop.Snapshot snap = AIRunService.toolSnapshot(ctx);
         commitSha = snap.commitSha;

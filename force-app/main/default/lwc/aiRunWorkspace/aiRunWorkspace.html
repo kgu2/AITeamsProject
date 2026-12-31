@@ -289,7 +289,29 @@
                   {artifact.ci.maxCorrections} &middot;
                   {artifact.ci.classification}
                 </p>
-                <p>Published {artifact.ci.published}</p>
+                <template lwc:if={artifact.ci.plan}>
+                  <p>Validation · patch {artifact.ci.plan.versionId}</p>
+                  <p>Base {artifact.ci.published}</p>
+                  <template lwc:if={artifact.ci.execution.validation}>
+                    <template
+                      for:each={artifact.ci.execution.validation.operations}
+                      for:item="op"
+                    >
+                      <details key={op.operation}>
+                        <summary>
+                          {op.operation} · {op.status} · {op.durationMs} ms
+                        </summary>
+                        <p>Exit code {op.exitCode}</p>
+                        <p lwc:if={op.reported}>{op.reported}</p>
+                        <p lwc:if={op.truncated}>Output truncated</p>
+                        <pre>{op.stdout}</pre>
+                        <pre>{op.stderr}</pre>
+                        <pre lwc:if={op.junit}>{op.junit}</pre>
+                      </details>
+                    </template>
+                  </template>
+                </template>
+                <p lwc:else>Commit {artifact.ci.published}</p>
                 <p>GitHub run SHA {artifact.ci.tested}</p>
                 <p lwc:if={artifact.ci.prNumber}>
                   PR #{artifact.ci.prNumber} &middot; Merge context

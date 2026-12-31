@@ -40,7 +40,18 @@ public class AIWorkspaceInspectionTest {
           req.getBody(),
           AICiApi.Dispatch.class
         );
-        if (report.sourceNode != null) {
+        if (report.plan != null) {
+          Assert.isFalse(payload.inputs.containsKey('artifact'));
+          Map<String, Object> input = (Map<String, Object>) JSON.deserializeUntyped(
+            payload.inputs.get('validation')
+          );
+          Assert.areEqual(
+            report.plan.implementationHash,
+            AIChangeSet.hash(
+              EncodingUtil.base64Decode((String) input.get('patch')).toString()
+            )
+          );
+        } else if (report.sourceNode != null) {
           Assert.areEqual(
             String.valueOf(report.artifactVersion),
             payload.inputs.get('source_version')
@@ -53,9 +64,13 @@ public class AIWorkspaceInspectionTest {
           Assert.isFalse(payload.inputs.containsKey('artifact'));
         res.setStatusCode(204);
         res.setBody('');
-      } else if (path.contains('/runs?') || path.endsWith('/runs/700')) {
+      } else if (
+        path.contains('/runs?') ||
+        path.endsWith('/runs/700') ||
+        path.endsWith('/runs/702')
+      ) {
         AICiApi.RunData data = new AICiApi.RunData();
-        data.id = 700;
+        data.id = report.plan == null ? 700 : 702;
         data.workflow_id = 42;
         data.repository = new AIGitHubService.Repository();
         data.repository.id = 14;
@@ -63,7 +78,7 @@ public class AIWorkspaceInspectionTest {
         data.head_branch = 'main';
         data.head_sha = report.published;
         data.display_title = report.correlation;
-        data.created_at = System.now();
+        data.created_at = report.since.addSeconds(1);
         data.run_attempt = 1;
         data.event = 'workflow_dispatch';
         data.status = mode == 'queued' ||
@@ -88,7 +103,9 @@ public class AIWorkspaceInspectionTest {
         res.setBody('{"total_count":0,"jobs":[]}');
       else if (path.contains('/artifacts?'))
         res.setBody(
-          '{"total_count":1,"artifacts":[{"id":21,"name":"agentops-result-700","expired":false,"size_in_bytes":400}]}'
+          '{"total_count":1,"artifacts":[{"id":21,"name":"agentops-result-' +
+            (report.plan == null ? '700' : '702') +
+            '","expired":false,"size_in_bytes":400}]}'
         );
       else if (path.endsWith('/artifacts/21/zip')) {
         res.setStatusCode(302);
@@ -110,7 +127,39 @@ public class AIWorkspaceInspectionTest {
         result.startedAt = System.now();
         result.completedAt = System.now();
         Compression.ZipWriter writer = new Compression.ZipWriter();
-        if (report.sourceNode != null) {
+        if (report.plan != null) {
+          result.workflowRunId = '702';
+          result.startedAt = report.since.addSeconds(1);
+          result.completedAt = report.since.addSeconds(2);
+          AIWorkspaceValidation.Evidence v = new AIWorkspaceValidation.Evidence();
+          result.validation = v;
+          v.versionId = String.valueOf(report.plan.versionId);
+          v.stepId = String.valueOf(report.stepId);
+          v.implementationHash = mode == 'wrongHash'
+            ? 'f'.repeat(64)
+            : report.plan.implementationHash;
+          v.treeSha = report.plan.treeSha;
+          v.repositoryId = report.repositoryId;
+          v.baseCommit = report.published;
+          v.operations = new List<AIWorkspaceValidation.Operation>();
+          for (String key : report.plan.operations) {
+            AIWorkspaceValidation.Operation op = new AIWorkspaceValidation.Operation();
+            op.operation = key;
+            op.exitCode = 0;
+            op.durationMs = 50;
+            op.stdout = 'checked';
+            op.stderr = '';
+            op.truncated = false;
+            op.status = 'passed';
+            if (key == 'unit' && (mode == 'failure' || mode == 'falsePass')) {
+              op.exitCode = 1;
+              op.status = 'failed';
+              if (mode == 'failure')
+                result.errorCode = 'VALIDATION_FAILED';
+            }
+            v.operations.add(op);
+          }
+        } else if (report.sourceNode != null) {
           result.sourceVersion = String.valueOf(report.artifactVersion);
           result.sourceHash = mode == 'badSource'
             ? '0'.repeat(64)
@@ -156,6 +205,9 @@ public class AIWorkspaceInspectionTest {
     seed(false);
   }
   public static void seed(Boolean applyChanges) {
+    seed(applyChanges, false);
+  }
+  public static void seed(Boolean applyChanges, Boolean validating) {
     AIWorkflowTest.grant();
     System.runAs(new User(Id = UserInfo.getUserId())) {
       AI_Workflow__c w = AIWorkflowTest.draft();
@@ -184,6 +236,11 @@ public class AIWorkspaceInspectionTest {
             '"inspect":true,"changeSetSourceNodeId":"dev"'
           );
       }
+      if (validating)
+        w.Definition_JSON__c = w.Definition_JSON__c.replace(
+          '"inspect":true',
+          '"inspect":true,"validation":"syntax,unit,?lint"'
+        );
       insert w;
       Assert.isTrue(AIWorkflowService.publish(w.Id).isValid);
       AI_Project__c p = new AI_Project__c(
@@ -241,7 +298,7 @@ public class AIWorkspaceInspectionTest {
       AIWorkflowDispatcher.claim(run, run);
   }
   @future(callout=true)
-  static void advance(Id run, String mode, Integer seconds) {
+  public static void advance(Id run, String mode, Integer seconds) {
     AIWorkflowDispatcher.simulate = true;
     AIWorkflowDispatcher.testTime = System.now().addSeconds(seconds);
     Mock api = new Mock();

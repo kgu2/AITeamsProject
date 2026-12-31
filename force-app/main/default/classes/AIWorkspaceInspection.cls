@@ -12,6 +12,7 @@ public with sharing class AIWorkspaceInspection {
       treeSha,
       diff;
     public List<ChangedFile> files;
+    public AIWorkspaceValidation.Evidence validation;
     public String runId,
       correlation,
       workflowRunId,
@@ -122,9 +123,13 @@ public with sharing class AIWorkspaceInspection {
     AIChangeSet.check(AICiGate.authorized(c), 'CI_DISPATCH_DENIED');
     proposal(c, r, payload);
   }
-  private static Map<String, String> unpack(Blob archive, Boolean applying) {
+  private static Map<String, String> unpack(
+    Blob archive,
+    Boolean applying,
+    Boolean validating
+  ) {
     Map<String, Integer> caps = new Map<String, Integer>{
-      'result.json' => 4096
+      'result.json' => validating ? 96000 : 4096
     };
     if (applying) {
       caps.put('manifest.json', 2048);
@@ -161,8 +166,9 @@ public with sharing class AIWorkspaceInspection {
     AICiGate.Report r,
     AICiApi.Assets assets
   ) {
-    Boolean applying = r.sourceNode != null;
-    Integer limitBytes = applying ? 220000 : 16384;
+    Boolean validating = r.plan != null;
+    Boolean applying = !validating && r.sourceNode != null;
+    Integer limitBytes = applying ? 220000 : validating ? 100000 : 16384;
     AIChangeSet.check(
       assets.total_count == 1 && assets.artifacts.size() == 1,
       'CI_RESULT_COUNT'
@@ -217,7 +223,7 @@ public with sharing class AIWorkspaceInspection {
         res.getStatusCode() == 200 && archive.size() <= limitBytes,
         'CI_RESULT_DOWNLOAD'
       );
-      parts = unpack(archive, applying);
+      parts = unpack(archive, applying, validating);
       body = (Result) JSON.deserializeStrict(
         parts.get('result.json'),
         Result.class
@@ -247,6 +253,9 @@ public with sharing class AIWorkspaceInspection {
         : 'failure'.equals(body.status) &&
           'failure'.equals(r.conclusion) &&
           new Set<String>{
+              'VALIDATION_FAILED',
+              'VALIDATION_INCOMPLETE',
+              'VALIDATION_INFRASTRUCTURE',
               'REF_CHANGED',
               'CHECKOUT_FAILED',
               'SHA_MISMATCH',
@@ -300,6 +309,11 @@ public with sharing class AIWorkspaceInspection {
         'CI_RESULT_INVALID'
       );
     }
+    if (validating) {
+      AIWorkspaceValidation.verify(r.plan, body, success);
+      return body;
+    }
+    AIChangeSet.check(body.validation == null, 'CI_RESULT_INVALID');
     if (applying && success) {
       AIChangeSet requested = proposal(c, r, null);
       String patch = parts.get('implementation.patch');

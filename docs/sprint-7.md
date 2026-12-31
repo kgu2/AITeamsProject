@@ -1,5 +1,54 @@
 # Sprint 7 — Isolated execution
 
+## Step 7.3 — Controlled validation
+
+Use [the validation workflow](workspace-validation.json) for the first sandbox check. It adds `"validation": "syntax"` to the application node. Existing inspection, application-only and publication flows keep their existing behavior. Leave **Validation operations** blank for application only.
+
+### Dispatch and evidence
+
+The first Actions run applies the Developer File as described in Step 7.2. Salesforce saves the verified patch and application report as separate ContentVersions in the application step's queueable checkpoint. The second dispatch has a new correlation, excludes the first GitHub run ID and retains the original deadline. The existing dispatcher recovers an uncertain POST by discovery without reposting. It uses the same project authorization, approved workflow fingerprint, branch checks, cancellation checks and Named Credential for both runs.
+
+Apex rereads that exact patch version in user mode, checks its SHA-256, then sends the patch and plan in the optional `validation` input. They include the Step Run ID, repository ID, base commit, expected Git tree, File version and requested operation IDs. The second hosted runner checks HEAD, hashes the patch, applies it to a separate index and compares the resulting tree. Before executing it checks each exported regular file against its Git blob. Failure stops execution. The implementation patch limit for validation is 46,000 bytes before Base64. A larger patch can still be saved by application.
+
+The existing artifact `agentops-result-<GitHub run ID>` carries `result.json`. The outer record identifies the run, correlation, repository, ref, checkout, timestamps and outcome. Its `validation` section holds the plan identity and operation rows. Apex verifies these fields, operation order, exit codes, output limits and GitHub conclusion. Successful and failed reports are saved via the existing step output File on the run. Inspect `plan.applicationReport`, `plan.versionId` and `execution.validation.operations` in the CI report. Each operation includes status, elapsed milliseconds, exit code when available, stdout, stderr, truncation and optional inline JUnit evidence. QA and Code Reviewer receive the verified report and diff through `previousOutputs.apply` on success. Failure stops the example workflow before QA. The evidence remains on the run for review. The implementation does not debug, revise, publish or deploy.
+
+### Operation selection
+
+A workflow manager enters comma-separated IDs without spaces. Include at least one required operation. Use `?` before an optional operation the Developer may request, for example `syntax,?lint`. Install must come first when present. Each selected operation must pass, including any requested optional operation. A timeout, skipped or unsupported operation prevents validation. The report distinguishes VALIDATION_FAILED, VALIDATION_INCOMPLETE and VALIDATION_INFRASTRUCTURE. A missing runner artifact is a monitoring failure.
+
+Grant **request_validation** through Agent Builder only for agents that need it. The existing project-scoped GitHub handler accepts one string property, for example `{"operation":"lint"}`. Only the configured source agent can request future operations from its approved node. The tool records intent in the existing context, without repository writes or direct dispatch. The initial response is pending. Downstream agents with the grant can request a specific recorded operation. The normal registry, assignment and active workflow claim checks apply. No grant is required for a manager's fixed required operations.
+
+| ID | Discovery and behavior |
+| --- | --- |
+| install | Needs package.json and package-lock.json v2/v3. The trusted runner fetches only pinned SHA-512 npm registry tarballs. An isolated container runs npm ci offline with lifecycle scripts disabled. |
+| build | Uses the package.json build script. |
+| unit | Prefers test:unit for Salesforce DX, when project notes mention it, or when test is absent. Otherwise uses test. With no applicable npm script, Node native *.test.js, *.test.mjs or *.test.cjs files use the Node JUnit reporter. |
+| lint | Uses the package.json lint script. |
+| analyze | Chooses typecheck, analyze or check:types in that order. |
+| syntax | Uses node --check for JS, MJS and CJS and strict parsing for JSON. Excludes node_modules and editor settings under .vscode. This does not compile Apex or Salesforce LWC decorators. |
+| apex, org | Explicitly unsupported. There is no authorized Salesforce org adapter in the runner. |
+
+Project notes are limited to root AGENTS.md, README.md and CLAUDE.md for selecting a predefined script. The Sprint 6 tool loop still supplies pinned repository context to the Developer. No instruction text becomes a shell command. Other ecosystems and arbitrary commands are unsupported. The current sandbox has no tracked package-lock.json. Start with syntax. npm scripts that need absent dependencies can fail without a supported install. Install does not permit arbitrary external registries, Git dependencies or install scripts.
+
+### Security and limits
+
+- Use protected, reviewed branches and GitHub-hosted Ubuntu with Docker available. Workflow changes require renewed project approval. No persistent container service is installed. The workflow has contents read and checkout credential persistence disabled.
+- The trusted runner pulls a digest-pinned Node 22 image. Each operation receives a fresh non-root container, no network, no capabilities, no Docker socket, a read-only root and read-only mounts of exported files and the dependency cache. Writes stay in disposable tmpfs. No Git directory, Actions event file, Salesforce authentication, GitHub job credentials or host environment is passed to the container. Dependencies are reinstalled offline for each dependent operation when installation was selected. No build output is reused between operations.
+- The host still needs network access for GitHub, Docker Hub and, for install, HTTPS registry.npmjs.org. The cache fetcher refuses redirects and bounds the lockfile to 2,200 entries and downloads to 150 MB. Package names are visible to the registry. Container isolation depends on the hosted kernel and runtime. No production credentials should be present. Input transport, repository readership and workflow changes have the same trust considerations as Step 7.2.
+- Container executions have a 90-second limit, 1 GiB memory, two CPUs and 128 processes. A six-minute validation budget includes discovery and cache work. The Actions job has a ten-minute hard cap. A hard cancellation may prevent evidence upload. The Salesforce policy deadline spans both Actions runs.
+- Streams are consumed with bounded buffers. Up to 1,200 characters per stream and 4,096 characters for a complete native JUnit report are retained. Redaction is heuristic. Never submit secrets. Treat all output and reported counts as untrusted text. The UI displays totals only for a consistent native JUnit summary. No generic npm counts or coverage are inferred. A repository script can misrepresent its own behavior. Passing an operation establishes its observed exit status within this isolation boundary.
+
+### Manual verification for Step 7.3
+
+1. In AITeamsProject run `node --test scripts/verify-workspace.cjs` and `npm.cmd run test:unit -- --skipApiVersionCheck -- --runInBand`. The local runner tests use real Git reconstruction and fixed test processes at the Docker boundary. They never run the sandbox's npm scripts on the host.
+2. Live acceptance requires a separately reviewed release of the updated sandbox workflow and installation of all Step 7.1–7.3 Salesforce dependencies, including the request_validation Custom Metadata record and Lightning changes. This step performs neither release. Protect both branches, allow the pinned actions and hosted Docker runtime, and confirm the trusted artifact origin as described below.
+3. In AI Projects choose kgu2/agentops-sandbox on main, verify **Connected**, load workflows, choose **Dispatch approved workflow** and **AgentOps workspace inspection**, enable correlation, set timeout 25 and polling 1, then **Save testing policy** to approve the updated blob. Use a project editor with Manage AI Workflows.
+4. Create a new draft named **Workspace validation** with Max Steps 20 and the [validation JSON](workspace-validation.json). Check the active developer, qa_engineer and code_reviewer keys and existing change-set and read grants. In the application node confirm **Validation operations** is `syntax`. Save, validate and publish. Use a separate project from legacy publication testing.
+5. Record `git -C agentops-sandbox ls-remote origin refs/heads/main`. Create a new requirement on the project with the published workflow. Enter “Read the repository. Propose exactly one CREATE of validation-probe.js containing const probe = 1; followed by a newline.” Confirm the path is absent. Select **Submit & Run**. Model charges apply.
+6. Expect two distinct Actions runs. In the application step verify the first report and verified patch File. Download result.json from the second GitHub artifact. Match runId, correlation, Step Run ID, repository, base commit, patch version, SHA-256 and treeSha to the Salesforce report. Expand **syntax** in the run viewer. Expect passed and exit code 0. Check that QA and review follow.
+7. Use a second requirement with “Read the repository. Propose exactly one CREATE of invalid-probe.js containing the deliberately invalid JavaScript const probe = ; followed by a newline. Preserve the syntax error for this negative test.” Check the Developer File contains the intended syntax error. Expect successful application, failed validation with a nonzero syntax exit, retained stderr and report File, and no automatic retry, publication or revision. Compare the remote SHA again. For an unsupported case use a new draft with `syntax,apex` and expect VALIDATION_INCOMPLETE.
+8. For optional tool verification grant request_validation to the Developer, use a draft configured with `syntax,?lint` and ask the Developer to request lint before producing its proposal. Verify the pending tool response and both recorded operations. Lint requires a working dependency setup. Without a request only syntax runs.
+
 ## Step 7.2 — Apply and verify a Developer change set
 
 The [example workflow](workspace-application.json) routes Developer success to application, then QA Engineer and Code Reviewer. The existing `runAutomatedTests` handler supports this as an opt-in action. It performs no builds or tests. Inspection without a source and existing publication-based CI keep their behavior. The seven business objects, Named Credential, permission sets, tool grants and Custom Metadata registry are unchanged. Agents have no new callable write tool.
