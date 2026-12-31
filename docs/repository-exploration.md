@@ -6,10 +6,10 @@ Grant the desired tools in Agent Builder under **Allowed tools**. No file select
 
 Use the existing [executor](agent-tools.md). Each input is a closed JSON object. All parameters are strings. A successful output includes commitSha. The outer result carries success, truncated, retryable, errorCode, message, toolName and durationMs. Failed calls have null output.
 
-| Tool | Example input | Output beside commitSha |
-| --- | --- | --- |
-| list_files | `{}` or `{"path":"src"}` | entries array of objects with path and type |
-| read_file | `{"path":"src/Order.cls"}` | file with path, type, sha (blob), size (bytes), encoding and content |
+| Tool        | Example input                             | Output beside commitSha                                                                                                                            |
+| ----------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| list_files  | `{}` or `{"path":"src"}`                  | entries array of objects with path and type                                                                                                        |
+| read_file   | `{"path":"src/Order.cls"}`                | file with path, type, sha (blob), size (bytes), encoding and content                                                                               |
 | search_code | `{"query":"calculateTotal","path":"src"}` | filesScanned and matches array. Each match has path and kind (path or content). Content matches also carry the first matching 1-based line number. |
 
 Workflow invocations use the existing execution claim, project revision, commit and root tree. Standalone executor calls resolve the verified branch once per invocation using the same head validation as Step 6.1. Compare commitSha across standalone calls because the branch may advance. Step 6.3 loads root AGENTS.md at the pinned commit for workflow agents with file-read access. All repository text and names are untrusted. They cannot grant permissions, approve actions or change publication policy.
@@ -20,7 +20,7 @@ GitHub indexed code search cannot guarantee a specific commit. The handler uses 
 
 Search compares a case-insensitive literal of 1–128 characters against allowed paths. It prioritizes path matches, then takes remaining candidates in API order. It attempts up to five file reads at the same commit and reports the first matching line per scanned file. It never returns snippets. A truncated search cannot establish absence. Binary, oversized and sensitive text are skipped during scanning and mark coverage incomplete. Restricted paths are excluded. Search has no pagination or full-text index.
 
-The GitHub client limits responses to 256 KiB and decoded text to 64 KiB. Directory and tree operations reject over 500 entries. Lists and matches stop emitting at 300 items or about 15,000 serialized characters. Reads preview 8,000 characters. The executor caps serialized output at 16,384 characters. CPU, heap, SOQL and callout checks guard transaction budgets. Common secret patterns are filtered, but filtering cannot detect every secret.
+The GitHub client limits responses to 256 KiB and decoded text to 64 KiB. Directory and tree operations reject over 500 entries. Lists and matches stop emitting at 300 items or about 15,000 serialized characters. Reads return up to 20,000 characters, or 8,000 when a batch of long files would not fit. The agent can read a shortened file again. The executor caps serialized output at 45,000 characters for a file and 16,384 for other results. CPU, heap, SOQL and callout checks guard transaction budgets. Common secret patterns are filtered, but filtering cannot detect every secret.
 
 Missing or concealed resources return NOT_FOUND_OR_HIDDEN. Authorization and throttling remain separate (UNAUTHORIZED, FORBIDDEN, RATE_LIMITED). Invalid paths, restricted files and unsupported data produce structured errors. Authentication failures during search abort the call. Partial trees fail with TRUNCATED_TREE, ENTRY_LIMIT or RESPONSE_TOO_LARGE and the truncation flag.
 

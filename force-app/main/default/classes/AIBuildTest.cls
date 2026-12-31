@@ -189,19 +189,17 @@ private class AIBuildTest {
     Assert.isTrue(why(null, null).contains('Build'));
   }
   @IsTest
-  static void recognizesAMissingDetail() {
-    // Uses the real message, so a change to it is noticed here.
-    Assert.isTrue(
-      AIBuildService.missingDetail(
-        AIToolLoop.blocker('{"limitations":"MISSING_DETAILS"}')
-      )
+  static void recognizesWhatBlockedTheDeveloper() {
+    // Uses the real messages, so a change to them is noticed here.
+    Assert.isTrue(blocked('MISSING_DETAILS')[0].contains('missing a detail'));
+    Assert.isTrue(blocked('MISSING_SOURCE')[0].contains('read in full'));
+    Assert.isNull(blocked('UNSAFE_CHANGE'));
+    Assert.isNull(AIBuildService.blocker(null));
+  }
+  private static List<String> blocked(String reason) {
+    return AIBuildService.blocker(
+      AIToolLoop.blocker('{"limitations":"' + reason + '"}')
     );
-    Assert.isFalse(
-      AIBuildService.missingDetail(
-        AIToolLoop.blocker('{"limitations":"UNSAFE_CHANGE"}')
-      )
-    );
-    Assert.isFalse(AIBuildService.missingDetail(null));
   }
   private static String why(String code, String detail) {
     List<String> parts = AIBuildService.explain(code, detail, 'Build');

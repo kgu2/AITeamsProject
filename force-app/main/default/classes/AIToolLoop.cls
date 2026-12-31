@@ -573,6 +573,25 @@ public with sharing class AIToolLoop {
       Crypto.generateDigest('SHA-256', Blob.valueOf(JSON.serialize(parts)))
     );
   }
+  // Several long files in one batch could exceed the context. Keep room for the
+  // reads still pending, and let the agent read a shortened file again.
+  @TestVisible
+  private static Boolean shorten(State s, AIToolTypes.Result result) {
+    AIGitHubService.FileContent file = result.success
+      ? AIGitHubToolHandler.fileIn(result.output)
+      : null;
+    if (file?.content == null || file.content.length() <= 8000)
+      return false;
+    Integer used = JSON.serialize(result).length();
+    for (LLMRequest.ToolOutput item : s.history[s.history.size() - 1].results)
+      used += item.output.length();
+    if (used + (s.pending.size() - s.cursor - 1) * 9000 <= 60000)
+      return false;
+    file.content = file.content.left(8000);
+    result.truncated = true;
+    result.message = 'Shortened to fit this batch. Read this file again on its own to get more of it.';
+    return true;
+  }
   private static AINodeResult invoke(
     AIExecutionContext c,
     AI_Agent__c agent,
@@ -639,6 +658,7 @@ public with sharing class AIToolLoop {
         ctx,
         new AIToolTypes.Request(call.name, args)
       );
+    Boolean shortened = shorten(s, result);
     String display = grants.contains(call.name) ? call.name : '[unauthorized]';
     String term = result.success && display == 'search_code'
       ? AIContextTrace.searchTerm(args.get('query'))
@@ -715,7 +735,7 @@ public with sharing class AIToolLoop {
           .contains(call.name))
       ) {
         output.category = file ? 'file' : 'listing';
-        output.fileKey = fileKey;
+        output.fileKey = shortened ? null : fileKey;
         output.path = path;
         output.signature = fingerprint;
       }
@@ -726,7 +746,7 @@ public with sharing class AIToolLoop {
     if (s.chars > 100000)
       AIContextBudget.compact(s, s.chars - 80000);
     require(s.chars <= 100000, 'TOOL_OUTPUT_LIMIT');
-    if (!hit)
+    if (!hit && !shortened)
       s.seen.add(fingerprint);
     if (
       !hit &&

@@ -71,7 +71,11 @@ public with sharing class AIToolExecutor {
         r = dispatch(ctx, req);
         if (r.success) {
           String payload = JSON.serialize(r.output);
-          if (payload.length() > 16384) {
+          // Escaping can double the size of a file that is within its own limit.
+          Integer maximum = AIGitHubToolHandler.fileIn(r.output) == null
+            ? 16384
+            : 45000;
+          if (payload.length() > maximum) {
             r.truncated = true;
             r.fail('OUTPUT_LIMIT', 'Output exceeds the tool budget.');
           } else if (

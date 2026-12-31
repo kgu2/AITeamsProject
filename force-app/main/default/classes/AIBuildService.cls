@@ -330,34 +330,40 @@ public with sharing class AIBuildService {
           s.Sequence__c > failed.Sequence__c)
         )
           failed = s;
-      Boolean unclear =
-        failed?.Error_Code__c == 'PROPOSAL_UNAVAILABLE' &&
-        missingDetail(
-          [
-            SELECT Tool_Trace__c
-            FROM AI_Step_Run__c
-            WHERE Id = :failed.Id
-            WITH USER_MODE
-          ]
-          .Tool_Trace__c
-        );
-      List<String> why = unclear
-        ? new List<String>{
-            'Your request is missing a detail the Developer agent needs.',
-            'Open "What we understood" below and look at the open questions. Then select "Edit the request" and add the answers.'
-          }
-        : explain(failed?.Error_Code__c, r.Error_Details__c, active);
-      result.put('unclear', unclear);
+      List<String> blocked = failed?.Error_Code__c == 'PROPOSAL_UNAVAILABLE'
+        ? blocker(
+            [
+              SELECT Tool_Trace__c
+              FROM AI_Step_Run__c
+              WHERE Id = :failed.Id
+              WITH USER_MODE
+            ]
+            .Tool_Trace__c
+          )
+        : null;
+      List<String> why = blocked ??
+        explain(failed?.Error_Code__c, r.Error_Details__c, active);
+      result.put('unclear', blocked != null);
       result.put('reason', why[0]);
       result.put('advice', why[1]);
     }
     return result;
   }
-  // The same request would stop again at the same place.
+  // Reasons that would stop the same request again at the same place.
   @TestVisible
-  private static Boolean missingDetail(String trace) {
-    return trace?.contains('Required implementation details appear missing') ==
-      true;
+  private static List<String> blocker(String trace) {
+    trace = trace ?? '';
+    if (trace.contains('Required implementation details appear missing'))
+      return new List<String>{
+        'Your request is missing a detail the Developer agent needs.',
+        'Open "What we understood" below and look at the open questions. Then select "Edit the request" and add the answers.'
+      };
+    if (trace.contains('An existing source file or its original SHA'))
+      return new List<String>{
+        'This build needs a file the Developer agent could not read in full.',
+        'Select "Edit the request" and ask for a change to the component only, not to a page.'
+      };
+    return null;
   }
   private static Integer position(
     List<AIWorkflowDefinition.Node> path,

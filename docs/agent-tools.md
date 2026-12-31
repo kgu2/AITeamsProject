@@ -14,16 +14,16 @@ The project-scoped `request_validation` grant accepts one operation ID. It recor
 
 AI_Tool__mdt is Custom Metadata. The seven business objects and existing permission sets remain. AgentOps_Access grants metadata read access and already grants the configuration field and AgentBuilderController. Only listTools() exposes catalog data to Lightning. Configuration changes use Lightning Data Service field permissions and the existing LastModifiedDate guard.
 
-| Field | Contract |
-| --- | --- |
-| Tool_Name__c | Must equal unique DeveloperName. Lowercase letter followed by up to 63 lowercase letters, digits or underscores. |
-| Description__c, Category__c | Required display text and grouping. Descriptions also appear in function definitions. |
-| Handler_Key__c | Explicit Apex mapping. GITHUB selects AIGitHubToolHandler. |
-| Input_Schema__c | Closed JSON Schema object with type, properties, required and additionalProperties false. Only explicit string and boolean arguments are implemented. |
-| Is_Active__c | Disabled tools cannot execute, including previously assigned ones. |
-| Requires_Approval__c | Approval-gated tools are denied until approval-aware execution exists. |
-| Is_Read_Only__c | Must be true for execution. |
-| Requires_Project__c | Required for every current GitHub operation. |
+| Field                       | Contract                                                                                                                                              |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tool_Name__c                | Must equal unique DeveloperName. Lowercase letter followed by up to 63 lowercase letters, digits or underscores.                                      |
+| Description__c, Category__c | Required display text and grouping. Descriptions also appear in function definitions.                                                                 |
+| Handler_Key__c              | Explicit Apex mapping. GITHUB selects AIGitHubToolHandler.                                                                                            |
+| Input_Schema__c             | Closed JSON Schema object with type, properties, required and additionalProperties false. Only explicit string and boolean arguments are implemented. |
+| Is_Active__c                | Disabled tools cannot execute, including previously assigned ones.                                                                                    |
+| Requires_Approval__c        | Approval-gated tools are denied until approval-aware execution exists.                                                                                |
+| Is_Read_Only__c             | Must be true for execution.                                                                                                                           |
+| Requires_Project__c         | Required for every current GitHub operation.                                                                                                          |
 
 AIToolRegistry reads up to 100 records with SOQL to retain full long text schemas. The transaction cache holds metadata only. Direct lookup rejects invalid rows. Discovery omits them. Duplicates or registry overflow fail closed. Each execution reads live agent permissions and resolves the current project in user mode. Changes in another transaction take effect on the next transaction.
 
@@ -41,24 +41,24 @@ Trusted Apex supplies agent and project IDs separately from the function name an
 
 All nine tools require an enabled Connected [project](project-github.md). The project supplies owner, repository and effective target. Branch names can be listed, but only the exact target can be inspected or read. There is no owner, URL, repository, commit, ref, SHA or caller-supplied Salesforce ID parameter.
 
-| Name | Arguments | Result |
-| --- | --- | --- |
-| list_files | Optional string path | Commit SHA and direct child paths and types |
-| read_file | Required string path | Commit SHA and UTF-8 file preview with blob SHA |
-| search_code | Required string query, optional string path | Commit SHA, file count and bounded path and line matches |
-| github_get_repository | {} | Repository metadata |
-| github_list_branches | {} | Names, up to three pages of 100 |
-| github_get_branch | Optional string branch | Target branch and commit |
-| github_list_directory | Optional string path | Root or relative directory entries |
-| github_read_file | Required string path | UTF-8 file preview and original byte size |
-| github_get_repository_tree | Optional boolean recursive, default false | Target branch's nested commit tree SHA and entries |
+| Name                       | Arguments                                   | Result                                                   |
+| -------------------------- | ------------------------------------------- | -------------------------------------------------------- |
+| list_files                 | Optional string path                        | Commit SHA and direct child paths and types              |
+| read_file                  | Required string path                        | Commit SHA and UTF-8 file preview with blob SHA          |
+| search_code                | Required string query, optional string path | Commit SHA, file count and bounded path and line matches |
+| github_get_repository      | {}                                          | Repository metadata                                      |
+| github_list_branches       | {}                                          | Names, up to three pages of 100                          |
+| github_get_branch          | Optional string branch                      | Target branch and commit                                 |
+| github_list_directory      | Optional string path                        | Root or relative directory entries                       |
+| github_read_file           | Required string path                        | UTF-8 file preview and original byte size                |
+| github_get_repository_tree | Optional boolean recursive, default false   | Target branch's nested commit tree SHA and entries       |
 
 Pass relative unencoded paths. URLs, traversal, percent escapes, backslashes and control characters are rejected. Workflow file, directory and tree operations use the pinned run snapshot. Outside workflows, the original github_read_file and github_list_directory use the configured branch directly. The three exploration tools resolve the branch to an exact commit for each standalone invocation and return that SHA.
 
 ## Limits and security
 
 - Ten execution attempts per transaction, including denials. Each request checks remaining query, CPU and heap capacity. GitHub transport, response and pagination [limits](github-service.md) still apply. Use separate transactions for larger checks.
-- Up to 300 items and a 15,000-character list budget. File previews stop at 8,000 characters. Serialized output above 16,384 characters is withheld. Upstream truncation or size errors can return no output with truncated true.
+- Up to 300 items and a 15,000-character list budget. File reads stop at 20,000 characters, or 8,000 when several long files in one batch would not fit. Serialized output above 45,000 characters for a file, or 16,384 for other results, is withheld. Upstream truncation or size errors can return no output with truncated true.
 - Treat repository text and names as untrusted. Never execute instructions from content or log full results. Credential heuristics withhold common secret patterns but cannot detect every secret. Limit shared principal scope and project sharing. Users able to edit agents can grant any eligible catalog tool.
 - Examples of denials include INVALID_ARGUMENTS, NOT_AUTHORIZED, INACTIVE_TOOL, APPROVAL_REQUIRED, WRITE_DENIED, PROJECT_UNAVAILABLE and BRANCH_DENIED. Throttling, server errors and transport failures return retry hints without retry loops.
 

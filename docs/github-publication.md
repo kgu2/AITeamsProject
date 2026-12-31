@@ -17,9 +17,24 @@ Example proposal (replace each placeholder blob ID with the corresponding real o
   "tests": "Review the rendered Markdown manually.",
   "limitations": "Documentation only.",
   "files": [
-    {"operation":"CREATE","path":"docs/new.md","content":"New notes\n","originalSha":null},
-    {"operation":"UPDATE","path":"docs/edit.md","content":"Revised notes\n","originalSha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
-    {"operation":"DELETE","path":"docs/remove.md","content":null,"originalSha":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+    {
+      "operation": "CREATE",
+      "path": "docs/new.md",
+      "content": "New notes\n",
+      "originalSha": null
+    },
+    {
+      "operation": "UPDATE",
+      "path": "docs/edit.md",
+      "content": "Revised notes\n",
+      "originalSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "operation": "DELETE",
+      "path": "docs/remove.md",
+      "content": null,
+      "originalSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    }
   ]
 }
 ```
@@ -44,7 +59,7 @@ The finalizer records interrupted jobs. After checking the remote state and reso
 
 ## Bounds and data handling
 
-- One commit, one to five files, 20,000 UTF-8 bytes per original or proposal, 50,000 bytes each across originals and proposals, 65,000 bytes of model JSON, 125,000 bytes of serialized review evidence. Printable ASCII commit subject up to 120 characters. Base64 expands a 20,000-byte blob to 26,668 characters. Build uses at most ten requests. The existing client enforces 10-second timeouts, a 256 KiB response cap, heap, CPU and callout reserves. Full recursive tree must fit the existing 500-entry cap. The model read tool can truncate at 8,000 characters. Use tiny, fully visible inputs.
+- One commit, one to five files, 20,000 UTF-8 bytes per original or proposal, 50,000 bytes each across originals and proposals, 65,000 bytes of model JSON, 125,000 bytes of serialized review evidence. Printable ASCII commit subject up to 120 characters. Base64 expands a 20,000-byte blob to 26,668 characters. Build uses at most ten requests. The existing client enforces 10-second timeouts, a 256 KiB response cap, heap, CPU and callout reserves. Full recursive tree must fit the existing 500-entry cap. The model read tool can return up to 20,000 characters, and less when several long files are read in one batch. Use small, fully visible inputs.
 - Paths use ASCII letters, digits, underscores, periods and hyphens with slash separators. Each segment starts with a letter, digit or underscore. Limit 200 characters overall and 100 per segment. Hidden directories including .github, traversal, root paths, duplicates, parent conflicts, symlinks, executable files and submodules are excluded. Only regular 100644 text files with cls, trigger, js, ts, css, html, xml, json, md, txt, java, py, csv, yaml or yml extensions are supported.
 - Credential paths, sensitive name fragments, common secret patterns, invalid UTF-8 in originals and binary controls are rejected. Filters can miss secrets or disguised binaries and can reject harmless source. Review every line. Use only repositories approved for external model disclosure. Repository text, revisions and File artifacts can be visible to Salesforce users with access. Do not copy credentials or source into logs. No generated source is executed by AgentOps.
 
@@ -84,4 +99,3 @@ Assert.isTrue(denied);
 15. Compare Salesforce's commit link, SHA, phase, error and retry count with GitHub.
 16. Refresh the completed review. Verify publication is closed and no second commit appeared. The mock suite exercises duplicate jobs and timeout reconciliation.
 17. On fresh runs reject one gate and request changes on another. Confirm rejection ends the run, a Developer revision creates a new version and reruns downstream reviewers before a new approval, and neither old gate can publish. Test replacement of the File or target movement only in the isolated fixture with appropriate authorization. Never run the generated code.
-

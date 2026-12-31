@@ -110,7 +110,7 @@ private class AIToolTest {
         } else {
           String value = scenario == 'secret'
             ? 'password=example'
-            : 'first\nHello world';
+            : scenario == 'full' ? '"'.repeat(20000) : 'first\nHello world';
           res.setBody(
             JSON.serialize(
                 new Map<String, Object>{
@@ -180,6 +180,19 @@ private class AIToolTest {
     );
     Assert.isTrue(scoped.success && !scoped.truncated);
     Assert.isTrue(JSON.serialize(scoped.output).contains('"line":2'));
+    // Agents get this wrapped shape. A full file is returned, even when escaped.
+    Test.setMock(HttpCalloutMock.class, new ExploreMock('full'));
+    AIToolTypes.Result full = callTool(
+      c,
+      'read_file',
+      new Map<String, Object>{ 'path' => 'src/Hello.cls' }
+    );
+    Assert.isTrue(full.success, 'Code: ' + full.errorCode);
+    Assert.isFalse(full.truncated);
+    Assert.areEqual(
+      20000,
+      AIGitHubToolHandler.fileIn(full.output).content.length()
+    );
     Test.stopTest();
   }
   @IsTest
@@ -533,13 +546,18 @@ private class AIToolTest {
     AIToolTypes.Context c = context();
     Map<String, Object> args = new Map<String, Object>{ 'path' => 'doc/a.txt' };
     Test.startTest();
-    Test.setMock(HttpCalloutMock.class, new Mock(200, 'a'.repeat(9000)));
+    Test.setMock(HttpCalloutMock.class, new Mock(200, 'a'.repeat(20001)));
     AIToolTypes.Result r = callTool(c, 'github_read_file', args);
     Assert.isTrue(r.truncated);
     Assert.areEqual(
-      8000,
+      20000,
       ((AIGitHubService.FileContent) r.output).content.length()
     );
+    // A full file of quotes doubles in size when serialized and is still returned.
+    Test.setMock(HttpCalloutMock.class, new Mock(200, '"'.repeat(20000)));
+    r = callTool(c, 'github_read_file', args);
+    Assert.isTrue(r.success, 'Code: ' + r.errorCode);
+    Assert.isFalse(r.truncated);
     Test.setMock(HttpCalloutMock.class, new Mock(200, 'password=example'));
     reject(c, 'github_read_file', args, 'SENSITIVE_OUTPUT');
     Test.stopTest();

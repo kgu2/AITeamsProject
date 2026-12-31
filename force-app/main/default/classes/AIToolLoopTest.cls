@@ -285,7 +285,22 @@ private class AIToolLoopTest {
         if (scenario == 'retry') {
           res.setStatusCode(503);
           res.setBody('private');
-        } else
+        } else if (scenario == 'long')
+          res.setBody(
+            JSON.serialize(
+              new Map<String, Object>{
+                'path' => 'README.md',
+                'type' => 'file',
+                'size' => 20000,
+                'encoding' => 'base64',
+                'sha' => 'f'.repeat(40),
+                'content' => EncodingUtil.base64Encode(
+                  Blob.valueOf('x'.repeat(20000))
+                )
+              }
+            )
+          );
+        else
           res.setBody(
             '{"path":"README.md","type":"file","size":11,"encoding":"base64","sha":"' +
               'f'.repeat(40) +
@@ -793,6 +808,62 @@ private class AIToolLoopTest {
     Assert.areEqual(10, c.conversation.calls);
     Assert.areEqual('See README.md', next(c).output.text);
     Assert.areEqual(10, Limits.getCallouts());
+    Test.stopTest();
+  }
+  private static AIToolTypes.Result fileOf(Integer size) {
+    AIGitHubService.FileContent file = new AIGitHubService.FileContent();
+    file.content = 'x'.repeat(size);
+    AIToolTypes.Result r = new AIToolTypes.Result();
+    r.success = true;
+    r.truncated = false;
+    r.output = new Map<String, Object>{ 'commitSha' => SHA, 'file' => file };
+    return r;
+  }
+  @IsTest
+  static void longFilesShareOneBatch() {
+    AIToolLoop.State s = new AIToolLoop.State();
+    s.cursor = 0;
+    s.history = new List<LLMRequest.Turn>{ new LLMRequest.Turn() };
+    s.pending = new List<LLMResponse.ToolCall>{ new LLMResponse.ToolCall() };
+    AIToolTypes.Result r = fileOf(20000);
+    Assert.isFalse(AIToolLoop.shorten(s, r));
+    Assert.isFalse(r.truncated);
+
+    // Ten long reads keep the earlier 8,000-character previews.
+    for (Integer i = 0; i < 9; i++)
+      s.pending.add(new LLMResponse.ToolCall());
+    Integer total = 0;
+    for (s.cursor = 0; s.cursor < 10; s.cursor++) {
+      r = fileOf(20000);
+      AIToolLoop.shorten(s, r);
+      LLMRequest.ToolOutput item = new LLMRequest.ToolOutput();
+      item.output = JSON.serialize(r);
+      total += item.output.length();
+      s.history[0].results.add(item);
+    }
+    Assert.isTrue(total < 100000, 'Total ' + total);
+    Assert.isTrue(r.truncated);
+    Assert.isTrue(r.message.contains('again'));
+    Assert.isFalse(AIToolLoop.shorten(s, fileOf(8000)));
+  }
+  @IsTest
+  static void rereadsAShortenedFile() {
+    Test.startTest();
+    AIExecutionContext c = context('long');
+    expectPause(c);
+    expectPause(c);
+    // Another result already fills this batch.
+    LLMRequest.ToolOutput item = new LLMRequest.ToolOutput();
+    item.callId = 'other';
+    item.output = 'x'.repeat(50000);
+    c.conversation.history[0].results.add(item);
+    c.conversation.chars += 50000;
+    Integer seen = c.conversation.seen.size();
+    expectPause(c);
+    List<LLMRequest.ToolOutput> results = c.conversation.history[0].results;
+    Assert.isTrue(results[1].output.contains('Shortened to fit'));
+    Assert.isNull(results[1].fileKey);
+    Assert.areEqual(seen, c.conversation.seen.size());
     Test.stopTest();
   }
   @IsTest

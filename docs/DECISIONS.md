@@ -8,7 +8,7 @@ RUN-000017 stopped when a response requested six calls after four successful rea
 
 - Bind the project on the requirement and freeze repository identity at launch. Resolve immutable commit and tree IDs in the first tool-enabled Queueable, after launch DML. Keep them for subsequent reads and revisions.
 - Keep Responses API storage disabled. The provider replays prior output items with correlated results. Agent prompts, repository content and tool grants are separate inputs. Never interpret repository instructions as authorization.
-- Rotate job ownership on each checkpoint of the same step. Reuse the existing recovery sweep for chain exhaustion and interrupted reads. Fail closed on uncertain model outcomes. Preserve the existing 8,000-character file preview ceiling.
+- Rotate job ownership on each checkpoint of the same step. Reuse the existing recovery sweep for chain exhaustion and interrupted reads. Fail closed on uncertain model outcomes. The file preview ceiling was 8,000 characters. The owner raised it to 20,000 on December 31, 2026, to match the change-set limit.
 - Keep standalone Test Agent prompt-only because it has no bound requirement or run. See [limits, security and verification](repository-tool-calling.md).
 
 ## Sprint 5, Step 5.4

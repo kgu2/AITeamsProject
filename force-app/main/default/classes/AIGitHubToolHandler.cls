@@ -70,6 +70,16 @@ public with sharing class AIGitHubToolHandler implements AIToolHandler {
       .contains(code);
     return r.fail(code, data.error.message);
   }
+  // Matches the largest file a change set may contain.
+  public static final Integer FILE_CHARS = 20000;
+  // read_file wraps the file with its commit. github_read_file does not.
+  public static AIGitHubService.FileContent fileIn(Object output) {
+    if (output instanceof Map<String, Object>)
+      output = ((Map<String, Object>) output).get('file');
+    return output instanceof AIGitHubService.FileContent
+      ? (AIGitHubService.FileContent) output
+      : null;
+  }
   private Integer remainingChars = 15000;
   private void append(AIToolTypes.Result r, List<Object> items, Object item) {
     remainingChars -= JSON.serialize(item).length() + 1;
@@ -390,8 +400,8 @@ public with sharing class AIGitHubToolHandler implements AIToolHandler {
                 'SENSITIVE_OUTPUT',
                 'Possible credentials detected. Output withheld.'
               );
-            result.truncated = text.length() > 8000;
-            data.file.content = text.left(8000);
+            result.truncated = text.length() > FILE_CHARS;
+            data.file.content = text.left(FILE_CHARS);
             result.output = data.file;
           }
         } else {
