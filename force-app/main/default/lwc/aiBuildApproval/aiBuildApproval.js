@@ -4,6 +4,7 @@ import review from "@salesforce/apex/AIApprovalController.review";
 import publication from "@salesforce/apex/AIApprovalController.publication";
 import deliverable from "@salesforce/apex/AIApprovalController.deliverable";
 import decide from "@salesforce/apex/AIApprovalController.decide";
+import { openQuestions } from "./questions";
 
 const TITLES = {
   Understand: "Did we understand your request?",
@@ -148,6 +149,15 @@ export default class AiBuildApproval extends LightningElement {
   get question() {
     return this.data?.escalation?.question;
   }
+  get openQuestions() {
+    return this.isCode ? [] : openQuestions(this.document);
+  }
+  get asking() {
+    return this.canDecide && this.canRevise && this.openQuestions.length > 0;
+  }
+  get reviseLabel() {
+    return this.asking ? "Answer the questions" : "Ask for changes";
+  }
   get blocked() {
     return this.publicationData?.problem;
   }
@@ -209,11 +219,14 @@ export default class AiBuildApproval extends LightningElement {
   }
   get commentLabel() {
     if (this.mode === "approve") return "Your answer";
-    return this.revising ? "What should change?" : "Why are you rejecting it?";
+    if (this.revising)
+      return this.asking ? "Your answers" : "What should change?";
+    return "Why are you rejecting it?";
   }
   get sendLabel() {
     if (this.mode === "approve") return this.approveLabel;
-    return this.revising ? "Send changes" : "Reject and end this build";
+    if (this.revising) return this.asking ? "Send answers" : "Send changes";
+    return "Reject and end this build";
   }
   get sendVariant() {
     return this.mode === "reject" ? "destructive" : "brand";

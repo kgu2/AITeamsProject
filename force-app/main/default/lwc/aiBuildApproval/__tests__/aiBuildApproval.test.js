@@ -59,10 +59,10 @@ const code = {
 };
 let root;
 let decided;
-async function mount(overrides = {}, git = null) {
+async function mount(overrides = {}, git = null, body = "# Plan") {
   review.mockResolvedValue({ ...data, ...overrides });
   publication.mockResolvedValue(git && JSON.stringify(git));
-  deliverable.mockResolvedValue({ body: "# Plan" });
+  deliverable.mockResolvedValue({ body });
   decide.mockResolvedValue();
   const el = createElement("c-ai-build-approval", { is: Component });
   el.phase = "Design";
@@ -185,4 +185,33 @@ it("opens related documents on request", async () => {
     sourceId: "s1"
   });
   expect(root.querySelectorAll("c-ai-build-document")).toHaveLength(2);
+});
+
+it("puts open questions first and sends the answers", async () => {
+  await mount();
+  expect(root.querySelector(".question")).toBeNull();
+  expect(button("Ask for changes")).toBeTruthy();
+  document.body.removeChild(document.body.firstChild);
+
+  await mount(
+    {},
+    null,
+    "# Plan\n- Not a question\n## Open questions\n\n1. Which **color**?\n2. Which `page`?\n\n## Notes\n- Other"
+  );
+  expect(
+    [...root.querySelectorAll(".question li")].map((x) => x.textContent)
+  ).toEqual(["Which color?", "Which page?"]);
+  expect(button("Approve").disabled).toBe(false);
+  button("Answer the questions").click();
+  await flush();
+  const box = root.querySelector("lightning-textarea");
+  expect(box.label).toBe("Your answers");
+  box.value = "Blue";
+  box.dispatchEvent(new CustomEvent("change"));
+  button("Send answers").click();
+  await flush();
+  expect(decide.mock.calls[0][0]).toMatchObject({
+    action: "requestChanges",
+    comments: "Blue"
+  });
 });

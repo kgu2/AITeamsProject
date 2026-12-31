@@ -155,7 +155,7 @@
         </section>
         <div class="actions">
           <lightning-button
-            lwc:if={canRetry}
+            lwc:if={canRepeat}
             label="Try again"
             onclick={retryBuild}
             disabled={busy}
@@ -163,6 +163,7 @@
           <lightning-button
             lwc:if={canRetry}
             label="Edit the request"
+            variant={editVariant}
             onclick={editRequest}
             disabled={busy}
           ></lightning-button>

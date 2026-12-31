@@ -17,6 +17,16 @@
         <p>{data.escalation.detail}</p>
         <p>{question}</p>
       </div>
+      <div lwc:if={asking} class="question">
+        <strong>The agents have questions about your request</strong>
+        <ol>
+          <li for:each={openQuestions} for:item="q" key={q.key}>{q.text}</li>
+        </ol>
+        <p>
+          Answer the ones that affect the result, such as an exact color or
+          text. The build can stop later if a needed detail is missing.
+        </p>
+      </div>
       <div lwc:if={blocked} class="problem" role="alert">
         This cannot be approved right now. {blocked}
       </div>
@@ -111,7 +121,7 @@
             ></lightning-button>
             <lightning-button
               lwc:if={canRevise}
-              label="Ask for changes"
+              label={reviseLabel}
               data-action="requestChanges"
               onclick={choose}
               disabled={saving}

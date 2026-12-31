@@ -188,6 +188,21 @@ private class AIBuildTest {
     );
     Assert.isTrue(why(null, null).contains('Build'));
   }
+  @IsTest
+  static void recognizesAMissingDetail() {
+    // Uses the real message, so a change to it is noticed here.
+    Assert.isTrue(
+      AIBuildService.missingDetail(
+        AIToolLoop.blocker('{"limitations":"MISSING_DETAILS"}')
+      )
+    );
+    Assert.isFalse(
+      AIBuildService.missingDetail(
+        AIToolLoop.blocker('{"limitations":"UNSAFE_CHANGE"}')
+      )
+    );
+    Assert.isFalse(AIBuildService.missingDetail(null));
+  }
   private static String why(String code, String detail) {
     List<String> parts = AIBuildService.explain(code, detail, 'Build');
     Assert.areEqual(2, parts.size());

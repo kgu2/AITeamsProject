@@ -55,7 +55,7 @@ See the [Sprint 7 review](SPRINT_7_REVIEW.md) for evidence, limits and open item
 See the [roadmap](roadmap-sprint-8-9.md) for scope and exit criteria.
 
 - [x] 8.1 Correct checks on pull requests. Deployed as `0Afaj00000wzEW5CAM` with 172/172 related tests. Not yet verified in a live run.
-- [ ] 8.2 Simple app for end users. The **Build** tab is deployed as `0Afaj00000wzI0ECAU` (5/5 related Apex tests, 138/138 LWC tests) and shows existing runs correctly in a browser. Open: one live run started and approved there, and the retired model in AI Playground.
+- [ ] 8.2 Simple app for end users. The **Build** tab is deployed as `0Afaj00000wzSXRCA2` (6/6 related Apex tests, 140/140 LWC tests) and shows existing runs correctly in a browser. RUN-000044 stopped at the Developer because the request named no color. The tab now shows open questions at the first approval. Open: one live run that reaches a pull request from there, and the retired model in AI Playground.
 - [ ] 8.3 Repair and recovery.
 - [ ] 8.4 Deployment status.
 - [ ] 8.5 Closure.

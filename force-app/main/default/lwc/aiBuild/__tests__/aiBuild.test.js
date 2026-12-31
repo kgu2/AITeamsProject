@@ -269,3 +269,16 @@ it("shows when each build was started", async () => {
     Date.UTC(2026, 11, 29, 10)
   );
 });
+
+it("asks for the missing detail instead of repeating the build", async () => {
+  progress.mockResolvedValue({
+    ...build,
+    state: "stopped",
+    reason: "Missing detail",
+    advice: "Add it",
+    unclear: true
+  });
+  await mount("run");
+  expect(button("Try again")).toBeUndefined();
+  expect(button("Edit the request").variant).toBe("brand");
+});

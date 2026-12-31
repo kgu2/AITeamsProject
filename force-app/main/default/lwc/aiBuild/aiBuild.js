@@ -245,6 +245,12 @@ export default class AiBuild extends NavigationMixin(LightningElement) {
   get canRetry() {
     return ["stopped", "cancelled"].includes(this.build.state);
   }
+  get canRepeat() {
+    return this.canRetry && !this.build.unclear;
+  }
+  get editVariant() {
+    return this.build.unclear ? "brand" : "neutral";
+  }
   get results() {
     return this.build.results.map((r) => ({
       ...r,
