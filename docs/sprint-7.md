@@ -140,7 +140,7 @@ The repository has no probe.js and nothing else in it is relevant. No agent need
 
 ### Live results
 
-Not completed as of December 31, 2026. No implementation has been approved or published live with this code. RUN-000037 covers design approval, validation, QA and design escalation, and waits at a renewed design approval. See the [Sprint 7 review](SPRINT_7_REVIEW.md#live-results).
+Passed on December 31, 2026 in RUN-000037. The approved implementation was published as one commit in [draft pull request 2](https://github.com/kgu2/agentops-sandbox/pull/2). Its base, file and tree equal the approved values, and main did not change. The used approval could not approve or publish again. Drift, a replaced artifact and publication recovery were not run live. See the [Sprint 7 review](SPRINT_7_REVIEW.md#live-results).
 
 ### Limits of this step
 

@@ -2,7 +2,7 @@
 
 ## Step 7.8 end-to-end testing and closure
 
-[Sprint 7 review](SPRINT_7_REVIEW.md) · **Sprint 7 is not closed**
+[Sprint 7 review](SPRINT_7_REVIEW.md) · **Sprint 7 is ready to close**
 
 The review found no broken transition or approval bypass. It led to one lifecycle test, a Publication section and clearer current step in Run Monitoring, and two corrections in AIToolLoop: a secret scan that misread encrypted reasoning, and a prompt that could make the Developer decline its task.
 
@@ -10,7 +10,7 @@ All 301 Apex tests passed on the deployed code across two runs. The first (`707a
 
 Deployments to myOrg: `0Afaj00000wvfzXCAQ` (5/5), `0Afaj00000ww2CvCAI` (2/2) and `0Afaj00000wwBw9CAE` (29/29). No object, permission or credential changed.
 
-Open: live final approval, publication and pull request. RUN-000037 waits at a renewed design approval.
+The full live path passed in RUN-000037, which ended with [draft pull request 2](https://github.com/kgu2/agentops-sandbox/pull/2). It is not merged. No blocking issue is open.
 
 <details>
 <summary>Step 7.8 file inventory</summary>
@@ -49,7 +49,7 @@ A final approval is bound to one exact implementation and its validation, QA and
 
 Salesforce validation `0Afaj00000wvp2oCAA` passed 299/299 Apex tests with no coverage warnings. AIPublicationGate has 98% coverage. Deployment `0Afaj00000wvwKPCAY` passed 25/25. No object, permission or credential changed.
 
-Publication has not run live with this code. See the [open item](SPRINT_7_REVIEW.md#outstanding-issues).
+The live check passed in RUN-000037 with [draft pull request 2](https://github.com/kgu2/agentops-sandbox/pull/2). See the [live results](SPRINT_7_REVIEW.md#live-results).
 
 <details>
 <summary>Step 7.7 file inventory</summary>
