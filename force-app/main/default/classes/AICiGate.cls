@@ -72,9 +72,8 @@ public with sharing class AICiGate {
   public static void policy(AIExecutionContext c) {
     if (c.ciPolicy == null)
       return;
-    String saved = AICiConfig.read(c.requirement.Project__c);
     check(
-      saved != null && saved.equals(JSON.serialize(c.ciPolicy)),
+      AICiConfig.unchanged(c.requirement.Project__c, c.ciPolicy),
       'CI_POLICY_CHANGED'
     );
   }

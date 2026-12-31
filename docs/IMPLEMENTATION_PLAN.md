@@ -50,6 +50,16 @@ See the [Sprint 7 review](SPRINT_7_REVIEW.md) for evidence, limits and open item
 - [x] 7.7 Final approval and automated publication. Verified live in RUN-000037.
 - [x] 7.8 End-to-end testing and closure. No blocking issue is open.
 
+## Sprint 8
+
+See the [roadmap](roadmap-sprint-8-9.md) for scope and exit criteria.
+
+- [x] 8.1 Correct checks on pull requests. Deployed as `0Afaj00000wzEW5CAM` with 172/172 related tests. Not yet verified in a live run.
+- [ ] 8.2 Simple app for end users.
+- [ ] 8.3 Repair and recovery.
+- [ ] 8.4 Deployment status.
+- [ ] 8.5 Closure.
+
 ## Sprint 5 step 5.9.1
 
 [Automated test failure remediation](remediation.md) adds an opt-in corrective cycle after verified CI failure. Preserve v5 and configure a separate draft for controlled verification. No automatic merging.

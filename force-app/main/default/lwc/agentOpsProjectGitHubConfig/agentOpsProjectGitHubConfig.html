@@ -110,9 +110,22 @@
       <section lwc:if={manageCI} class="slds-box slds-m-vertical_medium">
         <h3 class="slds-text-heading_small">GitHub Actions testing</h3>
         <p>
-          Disabled until saved. Select an isolated test workflow without
-          deployment access. Dispatch requires approval in the run.
+          Each purpose has its own setting, so you do not need to switch between
+          them. Select a test workflow without deployment access.
         </p>
+        <ul class="slds-list_dotted slds-m-vertical_small">
+          <li for:each={savedPolicies} for:item="p" key={p.value}>
+            {p.label}: <strong>{p.text}</strong>
+          </li>
+        </ul>
+        <lightning-combobox
+          label="Setting to change"
+          name="purpose"
+          options={purposes}
+          value={purpose}
+          onchange={changePurpose}
+          disabled={busy}
+        ></lightning-combobox>
         <lightning-combobox
           label="Execution mode"
           name="mode"
@@ -129,7 +142,7 @@
         <lightning-combobox
           label="Approved test workflow"
           name="workflowId"
-          options={ciOptions}
+          options={workflowOptions}
           value={selectedWorkflow}
           onchange={changeCI}
           disabled={busy}

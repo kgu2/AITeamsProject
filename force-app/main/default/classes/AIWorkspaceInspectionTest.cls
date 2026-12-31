@@ -393,7 +393,8 @@ public class AIWorkspaceInspectionTest {
     AIProjectGitHubController.configureCI(
       project,
       (String) AIProjectGitHubService.load(project).get('version'),
-      '{"workflowId":42,"mode":"DISPATCH_WORKFLOW","minutes":30,"intervalMinutes":1,"correlation":true}'
+      '{"workflowId":42,"mode":"DISPATCH_WORKFLOW","minutes":30,"intervalMinutes":1,"correlation":true}',
+      true
     );
     Id run = AIRunService.initialize(q);
     AIWorkflowDispatcher.simulate = true;

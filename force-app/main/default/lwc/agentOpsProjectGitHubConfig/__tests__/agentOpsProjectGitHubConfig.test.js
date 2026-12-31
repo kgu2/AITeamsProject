@@ -168,7 +168,12 @@ it("refreshes after a standard Salesforce edit", async () => {
 
 it("selects approved project CI by id and defaults to monitoring", async () => {
   await mount({ ...config, canManageCI: true });
-  ciWorkflows.mockResolvedValue(JSON.stringify([{ label: "CI", value: "42" }]));
+  ciWorkflows.mockResolvedValue(
+    JSON.stringify([
+      { label: "CI", value: "42", purpose: "pullRequest" },
+      { label: "Inspect", value: "7", purpose: "inspection" }
+    ])
+  );
   button("Load workflows").click();
   await flush();
   const picker = Array.from(
@@ -180,10 +185,55 @@ it("selects approved project CI by id and defaults to monitoring", async () => {
   configureCI.mockResolvedValue(config);
   button("Save testing policy").click();
   await flush();
+  expect(picker.options).toHaveLength(1);
+  expect(configureCI.mock.calls[0][0].inspection).toBe(false);
   expect(JSON.parse(configureCI.mock.calls[0][0].settings)).toMatchObject({
     workflowId: 42,
     mode: "MONITOR_EXISTING_RUN",
     minutes: 30,
     intervalMinutes: 1
   });
+});
+
+it("keeps separate policies for pull requests and isolated checks", async () => {
+  configureCI.mockClear();
+  const policy = {
+    mode: "MONITOR_EXISTING_RUN",
+    name: "Component checks",
+    path: ".github/workflows/component-checks.yml",
+    workflowId: 42,
+    minutes: 30,
+    intervalMinutes: 1
+  };
+  await mount({
+    ...config,
+    canManageCI: true,
+    ciPolicies: JSON.stringify({ pullRequest: policy, inspection: null })
+  });
+  const box = (name) =>
+    Array.from(el.shadowRoot.querySelectorAll("lightning-combobox")).find(
+      (x) => x.name === name
+    );
+  expect(box("workflowId").value).toBe("42");
+  const items = Array.from(el.shadowRoot.querySelectorAll("li")).map(
+    (x) => x.textContent
+  );
+  expect(items[0]).toContain("Component checks");
+  expect(items[1]).toContain("Not set");
+
+  box("purpose").dispatchEvent(
+    new CustomEvent("change", { detail: { value: "inspection" } })
+  );
+  await flush();
+  expect(box("mode").value).toBe("DISPATCH_WORKFLOW");
+  expect(box("mode").options.map((x) => x.value)).not.toContain(
+    "MONITOR_EXISTING_RUN"
+  );
+  expect(box("workflowId").options).toHaveLength(0);
+  configureCI.mockResolvedValue(config);
+  button("Save testing policy").click();
+  await flush();
+  const sent = configureCI.mock.calls[0][0];
+  expect(sent.inspection).toBe(true);
+  expect(JSON.parse(sent.settings).correlation).toBe(true);
 });

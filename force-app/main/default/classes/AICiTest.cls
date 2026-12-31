@@ -130,7 +130,10 @@ public class AICiTest {
     AIProjectGitHubController.configureCI(
       project,
       version,
-      '{"workflowId":42,"mode":"' + mode + '","minutes":30,"intervalMinutes":1}'
+      '{"workflowId":42,"mode":"' +
+        mode +
+        '","minutes":30,"intervalMinutes":1}',
+      false
     );
     Id run = AIRunService.initialize(q);
     AIWorkflowDispatcher.simulate = true;
@@ -484,6 +487,83 @@ public class AICiTest {
     Test.stopTest();
   }
   @IsTest
+  static void separatePolicies() {
+    AIGitPublication.State s = AIGitPublicationTest.saved();
+    Id project = s.snap.projectId;
+    // A value saved before Sprint 8 holds one policy without a purpose.
+    AICiConfig.Policy old = new AICiConfig.Policy();
+    old.mode = 'DISPATCH_WORKFLOW';
+    old.correlation = true;
+    old.minutes = 30;
+    old.intervalMinutes = 1;
+    old.workflowId = 7;
+    old.owner = 'org';
+    old.repo = 'demo';
+    old.path = AIWorkspaceInspection.PATH;
+    AICiConfig.pending = project;
+    AICiConfig.body = JSON.serialize(old);
+    update as system new AI_Project__c(
+      Id = project,
+      CI_Config__c = AICiConfig.body
+    );
+    AICiConfig.Settings saved = AICiConfig.settings(project);
+    Assert.areEqual(7, saved.inspection.workflowId);
+    Assert.isNull(saved.pullRequest);
+    Assert.isTrue(AICiConfig.unchanged(project, old));
+
+    AIWorkflowDefinition.Node ci = new AIWorkflowDefinition.Node();
+    ci.config = new Map<String, Object>{ 'mode' => 'MONITOR_EXISTING_RUN' };
+    Assert.areEqual(
+      'CI_PULL_REQUEST_POLICY_REQUIRED',
+      policyProblem(project, ci)
+    );
+
+    Test.startTest();
+    Test.setMock(HttpCalloutMock.class, new Mock());
+    String version = (String) AIProjectGitHubService.load(project)
+      .get('version');
+    String settings = '{"workflowId":42,"mode":"MONITOR_EXISTING_RUN","minutes":30,"intervalMinutes":1}';
+    try {
+      AICiConfig.save(project, version, settings, true);
+      Assert.fail('A pull request workflow cannot inspect workspaces.');
+    } catch (AIChangeSet.InvalidException e) {
+      Assert.areEqual('CI_WORKFLOW_PURPOSE_MISMATCH', e.getMessage());
+    }
+    AIProjectGitHubController.configureCI(project, version, settings, false);
+    Test.stopTest();
+
+    saved = AICiConfig.settings(project);
+    Assert.areEqual(42, saved.pullRequest.workflowId);
+    Assert.areEqual(7, saved.inspection.workflowId);
+    Assert.areEqual(42, AICiConfig.resolve(project, ci).workflowId);
+    Assert.isTrue(AICiConfig.unchanged(project, old));
+
+    AIProjectGitHubController.configureCI(
+      project,
+      (String) AIProjectGitHubService.load(project).get('version'),
+      '{"mode":"DISABLED"}',
+      true
+    );
+    Assert.isFalse(AICiConfig.unchanged(project, old));
+    Assert.isTrue(AICiConfig.unchanged(project, saved.pullRequest));
+    ci.config.put('inspect', true);
+    Assert.areEqual(
+      'CI_INSPECTION_POLICY_REQUIRED',
+      policyProblem(project, ci)
+    );
+  }
+  private static String policyProblem(
+    Id project,
+    AIWorkflowDefinition.Node node
+  ) {
+    try {
+      AICiConfig.resolve(project, node);
+      return null;
+    } catch (AIChangeSet.InvalidException e) {
+      return e.getMessage();
+    }
+  }
+  @IsTest
   static void safeguards() {
     try {
       new AICiApi('org', 'demo').dispatch(new AIExecutionContext());
@@ -498,7 +578,8 @@ public class AICiTest {
       AIProjectGitHubController.configureCI(
         s.snap.projectId,
         version,
-        '{"mode":"DISPATCH_WORKFLOW","minutes":99}'
+        '{"mode":"DISPATCH_WORKFLOW","minutes":99}',
+        false
       );
       Assert.fail('invalid');
     } catch (AuraHandledException expected) {
@@ -506,7 +587,8 @@ public class AICiTest {
     AIProjectGitHubController.configureCI(
       s.snap.projectId,
       version,
-      '{"mode":"DISABLED"}'
+      '{"mode":"DISABLED"}',
+      false
     );
     Assert.isNull(AICiConfig.read(s.snap.projectId));
     try {

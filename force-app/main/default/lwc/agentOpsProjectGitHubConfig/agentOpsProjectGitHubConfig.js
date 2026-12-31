@@ -14,6 +14,10 @@ const watched = {
   target: "GitHub_Target_Branch__c",
   status: "GitHub_Connection_Status__c"
 };
+const purposes = [
+  { label: "Pull request checks", value: "pullRequest" },
+  { label: "Isolated workspace checks", value: "inspection" }
+];
 const fields = Object.values(watched).map((name) => "AI_Project__c." + name);
 
 export default class AgentOpsProjectGitHubConfig extends LightningElement {
@@ -61,6 +65,48 @@ export default class AgentOpsProjectGitHubConfig extends LightningElement {
   }
   ci = {};
   ciOptions = [];
+  policies = {};
+  purpose = "pullRequest";
+  purposes = purposes;
+  get savedPolicies() {
+    return purposes.map(({ label, value }) => {
+      const policy = this.policies[value];
+      return {
+        value,
+        label,
+        text: policy ? policy.name : "Not set"
+      };
+    });
+  }
+  get workflowOptions() {
+    return this.ciOptions.filter((x) => x.purpose === this.purpose);
+  }
+  changePurpose(e) {
+    this.purpose = e.detail.value;
+    this.showPolicy();
+  }
+  showPolicy() {
+    const inspection = this.purpose === "inspection";
+    const policy = this.policies[this.purpose];
+    this.ci = policy || {
+      mode: inspection ? "DISPATCH_WORKFLOW" : "MONITOR_EXISTING_RUN",
+      minutes: 30,
+      intervalMinutes: 1,
+      correlation: inspection
+    };
+    if (
+      policy &&
+      !this.ciOptions.some((x) => x.value === String(policy.workflowId))
+    )
+      this.ciOptions = [
+        ...this.ciOptions,
+        {
+          label: policy.name + " (" + policy.path + ")",
+          value: String(policy.workflowId),
+          purpose: this.purpose
+        }
+      ];
+  }
   get manageCI() {
     return (
       this.saved?.canManageCI &&
@@ -76,7 +122,9 @@ export default class AgentOpsProjectGitHubConfig extends LightningElement {
       { label: "Disabled", value: "DISABLED" },
       { label: "Monitor existing CI", value: "MONITOR_EXISTING_RUN" },
       { label: "Dispatch approved workflow", value: "DISPATCH_WORKFLOW" }
-    ];
+    ].filter(
+      (x) => this.purpose !== "inspection" || x.value !== "MONITOR_EXISTING_RUN"
+    );
   }
   changeCI(e) {
     const { name, checked } = e.target;
@@ -149,7 +197,10 @@ export default class AgentOpsProjectGitHubConfig extends LightningElement {
     const seq = ++this.version;
     const args = { recordId: this.recordId };
     if (action !== load) args.expected = this.saved.version;
-    if (action === configureCI) args.settings = JSON.stringify(this.ci);
+    if (action === configureCI) {
+      args.settings = JSON.stringify(this.ci);
+      args.inspection = this.purpose === "inspection";
+    }
     if (action === save) Object.assign(args, this.draft);
     this.busy = true;
     this.error = undefined;
@@ -173,21 +224,9 @@ export default class AgentOpsProjectGitHubConfig extends LightningElement {
           : "Branches refreshed.";
       } else {
         this.saved = result;
-        const policy = result.ciPolicy ? JSON.parse(result.ciPolicy) : null;
-        this.ci = policy || {
-          mode: "MONITOR_EXISTING_RUN",
-          minutes: 30,
-          intervalMinutes: 1,
-          correlation: false
-        };
-        this.ciOptions = policy
-          ? [
-              {
-                label: policy.name + " (" + policy.path + ")",
-                value: String(policy.workflowId)
-              }
-            ]
-          : [];
+        this.policies = result.ciPolicies ? JSON.parse(result.ciPolicies) : {};
+        this.ciOptions = [];
+        this.showPolicy();
         if (action === configureCI) this.notice = "Testing policy saved.";
         this.draft = {
           enabled: result.enabled,

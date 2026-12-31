@@ -11,10 +11,11 @@ public with sharing class AIProjectGitHubController {
   public static Map<String, Object> configureCI(
     Id recordId,
     String expected,
-    String settings
+    String settings,
+    Boolean inspection
   ) {
     try {
-      AICiConfig.save(recordId, expected, settings);
+      AICiConfig.save(recordId, expected, settings, inspection);
       return AIProjectGitHubService.load(recordId);
     } catch (Exception e) {
       throw handled(e);

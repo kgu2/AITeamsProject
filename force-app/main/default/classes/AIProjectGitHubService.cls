@@ -185,7 +185,7 @@ public with sharing class AIProjectGitHubService {
       'status' => p.GitHub_Connection_Status__c,
       'checked' => p.GitHub_Last_Connection_Check__c,
       'version' => version(p),
-      'ciPolicy' => AICiConfig.read(recordId),
+      'ciPolicies' => JSON.serialize(AICiConfig.settings(recordId)),
       'canManageCI' => FeatureManagement.checkPermission(
         'Manage_AI_Workflows'
       ) && editable(recordId),

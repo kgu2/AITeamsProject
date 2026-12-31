@@ -1,6 +1,6 @@
 # Auto-deploy plan
 
-December 31, 2026 · **In progress.** Component checks were merged in pull request 3. The Salesforce sign-in works. The deploy workflow is on the branch `salesforce-deploy` and waits for the owner to merge it. RUN-000042 was cancelled.
+December 31, 2026 · **Working.** Merging pull request 5 deployed `helloRecord` to myOrg (`0Afaj00000wz8SHCAY`), and the component in the org equals `main`. The first two attempts stopped at the sign-in because of the GitHub secrets, and changed nothing in Salesforce.
 
 ## Goal
 
@@ -13,7 +13,7 @@ AgentOps opens a draft pull request   (exists today)
   → dry run, then deploy to myOrg     (new, starts by itself)
 ```
 
-This replaces the current project rule against automatic deployment. It covers the Developer Edition org only, never production.
+This replaces the earlier project rule against automatic deployment. It covers the Developer Edition org only, never production.
 
 ## Scope of the first version
 
@@ -62,8 +62,8 @@ To cut off access, remove the permission set from the user or delete the app.
 Create an environment named `salesforce-dev`:
 
 - No required reviewer, because the merge is the approval. You can [add one later](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) without changing the workflow.
-- Only `main` can use it.
-- It holds the private key, client ID and username as secrets. Only a job that runs from `main` can read them.
+- Only `main` should be able to use it. **Not set yet**, checked December 31, 2026.
+- It holds the private key, client ID and username as secrets. With the rule above, only a job that runs from `main` can read them.
 
 ### 5. Deploy workflow
 
@@ -82,20 +82,22 @@ AgentOps needs no code change. Its agents already cannot edit files under `.gith
 
 ## Order of work
 
-| Phase | Work                                                                       | Who                                       | Done when                                |
-| ----- | -------------------------------------------------------------------------- | ----------------------------------------- | ---------------------------------------- |
-| 0     | RUN-000042                                                                 | Cancelled by the owner                    | Closed                                   |
-| 1     | Choose the deployment user                                                 | Owner chose their own user                | Closed                                   |
-| 2     | Add component checks. Protection on main skipped                           | Done in pull request 3                    | Both checks passed on GitHub             |
-| 3     | Create the app (done). Create the GitHub environment and enter the secrets | You, with written steps                   | Only `main` can use the environment      |
-| 4     | Add the deploy workflow                                                    | Claude prepares a pull request, you merge | The tests below pass                     |
-| 5     | Update the AgentOps documents and rules                                    | Claude                                    | The new rule and its limits are recorded |
+| Phase | Work                                                   | Who                              | Done when                                |
+| ----- | ------------------------------------------------------ | -------------------------------- | ---------------------------------------- |
+| 0     | RUN-000042                                             | Cancelled by the owner           | Closed                                   |
+| 1     | Choose the deployment user                             | Owner chose their own user       | Closed                                   |
+| 2     | Add component checks. Protection on main skipped       | Done in pull request 3           | Both checks passed on GitHub             |
+| 3     | Create the app, the GitHub environment and the secrets | Done, except the rule for `main` | Only `main` can use the environment      |
+| 4     | Add the deploy workflow                                | Done in pull request 4           | The tests below pass                     |
+| 5     | Update the AgentOps documents and rules                | Part of Sprint 8                 | The new rule and its limits are recorded |
 
 Any change to `main` makes AgentOps refuse to publish work based on the older commit. RUN-000029, RUN-000030 and RUN-000036 can no longer publish.
 
-Enter the private key directly in GitHub. Do not paste it into a chat, a requirement or a file in the repository.
+The private key exists only as a GitHub secret. The local copy was deleted. To replace it, create a new key and certificate.
 
 ## Tests before relying on it
+
+Test 1 passed with pull request 5. Pull request 6 changed no files and started no deployment, which does not replace test 4. The other tests were not run on GitHub.
 
 1. Change the text of one component. After the merge it appears in the org.
 2. Close a pull request without merging. The org does not change.

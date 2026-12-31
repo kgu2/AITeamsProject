@@ -1,14 +1,16 @@
 # Project evaluation and roadmap for Sprints 8 and 9
 
-December 31, 2026 · **Proposal.** Nothing in Sprint 8 or 9 has started. The scope baseline is the [master plan](../AgentOps%20%E2%80%94%20Master%20Implementation%20Plan.md).
+December 31, 2026 · **Approved. Sprint 8 is in progress.** The owner chose this order on December 31, 2026. The scope baseline is the [master plan](../AgentOps%20%E2%80%94%20Master%20Implementation%20Plan.md).
 
 ## Summary
 
 AgentOps can take a requirement through analysis, design, code, review and human approval to a GitHub pull request. The engine and its safety controls are well tested. The weak points are how often a run succeeds, the last step into Salesforce, and how hard the product is to follow.
 
-The master plan makes Sprint 8 a visual workflow builder. Most of that sprint already exists in form-based screens. This roadmap therefore uses Sprint 8 to make delivery reliable and visible, and Sprint 9 to harden, measure and present the project.
+The master plan makes Sprint 8 a visual workflow builder. Most of that sprint already exists in form-based screens. This roadmap therefore uses Sprint 8 for a simple app for end users and reliable delivery, and Sprint 9 to harden, measure and present the project.
 
 ## Evaluation
+
+This section describes the state before Sprint 8 started. The first automatic deployment succeeded shortly afterwards.
 
 ### Measured on December 31, 2026
 
@@ -54,36 +56,46 @@ RUN-000043 used 118,253 tokens for one small component change. All runs together
 | Project upkeep            | Weak            | This repository has no automatic checks and no lock file, and its README is the Salesforce template                               |
 | Acceptance                | Open            | Manual acceptance of Sprints 3, 4 and 5 was never completed. Only one user has access, so a second reviewer has never been tested |
 
-## Before Sprint 8
+## Preparation
 
-1. Finish the first automatic deployment, then run the seven checks in the [auto-deploy plan](auto-deploy-plan.md#tests-before-relying-on-it).
-2. Let only `main` use the `salesforce-dev` environment, and delete the local key folder.
-3. Replace or remove `gpt-4.1-mini` in AI Playground. [OpenAI retires it on January 14, 2027](https://developers.openai.com/api/docs/deprecations). The five agents use `gpt-6-luna` and are not affected.
-4. Decide whether this repository should be public. The master plan describes a private one.
-5. Close RUN-000020, 29, 30 and 36. The last three can no longer publish because `main` has moved, and RUN-000020 is from an early workflow version.
+| Task                                                                                                                                                                 | State                                             |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| First automatic deployment                                                                                                                                           | Done. `helloRecord` in the org equals `main`      |
+| Delete the local key folder                                                                                                                                          | Done                                              |
+| Let only `main` use the `salesforce-dev` environment                                                                                                                 | Open, owner                                       |
+| Remaining checks in the [auto-deploy plan](auto-deploy-plan.md#tests-before-relying-on-it)                                                                           | Open, part of 8.5                                 |
+| Replace `gpt-4.1-mini` in AI Playground. [OpenAI retires it on January 14, 2027](https://developers.openai.com/api/docs/deprecations). The five agents do not use it | Open, part of 8.2                                 |
+| Decide whether this repository should be public. The master plan describes a private one                                                                             | Open, owner                                       |
+| Close RUN-000020, 29, 30 and 36, which are old and still waiting                                                                                                     | Open, owner. The last three can no longer publish |
 
-## Sprint 8 — Reliable delivery you can follow
+## Sprint 8 — Simple app and reliable delivery
 
-**Goal:** a requirement for a Lightning component reaches Salesforce without manual repair, and you can see where it is at every moment.
+**Goal:** a person types what they want, approves it on the same page, and sees it arrive in Salesforce. They never open a configuration screen.
 
-| Step                     | What gets built                                                                                                                                                                                      | Done when                                                                 |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| 8.1 Correct quality gate | A new version of the Full SDLC workflow that waits for **Component checks**. Separate settings for inspection and pull request checks, so nobody switches modes by hand                              | A run with failing component tests cannot be marked Completed             |
-| 8.2 Repair that works    | The Developer sees a short, filtered test error and may correct tests it created in the same run. Existing tests stay protected, tests cannot be removed, and each repair needs a new Final Approval | The PR 5 failure, staged again, is repaired live                          |
-| 8.3 Fewer dead ends      | One automatic second attempt when the Developer returns no usable change, its explanation on screen, and retry of a failed publication step without a new run                                        | Each case is tested, and a stopped run says what to do next               |
-| 8.4 Deployment status    | The run page shows Merged, Deploying, Deployed or Failed, with a link. Read only. AgentOps still never merges or deploys                                                                             | A live merge shows the correct result, including a failed one             |
-| 8.5 Workflow map         | A diagram of the workflow in the builder and on the run page, with the current step highlighted. Selecting a step opens the existing form                                                            | You can tell the current step and the next action without opening details |
-| 8.6 Closure              | Regression, documents and the live runs below                                                                                                                                                        | The exit criteria are met                                                 |
+| Step                    | What gets built                                                                                                                                                                                                                                       | Done when                                                        |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| 8.1 Correct checks      | AgentOps waits for **Component checks** on pull requests. A project keeps separate settings for pull requests and isolated checks, so nobody switches modes by hand                                                                                   | A run with failing component tests cannot be marked Completed    |
+| 8.2 Simple app          | A separate Lightning app with one main page: a prompt, plain progress steps, approvals on the page, and results. Project and workflow come from a default that an administrator sets once. The existing AgentOps app stays unchanged                  | A user goes from prompt to pull request without leaving the page |
+| 8.3 Repair and recovery | The Developer sees a short, filtered test error and may correct tests it created in the same run. Existing tests stay protected, and each repair needs a new Final Approval. One automatic second attempt when the Developer returns no usable change | The failure from pull request 5, staged again, is repaired live  |
+| 8.4 Deployment status   | The simple app shows Merged, Deploying, Deployed or Failed, with a link. AgentOps still never merges or deploys                                                                                                                                       | A live merge shows the correct result, including a failed one    |
+| 8.5 Closure             | Regression, documents and the live runs below                                                                                                                                                                                                         | The exit criteria are met                                        |
 
-Order: 8.1 comes first because 8.2 depends on it. 8.5 is independent and can move.
+### 8.2 Simple app in detail
+
+- **One text box.** Acceptance criteria and priority are optional.
+- **Plain steps:** Understand, Design, Your approval, Build, Test, Publish. They are derived from the saved workflow, not fixed in code.
+- **Approvals on the page** with Approve, Ask for changes and Reject. The full document is one click away.
+- **Final approval always shows the code changes.** It can be simplified, but what is being approved is never hidden.
+- **Results:** what was built, whether the checks passed, and the pull request link. A stopped run says why and what to do next.
+- **Same rules underneath.** The app uses the existing services, so permissions, reviewer checks and approval identity do not change.
 
 **Exit criteria**
 
-- Three live runs reach Salesforce: a new component, a change to an existing component, and one with a staged test failure that is repaired automatically.
+- Three live runs reach Salesforce, started and approved in the simple app: a new component, a change to an existing component, and one with a staged test failure that is repaired.
 - Nobody edits the agent's branch by hand in those runs.
 - An administrator builds and runs a new workflow on screen without an Apex change. This is the original exit criterion of Sprint 8.
 
-**Left out:** drag-and-drop editing on the diagram. It is the most expensive part of the original sprint, and the forms already do the job.
+**Left out:** a drag-and-drop workflow builder and a separate workflow map. The builder forms already work, and the simple app shows progress.
 
 ## Sprint 9 — Harden, measure and present
 
@@ -116,9 +128,9 @@ Order: 8.1 comes first because 8.2 depends on it. 8.5 is independent and can mov
 | The daily file limit blocks runs and tests    | Check the limit first. Reduce Files created by tests in 9.3                            |
 | An older approval is lost when `main` changes | Finish or cancel waiting runs before merging. AgentOps refuses outdated work by design |
 
-## Decisions needed
+## Decisions
 
-1. **Sprint 8 focus.** Recommended: reliable delivery plus the map, instead of a drag-and-drop builder.
-2. **Tests the agent wrote.** Recommended: allow repairs under the limits in 8.2.
+1. **Sprint 8 focus.** Decided: the simple app and reliable delivery, instead of a drag-and-drop builder.
+2. **Tests the agent wrote.** Recommended: allow repairs under the limits in 8.3. Confirm before 8.3 starts.
 3. **Apex delivery.** Recommended: decide after 9.2 shows that component delivery is reliable.
 4. **Repository visibility.** Recommended: private until the documents are ready to show.

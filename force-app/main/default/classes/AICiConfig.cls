@@ -5,7 +5,13 @@ public with sharing class AICiConfig {
     public Integer minutes, intervalMinutes;
     public Boolean correlation;
   }
+  // One approved policy for each purpose, so neither replaces the other.
+  public class Settings {
+    public Policy pullRequest, inspection;
+  }
+  @TestVisible
   private static Id pending;
+  @TestVisible
   private static String body;
   public static Boolean permitted(AI_Project__c p) {
     if (
@@ -25,6 +31,34 @@ public with sharing class AICiConfig {
       WITH SYSTEM_MODE
     ]
     .CI_Config__c;
+  }
+  public static Settings settings(Id project) {
+    String raw = read(project);
+    if (raw == null)
+      return new Settings();
+    Map<String, Object> shape = (Map<String, Object>) JSON.deserializeUntyped(
+      raw
+    );
+    if (!shape.containsKey('mode'))
+      return (Settings) JSON.deserializeStrict(raw, Settings.class);
+    // Values saved before Sprint 8 hold a single policy.
+    Settings result = new Settings();
+    Policy single = (Policy) JSON.deserializeStrict(raw, Policy.class);
+    if (inspects(single.path))
+      result.inspection = single;
+    else
+      result.pullRequest = single;
+    return result;
+  }
+  public static Boolean inspects(String path) {
+    return AIWorkspaceInspection.PATH.equals(path);
+  }
+  public static Boolean unchanged(Id project, Policy approved) {
+    Settings current = settings(project);
+    Policy p = inspects(approved.path)
+      ? current.inspection
+      : current.pullRequest;
+    return p != null && JSON.serialize(p).equals(JSON.serialize(approved));
   }
   private static AI_Project__c manage(
     Id project,
@@ -51,7 +85,8 @@ public with sharing class AICiConfig {
             'label' => AICiGate.clean(w.name) +
             ' (' +
             w.path +
-            ')'
+            ')',
+            'purpose' => inspects(w.path) ? 'inspection' : 'pullRequest'
           }
         );
     }
@@ -82,10 +117,15 @@ public with sharing class AICiConfig {
       'CI_INVALID_POLICY'
     );
   }
-  public static void save(Id project, String expected, String settings) {
-    AI_Project__c row = manage(project, expected, false);
-    Policy p = (Policy) JSON.deserializeStrict(settings, Policy.class);
-    String encoded;
+  public static void save(
+    Id project,
+    String expected,
+    String requested,
+    Boolean inspection
+  ) {
+    manage(project, expected, false);
+    Policy p = (Policy) JSON.deserializeStrict(requested, Policy.class);
+    Policy approved;
     if (p.mode != 'DISABLED') {
       validate(p);
       AIProjectGitHubService.Context ctx = AIProjectGitHubService.resolve(
@@ -108,12 +148,27 @@ public with sharing class AICiConfig {
         eligible(w) && w.id == p.workflowId,
         'CI_SELECT_ACTIVE_TEST_WORKFLOW'
       );
+      AIChangeSet.check(
+        inspects(w.path) == (inspection == true) &&
+        (inspection != true ||
+        p.correlation == true),
+        'CI_WORKFLOW_PURPOSE_MISMATCH'
+      );
       p.name = AICiGate.clean(w.name);
       p.path = w.path;
       p.blobSha = fingerprint(p, info.repository.default_branch);
-      encoded = JSON.serialize(p);
+      approved = p;
     }
     manage(project, expected, true);
+    Settings next = settings(project);
+    if (inspection == true)
+      next.inspection = approved;
+    else
+      next.pullRequest = approved;
+    String encoded = next.inspection == null &&
+      next.pullRequest == null
+      ? null
+      : JSON.serialize(next);
     pending = project;
     body = encoded;
     try {
@@ -167,15 +222,19 @@ public with sharing class AICiConfig {
     AIProjectGitHubService.Context ctx = AIProjectGitHubService.resolve(
       project
     );
-    String raw = read(project);
-    AIChangeSet.check(raw != null, 'CI_DISABLED');
-    Policy p = (Policy) JSON.deserializeStrict(raw, Policy.class);
-    validate(p);
+    Settings saved = settings(project);
+    Boolean inspect = node.config?.get('inspect') == true;
+    Policy p = inspect ? saved.inspection : saved.pullRequest;
     AIChangeSet.check(
-      (node.config.get('inspect') == true) ==
-      AIWorkspaceInspection.PATH.equals(p.path),
-      'CI_INSPECTION_POLICY_REQUIRED'
+      p != null,
+      saved.inspection == null &&
+        saved.pullRequest == null
+        ? 'CI_DISABLED'
+        : inspect
+            ? 'CI_INSPECTION_POLICY_REQUIRED'
+            : 'CI_PULL_REQUEST_POLICY_REQUIRED'
     );
+    validate(p);
     AIChangeSet.check(
       p.owner == ctx.owner &&
         p.repo == ctx.repo &&
