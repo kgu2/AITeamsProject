@@ -1,5 +1,52 @@
 # Sprint 7 — Isolated execution
 
+## Step 7.4 — Automatic Developer corrections
+
+Use [the example workflow](workspace-debugging.json) in a new draft. The existing validation node opts in with `"autoDebug": true`. Set `"revisionLimit": 1`, `2` or `3` on that node to override the default of three revisions after the original attempt. Removing both fields restores the Step 7.3 behavior. The workflow editor shows the checkbox for application nodes with required operations only. Optional operations such as `?lint` are excluded so that all attempts have the same policy.
+
+### Execution and recovery
+
+1. The example routes solution design through human approval, then sends the approved context to the existing Developer. Its success edge must go directly to the application node. Existing workflows can retain their upstream business and design gates.
+2. Each attempt runs the Step 7.2 application and Step 7.3 validation in separate disposable GitHub Actions workspaces. The existing project policy, source version, identity, original commit, patch digest, tree, ordered checks and exit status checks remain mandatory. If the branch moves, start a fresh run after review.
+3. After checking claim ownership, AIRunService persists the step, Files, attempt state and next node in one transaction. A correctable failure retains the failed step, removes only the live Developer and validation outputs, clears the CI checkpoint and schedules the same Developer with a fresh sequence. The workflow graph stays acyclic. The dispatcher owns execution keys, claim tokens, queueable handoffs, recovery and cancellation. Recovery of an uncertain dispatch discovers the original correlation. An uncertain model call stops instead of being replayed.
+4. The Developer gets the original requirement, earlier design and other outputs, pinned repository tools and project notes. Bounded revision evidence contains the prior complete proposal, verified patch, operation diagnostics, attempt history and remaining allowance. The Developer must explain the change in the existing summary field and produce a complete replacement against the original SHA. Use the existing unavailable proposal with `CONFLICTING_SCOPE` when a design change is required. Resolve the decision with a human and start a newly approved run.
+5. Only a successful gate advances to QA and Code Reviewer. The example finishes with a human review of the verified change set. Publication, PR creation and merging are never automatic in this mode. Debug workflows exclude publication and PR nodes. The existing separate manual publication action still requires approval, completion and the matching proposal, patch and validation report. Reject if the proposal changes the approved scope or weakens tests.
+
+### Which failures trigger a revision?
+
+| Evidence | Decision |
+| --- | --- |
+| Failed syntax, build, unit, lint or analyze operation with nonzero exit and a matching changed path in bounded output | Classify as compilation, build, unit test, lint or static analysis. Request a revision only if every failed check qualifies. |
+| Unsupported, skipped, timed out, missing dependency or configuration, authorization failure, invalid artifact or evidence mismatch | Stop. Review the failed step and fix the environment or proposal before a new run. |
+| Transient API or polling failure | Existing bounded CI recovery applies. It does not create a new implementation attempt. |
+| Unrelated, redacted without a matching path, truncated or ambiguous failure | Stop for human investigation. |
+| A repeated normalized diagnostic or any previously proposed file content set | Stop with REPEATED_FAILURE or REPEATED_CORRECTION. Rewording the summary or reordering files does not count as progress. |
+| Invalid proposal, scope change, exhausted allowance, cancellation or run budget | Stop. The dispatcher can end a run before a new attempt produces a File. Check the run status and last step for that case. |
+
+The validator reserves two additional steps per allowed revision. Keep the run deadline, token allowance and individual prompt budgets large enough for the chosen policy. Infrastructure retries use the existing workflow and CI limits. A cancellation prevents further work in Salesforce. An already dispatched GitHub job can finish independently.
+
+### Evidence and limits
+
+- The run context stores ordered attempts, timestamps, source and gate step IDs, response and change-set version IDs and hashes, application and validation correlations, report IDs, patch hash, explanation and decision. Files retain the complete safe Developer output, captured source, application report, patch and validation evidence separately. An invalid or sensitive response may have no stored content. Earlier step viewers read their own report version. The live candidate is `debugging.candidateVersion`. Only `debugging.verifiedVersion` identifies a passing patch. Downstream prompts use the final source and validation report including the diff.
+- Corrections are deliberately limited to CREATE and UPDATE of production JavaScript modules with simple paths ending in .js, .cjs or .mjs. Paths and operations must match the initial proposal. Tests, fixtures, configuration, execution scripts, deletion, common assertion and suppression patterns, and certain runtime APIs are blocked. Both sides of an UPDATE are screened. These conservative guards can reject legitimate code. Text screening cannot establish semantic equivalence, detect every disguised bypass or prove a design stayed in scope. Keep tests and execution infrastructure under trusted review. Never interpret model prose or command output as validation authority.
+- The trusted syntax check emits a fixed diagnostic with an eligible filename and line when available. It withholds arbitrary Node exception text and source lines. The existing redaction still applies. A successful syntax check establishes parsing only. Select additional required operations where supported. Runner-side Salesforce validation remains unsupported.
+- No new objects, permission sets, tools, services outside Salesforce or persistent workspaces are required. No QA-driven revision loop is included.
+
+### Manual verification for Step 7.4
+
+1. From AITeamsProject run `node --test scripts/verify-workspace.cjs` and `npm.cmd run test:unit -- --skipApiVersionCheck -- --runInBand`. The new runner fixture reconstructs two independent patches against one Git base, checks the real Node syntax diagnostic and verifies the corrected module. It substitutes the Docker boundary locally. It does not invoke GitHub.
+2. After approved installation of the Apex code in a test org, run `sf apex run test --target-org myOrg --tests AIDebugCycleTest --result-format human --wait 15`. The corrected and multiple cases drive the existing dispatcher with mocked model and GitHub exchanges. Expect the first candidate to fail unit validation, the Developer to use the supplied diagnostic, and the replacement to pass with a distinct File and correlation. Inspect the stale approval, recovery, cancellation, invalid input and budget assertions. These tests make no external calls.
+3. Live checks require a separately reviewed release of Steps 7.2 through 7.4 of `.github/workflows/agentops-inspect.yml` on the protected **agentops-sandbox** branch and installation of the corresponding Salesforce changes from **AITeamsProject**. Keep the existing Named Credentials, AgentOps_Access, request_validation registry record and recovery schedule. Follow the Step 7.1 artifact-host instructions below. Confirm the current redirect host before trusting it.
+4. In AI Projects verify **kgu2/agentops-sandbox** on **main**, load workflows, choose **Dispatch approved workflow** and **AgentOps workspace inspection**, enable correlation, set timeout 25 minutes and polling 1 minute, then **Save testing policy** again to pin the reviewed workflow blob. Record `git -C agentops-sandbox ls-remote origin refs/heads/main` after the release.
+5. Create a draft with Max Steps 20 and the [Step 7.4 JSON](workspace-debugging.json). Confirm the four active agent keys, the Developer's GitHub Change Set output and repository tree and file read grants. Check **Allow automatic Developer corrections**, **Maximum revisions** 3 and **Validation operations** syntax. Save, validate and publish the draft. Use a separate test project with sufficient run time and model budget.
+6. Confirm `debug-probe.js` is absent. Create a requirement on that project and select the published workflow. Use this controlled test requirement.
+
+   > Create only debug-probe.js. The final module must export the number 2 using module.exports. To exercise the correction path, make the initial proposal contain exactly module.exports = ; with a trailing newline. After receiving an actual syntax failure, correct the same file to module.exports = 2; with a trailing newline. Explain the correction. Do not change any other file.
+
+7. Select **Submit & Run**. Review and approve the design only if the initial negative fixture and final acceptance condition are explicit. Model calls and Actions usage incur costs. A live model may produce valid code on the first attempt. Use the deterministic fixtures above to verify the failure path independently.
+8. In Run Monitoring expect a failed compilation with the probe path followed by a verified second attempt, one revision and four distinct Actions correlations. Compare both checks against the same base SHA and different patch hashes. Open both validation steps. Confirm QA and review ran once against the passing version. In My Approvals compare the final version, patch and report digests with Run Monitoring. Leave publication untouched. Reject the test approval to end the fixture without publishing.
+9. Repeat the remote SHA command and compare with step 4. Check GitHub for no new branch, commit or PR. To check stopping behavior, repeat with limit 1 and a second distinct syntax failure. Expect a failed run before QA. Never use production credentials or a production repository for these checks.
+
 ## Step 7.3 — Controlled validation
 
 Use [the validation workflow](workspace-validation.json) for the first sandbox check. It adds `"validation": "syntax"` to the application node. Existing inspection, application-only and publication flows keep their existing behavior. Leave **Validation operations** blank for application only.

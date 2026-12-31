@@ -333,6 +333,9 @@ it("shows the exact pair and submits only an approved record id", async () => {
     JSON.stringify({
       state: {
         phase: "Approved",
+        verifiedPatch: "068verified",
+        patchHash: "verified-digest",
+        validationReport: "068report",
         snap: { owner: "org", repo: "demo", branch: "main" }
       },
       artifact: {
@@ -347,6 +350,9 @@ it("shows the exact pair and submits only an approved record id", async () => {
   await flush();
   expect(root.textContent).toContain("old text");
   expect(root.textContent).toContain("new text");
+  expect(root.textContent).toContain("068verified");
+  expect(root.textContent).toContain("verified-digest");
+  expect(root.textContent).toContain("068report");
   expect(publishChanges).not.toHaveBeenCalled();
   Array.from(root.querySelectorAll("lightning-button"))
     .find((b) => b.label === "Publish or retry")

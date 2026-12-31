@@ -156,6 +156,8 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
         c.fix.reviewers.contains(c.currentNode))
       )
         AIRemediation.prompt(c, request);
+      if (AIDebugCycle.producing(c))
+        request.prompt += AIDebugCycle.prompt(c);
       if (request.prompt.length() > 400000)
         return blocked(
           'PROMPT_SIZE',

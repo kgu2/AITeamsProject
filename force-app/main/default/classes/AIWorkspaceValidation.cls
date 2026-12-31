@@ -113,9 +113,21 @@ public with sharing class AIWorkspaceValidation {
     plan.versionId = AIExecutionContext.saveVersion(
       c.runId,
       r.implementationPatch,
-      'Verified implementation',
+      c.debugging == null
+        ? 'Verified implementation'
+        : 'Implementation candidate ' + c.debugging.latest().ordinal,
       'implementation.patch'
     );
+    if (c.debugging != null) {
+      AIDebugCycle.Attempt candidate = c.debugging.latest();
+      candidate.applicationId = plan.applicationReport;
+      candidate.applicationHash = AIChangeSet.hash(r.output.text);
+      candidate.patchId = plan.versionId;
+      candidate.patchHash = plan.implementationHash;
+      candidate.status = 'Validating';
+      candidate.correlation = c.ci.correlation;
+      c.debugging.candidateVersion = plan.versionId;
+    }
     c.metadata.put('implementationVersionId', String.valueOf(plan.versionId));
   }
   private static Blob patch(Plan plan) {

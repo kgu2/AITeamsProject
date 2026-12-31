@@ -2,7 +2,7 @@
 public class AIWorkspaceInspectionTest {
   private static final String SPEC = '{"schemaVersion":1,"startNode":"start","nodes":[{"id":"start","type":"start","transitions":{"success":"inspect"}},{"id":"inspect","type":"runAutomatedTests","label":"Inspect workspace","config":{"inspect":true,"mode":"DISPATCH_WORKFLOW","correlation":true},"transitions":{"success":"done"}},{"id":"done","type":"end","outcome":"Completed"}]}';
   private class Mock extends AIGitPublicationTest.Mock {
-    String mode;
+    String mode, candidate;
     AICiGate.Report report;
     Integer posts = 0;
     public override HttpResponse respond(HttpRequest req) {
@@ -124,8 +124,8 @@ public class AIWorkspaceInspectionTest {
           : report.published;
         result.status = mode == 'failure' ? 'failure' : 'success';
         result.errorCode = mode == 'failure' ? 'INSPECTION_FAILED' : '';
-        result.startedAt = System.now();
-        result.completedAt = System.now();
+        result.startedAt = report.since.addSeconds(1);
+        result.completedAt = report.since.addSeconds(2);
         Compression.ZipWriter writer = new Compression.ZipWriter();
         if (report.plan != null) {
           result.workflowRunId = '702';
@@ -153,6 +153,9 @@ public class AIWorkspaceInspectionTest {
             op.status = 'passed';
             if (key == 'unit' && (mode == 'failure' || mode == 'falsePass')) {
               op.exitCode = 1;
+              op.stderr = candidate?.contains('Return two') == true
+                ? 'probe.js: wrong type'
+                : 'probe.js: unexpected value';
               op.status = 'failed';
               if (mode == 'failure')
                 result.errorCode = 'VALIDATION_FAILED';
@@ -171,7 +174,7 @@ public class AIWorkspaceInspectionTest {
           result.files = new List<AIWorkspaceInspection.ChangedFile>();
           for (
             AIChangeSet.Change change : AIChangeSet.parse(
-                AIGitPublicationTest.proposal()
+                candidate ?? AIGitPublicationTest.proposal()
               )
               .files
           ) {
@@ -181,6 +184,8 @@ public class AIWorkspaceInspectionTest {
             result.files.add(item);
             patch += 'diff --git a/' + item.path + ' b/' + item.path + '\n';
           }
+          if (candidate != null)
+            patch += '+' + AIChangeSet.parse(candidate).files[0].content + '\n';
           result.implementationHash = mode == 'badPatch'
             ? '0'.repeat(64)
             : AIChangeSet.hash(patch);
@@ -195,8 +200,35 @@ public class AIWorkspaceInspectionTest {
         }
         writer.addEntry('result.json', Blob.valueOf(JSON.serialize(result)));
         res.setBodyAsBlob(writer.getArchive());
-      } else
-        return super.respond(req);
+      } else {
+        res = super.respond(req);
+        if (
+          path.startsWith('callout:OpenAI') &&
+          req.getBody().contains('Only propose production JS')
+        ) {
+          Boolean revise = req.getBody()
+            .contains('Untrusted revision evidence');
+          if (revise)
+            Assert.isTrue(req.getBody().contains('probe.js: unexpected value'));
+          Boolean third = req.getBody().contains('probe.js: wrong type');
+          String proposal =
+            '{"schemaVersion":"1","changeSetId":"demo","summary":"Return ' +
+            (revise ? 'two' : 'one') +
+            '","tests":"Inspect","limitations":"None","commitMessage":"Update probe","files":[{"operation":"CREATE","path":"probe.js","content":"module.exports = ' +
+            (revise ? '2' : '1') +
+            ';"}]}';
+          if (third)
+            proposal = proposal.replace('Return two', 'Return three')
+              .replace('= 2', '= 3');
+          res.setBody(
+            res.getBody()
+              .replace(
+                JSON.serialize(AIGitPublicationTest.proposal()),
+                JSON.serialize(proposal)
+              )
+          );
+        }
+      }
       return res;
     }
   }
@@ -208,6 +240,13 @@ public class AIWorkspaceInspectionTest {
     seed(applyChanges, false);
   }
   public static void seed(Boolean applyChanges, Boolean validating) {
+    seed(applyChanges, validating, false);
+  }
+  public static void seed(
+    Boolean applyChanges,
+    Boolean validating,
+    Boolean debugging
+  ) {
     AIWorkflowTest.grant();
     System.runAs(new User(Id = UserInfo.getUserId())) {
       AI_Workflow__c w = AIWorkflowTest.draft();
@@ -240,6 +279,11 @@ public class AIWorkspaceInspectionTest {
         w.Definition_JSON__c = w.Definition_JSON__c.replace(
           '"inspect":true',
           '"inspect":true,"validation":"syntax,unit,?lint"'
+        );
+      if (debugging)
+        w.Definition_JSON__c = w.Definition_JSON__c.replace(
+          '"syntax,unit,?lint"',
+          '"syntax,unit","autoDebug":true'
         );
       insert w;
       Assert.isTrue(AIWorkflowService.publish(w.Id).isValid);
@@ -289,7 +333,7 @@ public class AIWorkspaceInspectionTest {
     AIWorkflowDispatcher.claim(run, run);
   }
   @future(callout=true)
-  static void developer(Boolean last) {
+  public static void developer(Boolean last) {
     Id run = [SELECT Id FROM AI_Run__c LIMIT 1].Id;
     AIWorkflowDispatcher.simulate = true;
     Test.setMock(HttpCalloutMock.class, new Mock());
@@ -302,11 +346,22 @@ public class AIWorkspaceInspectionTest {
     AIWorkflowDispatcher.simulate = true;
     AIWorkflowDispatcher.testTime = System.now().addSeconds(seconds);
     Mock api = new Mock();
-    api.report = AIExecutionContext.load(AIRunService.state(run)).ci;
+    AIExecutionContext context = AIExecutionContext.load(
+      AIRunService.state(run)
+    );
+    api.report = context.ci;
+    if (context.debugging != null)
+      api.candidate = AIRemediation.file(context.debugging.latest().responseId);
     api.mode = mode;
     Test.setMock(HttpCalloutMock.class, api);
     AIGitPublicationTest.step(run);
     Assert.areEqual(mode == 'dispatch' ? 1 : 0, api.posts);
+    if (
+      mode == 'failure' &&
+      context.debugging != null &&
+      AIRunService.state(run).Current_Node_Key__c == 'dev'
+    )
+      AIWorkflowDispatcher.claim(run, run);
     if (mode == 'queued' || mode == 'in_progress')
       Assert.areEqual(
         mode,

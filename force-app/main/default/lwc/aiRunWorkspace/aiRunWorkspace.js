@@ -328,7 +328,10 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
   }
   async read() {
     const runId = this.runId;
-    const d = await detail({ runId, includePlan: !this.plan });
+    const d = await detail({
+      runId,
+      includePlan: !this.plan || !!this.run?.debugging
+    });
     if (runId !== this.runId) return;
     this.plan = d.plan || this.plan;
     const r = d.run;
@@ -337,7 +340,19 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
       d.baseline ||
       contextManifest(d.toolTrace)?.baseline ||
       this.run?.baseline;
+    const debug = d.debugging;
     this.run = {
+      debugging: debug && {
+        ...debug,
+        attempt: debug.revisions + 1,
+        state:
+          debug.reason ||
+          (["Failed", "Cancelled"].includes(r.Status__c)
+            ? r.Error_Details__c || r.Status__c
+            : r.Current_Node_Key__c === debug.producer
+              ? "Developer working"
+              : d.phase || r.Status__c)
+      },
       baseline: baseline && {
         ...baseline,
         timestamp: stamp(baseline.initializedAt)
@@ -538,8 +553,12 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
     if (runId !== this.runId || this.linked) return;
     this.attempt = item;
     this.reviewTarget = null;
+    const debug = this.run?.debugging;
     this.artifact = {
       ...data,
+      implementation: debug?.history?.find(
+        (entry) => entry.gateStep === item.Id || entry.sourceStep === item.Id
+      ),
       ci,
       staticOutput: item.Node_Type__c === "agent",
       evidence: evidence(data.toolTrace),

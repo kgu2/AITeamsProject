@@ -153,6 +153,7 @@ public with sharing class AIRunService {
       if (node.type == 'runAutomatedTests') {
         try {
           c.ciPolicy = AICiConfig.resolve(q.Project__c, node);
+          c.debugging = AIDebugCycle.configure(c.workflow, node);
           if (node.config.get('inspect') == true)
             c.repository = AIToolLoop.bind(q.Project__c);
         } catch (Exception e) {
@@ -712,6 +713,13 @@ public with sharing class AIRunService {
           c.metadata.putAll(r.metadata);
           c.sequence++;
           c.addOutput(c.currentNode, r.output);
+          if (c.debugging != null)
+            AIDebugCycle.record(
+              c,
+              r,
+              claim?.Started_At__c ?? started,
+              fresh.Cancellation_Requested__c
+            );
           if (
             n?.type == 'runAutomatedTests' &&
             r.nextNode != null &&

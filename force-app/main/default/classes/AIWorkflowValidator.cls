@@ -220,6 +220,9 @@ public with sharing class AIWorkflowValidator {
             );
           if (node.type == 'runAutomatedTests') {
             Integer extra = AIRemediation.validate(d, node, producers);
+            AIDebugCycle.State debug = AIDebugCycle.configure(d, node);
+            if (debug != null)
+              extra += 2 * debug.cap;
             if (extra > 0)
               costs.put(node.id, extra);
           }
@@ -264,9 +267,12 @@ public with sharing class AIWorkflowValidator {
           r.fail(
             node.id,
             node.type == 'runAutomatedTests'
-              ? AIRemediation.enabled(node)
-                  ? 'Remediation requires a named failed step, 1-3 attempts, a reviewer as analyst, and a revisable Run Initiator approval targeting the change-set producer followed by publication, PR and tests.'
-                  : 'Choose a publication and matching optional PR, mode and timeout. Failure analysis must route both agent outcomes to Failed.'
+              ? node.config.containsKey('autoDebug') ||
+                  node.config.containsKey('revisionLimit')
+                  ? 'Automatic correction requires direct Developer success, required validation only, one to three revisions and no publish or pull request nodes.'
+                  : AIRemediation.enabled(node)
+                      ? 'Remediation requires a named failed step, 1-3 attempts, a reviewer as analyst, and a revisable Run Initiator approval targeting the change-set producer followed by publication, PR and tests.'
+                      : 'Choose a publication and matching optional PR, mode and timeout. Failure analysis must route both agent outcomes to Failed.'
               : node.type == 'publishChanges'
                   ? 'Select an upstream human approval with a GitHub Change Set source.'
                   : 'Select an upstream Publish Approved Changes step, up to six distinct agent summaries, valid templates and a Boolean draft setting.'

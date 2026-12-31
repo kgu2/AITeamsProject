@@ -321,6 +321,8 @@ public with sharing class AIChangeSet {
         (f.operation == 'DELETE' || !prior.file.content.equals(f.content)),
         'UNCHANGED_OR_STALE'
       );
+      if (ctx?.debugging != null && AIDebugCycle.producing(ctx))
+        AIDebugCycle.checkModule(prior.file.content);
       total += bytes(prior.file.content);
       check(total <= 50000, 'ORIGINALS_TOO_LARGE');
       a.evidence.originals.put(f.path, prior.file.content);

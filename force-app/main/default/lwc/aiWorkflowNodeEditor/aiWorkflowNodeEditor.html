@@ -85,6 +85,31 @@
           build, unit, lint, analyze or syntax. Prefix an optional Developer
           request with ?. Leave blank to apply only.
         </label>
+        <template lwc:if={canDebug}>
+          <label
+            ><input
+              type="checkbox"
+              name="autoDebug"
+              checked={cfg.autoDebug}
+              onchange={ciOption}
+            />
+            Allow automatic Developer corrections</label
+          >
+          <label lwc:if={cfg.autoDebug}
+            >Maximum revisions after the first attempt
+            <input
+              class="slds-input"
+              type="number"
+              min="1"
+              max="3"
+              name="revisionLimit"
+              value={debugLimit}
+              onchange={ciOption}
+            />
+            Connect Developer success directly to this step. Production
+            JavaScript modules only. Use required checks and manual publication.
+          </label>
+        </template>
       </template>
     </template>
     <template lwc:if={gitAction}>

@@ -307,6 +307,18 @@ public with sharing class AIRemediation {
         }
       );
   }
+  public static Boolean permittedCorrection(AIChangeSet.Change item) {
+    return !Pattern.compile(
+          '(?i)test|spec|workflow|security|permission|auth|secret|credential|pipeline|config|(^|/)\\.|(package|lock|manifest)\\.|\\.(ya?ml|xml|sh|json)$'
+        )
+        .matcher(item.path)
+        .find() &&
+      !Pattern.compile(
+          '(?i)\\b(skip|xdescribe|xit|xfail|ignore|disabled|bypass)\\b|\\.only\\s*\\('
+        )
+        .matcher(item.content)
+        .find();
+  }
   public static void protect(AIExecutionContext c, AIChangeSet.Artifact a) {
     State f = c.fix;
     AIChangeSet.Artifact original = (AIChangeSet.Artifact) JSON.deserialize(
@@ -322,16 +334,7 @@ public with sharing class AIRemediation {
       AIChangeSet.check(
         paths.contains(item.path) &&
           item.operation == 'UPDATE' &&
-          !Pattern.compile(
-              '(?i)test|spec|workflow|security|permission|auth|secret|credential|pipeline|config|(^|/)\\.|(package|lock|manifest)\\.|\\.(ya?ml|xml|sh|json)$'
-            )
-            .matcher(item.path)
-            .find() &&
-          !Pattern.compile(
-              '(?i)\\b(skip|xdescribe|xit|xfail|ignore|disabled|bypass)\\b|\\.only\\s*\\('
-            )
-            .matcher(item.content)
-            .find(),
+          permittedCorrection(item),
         'CORRECTION_SCOPE_DENIED'
       );
       hashes.add(item.path + ':' + AIChangeSet.hash(item.content));

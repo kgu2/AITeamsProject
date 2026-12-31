@@ -226,8 +226,15 @@ public with sharing class AIToolLoop {
         r = model(c, request, definitions);
         if (propose && r.output?.text != null) {
           try {
-            r.output.text = AIChangeSet.parse(r.output.text)
-              .capture(c.repository, c);
+            if (
+              AIDebugCycle.producing(c) &&
+              !AIRepositoryPolicy.sensitive(r.output.text)
+            )
+              c.developerResponse = r.output.text;
+            AIChangeSet candidate = AIChangeSet.parse(r.output.text);
+            if (AIDebugCycle.producing(c))
+              AIDebugCycle.protect(c, candidate);
+            r.output.text = candidate.capture(c.repository, c);
             r.output.proposalHash = AIChangeSet.hash(r.output.text);
             s.events.add('Validated change set');
           } catch (AIChangeSet.InvalidException ex) {

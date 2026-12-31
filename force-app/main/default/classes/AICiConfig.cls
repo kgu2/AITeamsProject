@@ -196,7 +196,8 @@ public with sharing class AICiConfig {
       AIChangeSet.check(
         (cfg.size() == 3 ||
           ((cfg.size() == 4 ||
-          (cfg.size() == 5 && cfg.get('validation') instanceof String)) &&
+          (cfg.size() == 5 + AIDebugCycle.options(d, n) &&
+          cfg.get('validation') instanceof String)) &&
           cfg.get('changeSetSourceNodeId') instanceof String)) &&
           cfg.get('mode') == 'DISPATCH_WORKFLOW' &&
           cfg.get('correlation') == true,

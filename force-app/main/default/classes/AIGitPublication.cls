@@ -31,6 +31,8 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       repositoryId,
       stamp;
     public String workflowNotice;
+    public Id verifiedPatch, validationReport;
+    public String patchHash, validationHash;
     public AIToolLoop.Snapshot targetSnapshot;
     public Id previousApproval;
     public Integer correctionAttempt;
@@ -107,6 +109,7 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       saving = false;
     }
   }
+  @TestVisible
   private static AIChangeSet.Artifact artifact(State s) {
     List<ContentVersion> data = [
       SELECT VersionData
@@ -122,6 +125,24 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       AIChangeSet.Artifact.class
     );
     a.proposal.validate();
+    if (s.verifiedPatch != null) {
+      AIDebugCycle.read(s.verifiedPatch, s.patchHash);
+      AICiGate.Report proof = (AICiGate.Report) JSON.deserialize(
+        AIDebugCycle.read(s.validationReport, s.validationHash),
+        AICiGate.Report.class
+      );
+      check(
+        proof.phase == 'COMPLETED' &&
+          proof.runId == s.run &&
+          proof.artifactVersion == s.version &&
+          proof.sourceStep == s.source &&
+          proof.sourceHash == s.digest &&
+          proof.plan.versionId == s.verifiedPatch &&
+          proof.execution.validation.implementationHash == s.patchHash &&
+          proof.plan.baseCommit == s.snap.commitSha,
+        'STALE_VALIDATION'
+      );
+    }
     if (s.previousApproval != null || a.correction != null)
       check(
         s.previousApproval != null &&
@@ -234,6 +255,20 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
         h.analysisVersion +
         ' and review Files. Reject any design or test weakening. ' +
         s.workflowNotice;
+    }
+    if (c.debugging != null) {
+      AIDebugCycle.Attempt a = c.debugging.latest();
+      check(
+        c.debugging.verifiedVersion != null &&
+          a.patchId == c.debugging.verifiedVersion &&
+          a.sourceId == s.version &&
+          a.sourceHash == s.digest,
+        'STALE_VALIDATION'
+      );
+      s.verifiedPatch = a.patchId;
+      s.patchHash = a.patchHash;
+      s.validationReport = a.reportId;
+      s.validationHash = a.reportHash;
     }
     s.repositoryId = artifact(s).evidence.repositoryId;
     save(s);

@@ -155,6 +155,38 @@
             </div>
           </div>
           <p lwc:if={cancelPending} role="status">Cancellation requested</p>
+          <section
+            lwc:if={run.debugging}
+            class="slds-box slds-m-vertical_small"
+            aria-label="Implementation history"
+          >
+            <h3 class="slds-text-heading_small">
+              Implementation attempt {run.debugging.attempt} ·
+              {run.debugging.state}
+            </h3>
+            <p>
+              Automatic revisions used {run.debugging.revisions} of
+              {run.debugging.cap}
+            </p>
+            <p lwc:if={run.debugging.verifiedVersion}>
+              Verified patch {run.debugging.verifiedVersion}
+            </p>
+            <ol class="slds-list_ordered">
+              <li
+                for:each={run.debugging.history}
+                for:item="attempt"
+                key={attempt.ordinal}
+              >
+                <strong>{attempt.status} {attempt.classification}</strong>
+                <p>{attempt.explanation}</p>
+                <p>{attempt.checks}</p>
+                <p>{attempt.diagnostic}</p>
+                <p lwc:if={attempt.patchHash} class="slds-hyphenate">
+                  Patch SHA-256 {attempt.patchHash}
+                </p>
+              </li>
+            </ol>
+          </section>
           <p>
             {run.workflow} · {plan.version} · {run.Status__c} · Current node
             {run.Current_Node_Key__c}
@@ -258,6 +290,32 @@
             </template>
             <h2 lwc:else>Attempt details</h2>
             <section lwc:if={artifact} class="inspect">
+              <section
+                lwc:if={artifact.implementation}
+                class="slds-box slds-hyphenate"
+              >
+                <h3>
+                  Implementation attempt {artifact.implementation.ordinal}
+                </h3>
+                <p>
+                  {artifact.implementation.status}
+                  {artifact.implementation.classification}
+                </p>
+                <p>{artifact.implementation.explanation}</p>
+                <p>{artifact.implementation.diagnostic}</p>
+                <p lwc:if={artifact.implementation.sourceId}>
+                  Change set {artifact.implementation.sourceId}
+                </p>
+                <p lwc:if={artifact.implementation.applicationCorrelation}>
+                  Application {artifact.implementation.applicationCorrelation}
+                </p>
+                <p lwc:if={artifact.implementation.patchId}>
+                  Patch {artifact.implementation.patchId}
+                </p>
+                <p lwc:if={artifact.implementation.reportId}>
+                  Execution report {artifact.implementation.reportId}
+                </p>
+              </section>
               <p lwc:if={artifact.staticOutput}>
                 AI-generated assessment or output. Automated execution is
                 recorded separately.
@@ -283,7 +341,10 @@
                   GitHub status {artifact.ci.externalStatus} &middot; Conclusion
                   {artifact.ci.conclusion}
                 </p>
-                <p lwc:if={artifact.ci.failurePolicy}>
+                <p lwc:if={run.debugging}>
+                  Execution {artifact.ci.correlation}
+                </p>
+                <p lwc:elseif={artifact.ci.failurePolicy}>
                   {artifact.ci.failurePolicy} &middot; Corrective attempts
                   {artifact.ci.correctionAttempt} of
                   {artifact.ci.maxCorrections} &middot;

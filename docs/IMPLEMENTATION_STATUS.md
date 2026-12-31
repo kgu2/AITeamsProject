@@ -1,5 +1,56 @@
 # AgentOps implementation status
 
+## Step 7.4 automatic Developer corrections
+
+[Configuration, limits and manual verification](sprint-7.md#step-74--automatic-developer-corrections) and [example workflow](workspace-debugging.json). Salesforce validation-only job `0Afaj00000wuxlZCAQ` in myOrg passed 196/196 Apex tests with no coverage warnings. No metadata was deployed. The selected tests include mocked fail-then-pass and two-failures-then-pass runs, stale patch rejection and recovery of a potentially dispatched request. Local checks passed 101/101 Lightning tests across 10 suites, ESLint on the changed Lightning JavaScript and 41/41 runner tests. The local syntax fixture used real Git and Node with the Docker boundary substituted.
+
+Live end-to-end verification is pending. The sandbox remote main stayed at `086a90f0bcae947735c583d67b132ad025326209` before and after local checks. It still has the Step 7.1 workflow. Release the reviewed sandbox workflow, install the Salesforce changes and reapprove the workflow fingerprint before live testing. No pushes, remote dispatches or publication were performed.
+
+<details>
+<summary>Step 7.4 file inventory</summary>
+
+Created in AITeamsProject
+
+- `docs/workspace-debugging.json`
+- `force-app/main/default/classes/AIDebugCycle.cls`
+- `force-app/main/default/classes/AIDebugCycle.cls-meta.xml`
+- `force-app/main/default/classes/AIDebugCycleTest.cls`
+- `force-app/main/default/classes/AIDebugCycleTest.cls-meta.xml`
+
+Modified in AITeamsProject
+
+- `docs/IMPLEMENTATION_STATUS.md`
+- `docs/sprint-7.md`
+- `force-app/main/default/classes/AIAgentNodeHandler.cls`
+- `force-app/main/default/classes/AIApprovalNodeHandler.cls`
+- `force-app/main/default/classes/AIChangeSet.cls`
+- `force-app/main/default/classes/AICiConfig.cls`
+- `force-app/main/default/classes/AICiGate.cls`
+- `force-app/main/default/classes/AIExecutionContext.cls`
+- `force-app/main/default/classes/AIGitPublication.cls`
+- `force-app/main/default/classes/AIRemediation.cls`
+- `force-app/main/default/classes/AIRunMonitoringService.cls`
+- `force-app/main/default/classes/AIRunService.cls`
+- `force-app/main/default/classes/AIToolLoop.cls`
+- `force-app/main/default/classes/AIWorkflowValidator.cls`
+- `force-app/main/default/classes/AIWorkspaceInspectionTest.cls`
+- `force-app/main/default/classes/AIWorkspaceValidation.cls`
+- `force-app/main/default/lwc/aiApprovalReview/__tests__/review.test.js`
+- `force-app/main/default/lwc/aiApprovalReview/aiApprovalReview.html`
+- `force-app/main/default/lwc/aiRunWorkspace/__tests__/monitor.test.js`
+- `force-app/main/default/lwc/aiRunWorkspace/aiRunWorkspace.html`
+- `force-app/main/default/lwc/aiRunWorkspace/aiRunWorkspace.js`
+- `force-app/main/default/lwc/aiWorkflowNodeEditor/aiWorkflowNodeEditor.html`
+- `force-app/main/default/lwc/aiWorkflowNodeEditor/aiWorkflowNodeEditor.js`
+- `force-app/main/default/lwc/aiWorkflowWorkspace/__tests__/workspace.test.js`
+- `scripts/verify-workspace.cjs`
+
+Modified in the separate agentops-sandbox repository
+
+- `.github/workflows/agentops-inspect.yml`
+
+</details>
+
 ## Step 7.3 controlled validation
 
 [Validation operations and verification](sprint-7.md) are opt-in after verified application. Salesforce validation-only job `0Afaj00000wtsnxCAA` passed 158/158 Apex tests with no coverage warnings. No metadata was deployed. Local tests passed 100/100 Lightning tests in 10 suites and 39/39 runner tests. The runner tests used real Git and fixture processes, with the Docker boundary substituted. The sandbox remote main stayed at `086a90f0bcae947735c583d67b132ad025326209` before and after testing. That remote lacks the updated workflow. Live success and failure, container isolation and dependency installation still need hosted verification.

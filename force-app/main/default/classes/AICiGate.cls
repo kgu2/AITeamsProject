@@ -615,6 +615,8 @@ public with sharing class AICiGate {
           next.plan.implementationHash = execution.implementationHash;
           next.plan.treeSha = execution.treeSha;
           next.plan.baseCommit = r.published;
+          if (c.debugging != null)
+            c.debugging.latest().applicationCorrelation = r.correlation;
           c.ci = next;
           success.checkpoint = true;
           success.delayMinutes = 0;
@@ -658,6 +660,10 @@ public with sharing class AICiGate {
       WITH USER_MODE
     ];
     Report r = c.ci;
+    if (c.debugging != null)
+      for (AIDebugCycle.Attempt a : c.debugging.history)
+        if (a.gateStep == stepId && a.reportId != null)
+          return AIDebugCycle.read(a.reportId, a.reportHash);
     if (c.fix != null)
       for (AIRemediation.Cycle h : c.fix.history)
         if (h.failedStep == stepId) {

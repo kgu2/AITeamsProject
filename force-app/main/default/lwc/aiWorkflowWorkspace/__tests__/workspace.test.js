@@ -140,6 +140,14 @@ it("configures verified application and preserves the source through a rename", 
   await edit(field("changeSetSourceNodeId"), "dev");
   expect(field("validation").value).toBe("");
   await edit(field("validation"), "syntax,?lint");
+  expect(field("autoDebug")).toBeNull();
+  await edit(field("validation"), "syntax,unit");
+  const debug = field("autoDebug");
+  debug.checked = true;
+  debug.dispatchEvent(new CustomEvent("change"));
+  await flush();
+  expect(field("revisionLimit").value).toBe("3");
+  await edit(field("revisionLimit"), "2");
   await click('.split [data-index="1"]');
   await edit(field("id"), "producer");
   await click("[data-view=json]");
@@ -147,7 +155,9 @@ it("configures verified application and preserves the source through a rename", 
     inspect: true,
     mode: "DISPATCH_WORKFLOW",
     correlation: true,
-    validation: "syntax,?lint",
+    validation: "syntax,unit",
+    autoDebug: true,
+    revisionLimit: 2,
     changeSetSourceNodeId: "producer"
   });
 });

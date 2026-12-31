@@ -169,17 +169,19 @@ const validationScript = yaml.jobs.inspect.steps.find(
 ).run;
 assert.equal(
   hash(validationScript),
-  "b235b63d8fe332179cdfbe7712822653f192b00fcf099941c5b290c6bf6e3598"
+  "cd85f181a8815451be2766009de5fe7306a57f4fa81490bb77a8ad37577715fc"
 );
 const validator = validationScript
   .split("<<'VALIDATION_NODE'\n")[1]
   .split("\nVALIDATION_NODE")[0];
-function checkValidation(t, keys, scenario = "ok") {
+function checkValidation(
+  t,
+  keys,
+  scenario = "ok",
+  moduleName = "probe.test.js"
+) {
   const { tmp, env, patch, result } = exercise(t, [
-    create(
-      "probe.test.js",
-      scenario === "invalid" ? "const = ;" : "const ok = 1;\n"
-    )
+    create(moduleName, scenario === "invalid" ? "const = ;" : "const ok = 1;\n")
   ]);
   delete env.NODE_TEST_CONTEXT;
   const cwd = path.join(tmp, "second");
@@ -262,6 +264,27 @@ function checkValidation(t, keys, scenario = "ok") {
   }
   return evidence;
 }
+test("fresh production module revision fixes syntax on the same base", (t) => {
+  const first = checkValidation(t, ["syntax"], "invalid", "probe.js");
+  const op = first.validation.operations[0];
+  assert.equal(op.status, "failed");
+  assert.match(op.stderr, /SyntaxError probe\.js:1/);
+  assert.doesNotMatch(op.stderr, /const =/);
+  assert.equal(op.truncated, false);
+  const revised = checkValidation(t, ["syntax"], "ok", "probe.js");
+  assert.equal(revised.status, "success");
+  assert.equal(first.validation.baseCommit, revised.validation.baseCommit);
+  assert.notEqual(
+    first.validation.implementationHash,
+    revised.validation.implementationHash
+  );
+});
+test("syntax diagnostics still redact sensitive filenames", (t) => {
+  const result = checkValidation(t, ["syntax"], "invalid", "bearerExample.js");
+  const op = result.validation.operations[0];
+  assert.equal(op.status, "failed");
+  assert.equal(op.stderr, "[redacted]");
+});
 test("verified reconstruction, syntax and unit evidence", (t) => {
   const r = checkValidation(t, ["syntax", "unit"]);
   assert.equal(r.status, "success", JSON.stringify(r));

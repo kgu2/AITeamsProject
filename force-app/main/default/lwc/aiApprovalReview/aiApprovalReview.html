@@ -56,6 +56,16 @@
         </p>
         <p>Version {publicationData.state.version}</p>
         <p class="slds-hyphenate">SHA-256 {publicationData.state.digest}</p>
+        <template lwc:if={publicationData.state.verifiedPatch}>
+          <p>Verified patch {publicationData.state.verifiedPatch}</p>
+          <p class="slds-hyphenate">
+            Patch SHA-256 {publicationData.state.patchHash}
+          </p>
+          <p>Validation report {publicationData.state.validationReport}</p>
+          <p class="slds-hyphenate">
+            Report SHA-256 {publicationData.state.validationHash}
+          </p>
+        </template>
         <lightning-formatted-url
           lwc:if={publicationData.state.url}
           value={publicationData.state.url}

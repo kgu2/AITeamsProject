@@ -45,6 +45,8 @@ public with sharing class AIExecutionContext {
   public AIRemediation.State fix;
   public AICiConfig.Policy ciPolicy;
   public AICiGate.Report ci;
+  public AIDebugCycle.State debugging;
+  public transient String developerResponse;
   public Integer gitRecoveries;
   public String pullNonce;
   public Boolean reconcileOnly;

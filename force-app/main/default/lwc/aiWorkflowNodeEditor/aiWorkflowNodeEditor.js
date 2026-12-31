@@ -48,8 +48,17 @@ export default class AiWorkflowNodeEditor extends LightningElement {
     if (name === "changeSetSourceNodeId") config[name] = value;
     else if (type === "checkbox") config[name] = checked;
     else if (!value) delete config[name];
-    else if (name === "minutes") config.minutes = Number(value);
+    else if (name === "minutes" || name === "revisionLimit")
+      config[name] = Number(value);
     else config[name] = value;
+    if (
+      !config.autoDebug ||
+      !config.validation ||
+      config.validation.includes("?")
+    ) {
+      delete config.autoDebug;
+      delete config.revisionLimit;
+    }
     if (name === "failurePolicy") {
       if (value === "START_REMEDIATION") {
         config.maxCorrections = 3;
@@ -77,6 +86,16 @@ export default class AiWorkflowNodeEditor extends LightningElement {
   }
   get validationOperations() {
     return this.cfg.validation || "";
+  }
+  get canDebug() {
+    return (
+      this.applying &&
+      !!this.cfg.validation &&
+      !this.cfg.validation.includes("?")
+    );
+  }
+  get debugLimit() {
+    return this.cfg.revisionLimit ?? 3;
   }
   get applying() {
     return this.cfg.inspect && this.cfg.changeSetSourceNodeId !== undefined;
