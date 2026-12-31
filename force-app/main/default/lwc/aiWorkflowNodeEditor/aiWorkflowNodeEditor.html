@@ -370,7 +370,12 @@
         Select the Developer node with GitHub Change Set output for final
         approval. Request Changes uses the separate revision target below.
       </label>
+      <p lwc:if={routed} class="wide">
+        Request Changes targets · {routeSummary}. Edit feedbackTargets and
+        maxRevisions in the node configuration JSON.
+      </p>
       <lightning-input
+        lwc:else
         class="wide"
         type="checkbox"
         name="allowRevision"
@@ -541,7 +546,7 @@
       </select></label
     >
   </fieldset>
-  <template lwc:if={isApproval}></template>
+  <template lwc:if={plainApproval}></template>
   <button lwc:elseif={locked} disabled class="slds-button">
     View configuration in JSON
   </button>

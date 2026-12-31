@@ -493,6 +493,7 @@ public with sharing class AICiGate {
         'CI_WORKFLOW_CHANGED'
       );
       if (r.event == 'workflow_dispatch') {
+        AIFeedback.charge(c, true);
         r.since = AIWorkflowDispatcher.clockNow().addSeconds(-1);
         r.phase = 'DISPATCHING';
         return pause(r, 0);
@@ -656,7 +657,7 @@ public with sharing class AICiGate {
     AI_Run__c row = AIRunService.state(runId);
     AIExecutionContext c = AIExecutionContext.load(row);
     AI_Step_Run__c claim = [
-      SELECT Status__c, Node_Key__c
+      SELECT Status__c, Node_Key__c, Output__c
       FROM AI_Step_Run__c
       WHERE
         Id = :stepId
@@ -681,6 +682,18 @@ public with sharing class AICiGate {
           check(AIChangeSet.hash(raw) == h.failureHash, 'REPORT_CHANGED');
           return raw;
         }
+    if (c.feedback != null && claim.Output__c != null) {
+      // Superseded gates keep their exact report on the immutable step row.
+      Map<String, Object> saved = (Map<String, Object>) ((Map<String, Object>) JSON.deserializeUntyped(
+          AIExecutionContext.restore(claim.Output__c)
+        ))
+        .get('result');
+      if (saved?.get('versionId') != null && saved.get('proposalHash') != null)
+        return AIDebugCycle.read(
+          (Id) saved.get('versionId'),
+          (String) saved.get('proposalHash')
+        );
+    }
     if (r == null || r.stepId != stepId)
       return row.Status__c == 'Cancelled'
         ? '{"phase":"CANCELLED","problem":"External execution may continue"}'

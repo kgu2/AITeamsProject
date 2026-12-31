@@ -2,6 +2,8 @@ public with sharing class AIDebugCycle {
   public class State {
     public String producer, gate, baseCommit, reason, scopeHash;
     public Integer cap, revisions = 0;
+    // Attempts opened by feedback, and the last attempt under an earlier design.
+    public Integer reopened, baseline;
     public Id verifiedVersion, candidateVersion;
     public List<Attempt> history = new List<Attempt>();
     public Attempt latest() {
@@ -95,11 +97,15 @@ public with sharing class AIDebugCycle {
       return instruction;
     AIChangeSet.check(
       s.baseCommit == c.repository.commitSha &&
-        s.revisions == a.ordinal &&
+        s.revisions + (s.reopened ?? 0) == a.ordinal &&
         s.revisions <= s.cap &&
         s.verifiedVersion == null,
       'DEBUG_STATE'
     );
+    // Feedback supplies its own evidence for the first attempt of a cycle.
+    if (a.status != 'Failed')
+      return instruction +
+        '\nUse exactly the same paths and operations as the previous implementation unless a renewed design approval changed them.';
     AICiGate.Report r = (AICiGate.Report) JSON.deserialize(
       read(a.reportId, a.reportHash),
       AICiGate.Report.class
@@ -123,7 +129,18 @@ public with sharing class AIDebugCycle {
         }
       );
   }
-  private static String digest(AIChangeSet p, Boolean scope) {
+  // Return verified work to Developer without resetting used corrections.
+  public static void reopen(State s, Boolean rescoped) {
+    s.reopened = s.history.size() - s.revisions;
+    s.verifiedVersion = null;
+    s.candidateVersion = null;
+    s.reason = null;
+    if (rescoped) {
+      s.scopeHash = null;
+      s.baseline = s.history.size();
+    }
+  }
+  public static String digest(AIChangeSet p, Boolean scope) {
     List<String> parts = new List<String>();
     for (AIChangeSet.Change item : p.files)
       parts.add(
@@ -178,7 +195,10 @@ public with sharing class AIDebugCycle {
     );
     String hash = digest(p, false);
     for (Attempt prior : s.history)
-      AIChangeSet.check(prior.contentHash != hash, 'REPEATED_CORRECTION');
+      AIChangeSet.check(
+        prior.ordinal <= (s.baseline ?? 0) || prior.contentHash != hash,
+        'REPEATED_CORRECTION'
+      );
   }
   private static final Map<String, String> categories = new Map<String, String>{
     'syntax' => 'COMPILATION',
@@ -187,14 +207,38 @@ public with sharing class AIDebugCycle {
     'lint' => 'LINT',
     'analyze' => 'STATIC_ANALYSIS'
   };
-  @TestVisible
-  private static String classify(
+  // Failures that a source change cannot correct.
+  public static String environment(AIWorkspaceValidation.Operation op) {
+    String message = op.stderr + '\n' + op.stdout;
+    if (
+      Pattern.compile(
+          '(?i)unauthor|forbidden|access denied|permission denied|credential|EACCES|401 unauthorized'
+        )
+        .matcher(message)
+        .find()
+    )
+      return 'AUTHORIZATION';
+    if (
+      Pattern.compile(
+          '(?i)cannot find (module|package)|missing (script|dependency)|not found|no tests|ENOENT|configuration error|command failed to start'
+        )
+        .matcher(message)
+        .find() || op.operation == 'install'
+    )
+      return 'MISSING_DEPENDENCY_OR_CONFIGURATION';
+    return Pattern.compile('(?i)timed? ?out|timeout').matcher(message).find()
+      ? 'TIMEOUT'
+      : null;
+  }
+  public static String classify(
     Attempt a,
     String code,
     List<AIWorkspaceValidation.Operation> ops,
     AIChangeSet p
   ) {
     String key = (code ?? '').toUpperCase();
+    if (key == 'EXECUTION_BUDGET')
+      return key;
     if (
       Pattern.compile('401|403|AUTH|CREDENTIAL|PERMISSION|FORBIDDEN')
         .matcher(key)
@@ -235,24 +279,9 @@ public with sharing class AIDebugCycle {
       if (op.status != 'failed')
         return op.status.toUpperCase();
       String message = op.stderr + '\n' + op.stdout;
-      if (
-        Pattern.compile(
-            '(?i)unauthor|forbidden|access denied|permission denied|credential|EACCES|401 unauthorized'
-          )
-          .matcher(message)
-          .find()
-      )
-        return 'AUTHORIZATION';
-      if (
-        Pattern.compile(
-            '(?i)cannot find (module|package)|missing (script|dependency)|not found|no tests|ENOENT|configuration error|command failed to start'
-          )
-          .matcher(message)
-          .find() || op.operation == 'install'
-      )
-        return 'MISSING_DEPENDENCY_OR_CONFIGURATION';
-      if (Pattern.compile('(?i)timed? ?out|timeout').matcher(message).find())
-        return 'TIMEOUT';
+      String external = environment(op);
+      if (external != null)
+        return external;
       Boolean related = false;
       for (AIChangeSet.Change item : p.files)
         if (
@@ -439,7 +468,11 @@ public with sharing class AIDebugCycle {
     if (s.revisions >= s.cap)
       return 'REVISION_LIMIT';
     for (Attempt prior : s.history)
-      if (prior.ordinal != a.ordinal && prior.fingerprint == a.fingerprint)
+      if (
+        prior.ordinal != a.ordinal &&
+        prior.ordinal > (s.baseline ?? 0) &&
+        prior.fingerprint == a.fingerprint
+      )
         return 'REPEATED_FAILURE';
     return null;
   }

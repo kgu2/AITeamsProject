@@ -122,7 +122,8 @@ public with sharing class AIGitAction implements AINodeHandler {
       ];
       AIChangeSet.check(
         !rows.isEmpty() &&
-        (c.fix == null
+        (c.fix == null &&
+          c.feedback == null
           ? rows.size() == 1
           : gateStep != null && rows[0].Step_Run__c == gateStep),
         'APPROVAL_REQUIRED'

@@ -236,7 +236,7 @@ public with sharing class AIRunMonitoringService {
         }
         .contains(value) ||
       Pattern.matches(
-        'Insufficient workflow token budget\\. Remaining: -?[0-9]+, estimated input with overhead: [0-9]+, minimum output: 16\\. No request sent\\.|Workflow token budget exceeded\\. Provider reported [0-9]+ tokens with -?[0-9]+ remaining\\.',
+        '(Automatic revision|Developer correction) stopped\\. [A-Z_]{1,80}\\. Human review required\\.|Independent QA (Failed|Blocked)\\. Review the execution report\\.|Insufficient workflow token budget\\. Remaining: -?[0-9]+, estimated input with overhead: [0-9]+, minimum output: 16\\. No request sent\\.|Workflow token budget exceeded\\. Provider reported [0-9]+ tokens with -?[0-9]+ remaining\\.',
         value
       )
     )
@@ -335,6 +335,8 @@ public with sharing class AIRunMonitoringService {
         result.put('debugging', c.debugging);
       if (c.qa != null)
         result.put('qa', c.qa);
+      if (c.feedback != null)
+        result.put('feedback', AIFeedback.view(c));
       List<Object> nodes = new List<Object>();
       for (AIWorkflowDefinition.Node n : plan.nodes)
         nodes.add(
@@ -521,6 +523,13 @@ public with sharing class AIRunMonitoringService {
       !analysisPass &&
       context?.outputs != null &&
       (latest == null || (latest.stepId != null && latest.stepId != stepId))
+    )
+      result.put('superseded', true);
+    if (
+      context?.feedback != null &&
+      (s.Node_Type__c == 'approval' || AIGitAction.supports(s.Node_Type__c)) &&
+      new Set<String>{ 'Completed', 'Failed' }.contains(s.Status__c) &&
+      latest?.stepId != stepId
     )
       result.put('superseded', true);
     if (AIGitAction.supports(s.Node_Type__c)) {

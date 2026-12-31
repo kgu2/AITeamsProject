@@ -363,3 +363,65 @@ it("shows the exact pair and submits only an approved record id", async () => {
     cancel: false
   });
 });
+
+const routed = {
+  ...revisable,
+  targetAgent: "developer",
+  targets: [
+    { category: "implementation", node: "dev", agent: "developer" },
+    { category: "design", node: "design", agent: "solution_architect" }
+  ]
+};
+it("preselects the responsible agent and sends another chosen target", async () => {
+  review.mockResolvedValue(routed);
+  mount();
+  await flush();
+  const picker = () => root.querySelector('[data-field="category"]');
+  expect(picker().value).toBe("implementation");
+  expect(root.textContent).not.toContain("need a new approval");
+  picker().dispatchEvent(
+    new CustomEvent("change", { detail: { value: "design" } })
+  );
+  await flush();
+  expect(root.textContent).toContain("need a new approval");
+  comment("Change the interface");
+  button("requestChanges").click();
+  await flush();
+  expect(Confirm.open.mock.calls[0][0].message).toContain("solution_architect");
+  expect(decide).toHaveBeenCalledWith({
+    stepId: "s",
+    approvalId: "a",
+    action: "requestChanges",
+    comments: "Change the interface",
+    category: "design"
+  });
+});
+it("requires an answer before resuming a paused workflow", async () => {
+  review.mockResolvedValue({
+    ...routed,
+    escalation: {
+      cycle: 2,
+      source: "review",
+      category: "requirement",
+      reason: "CLARIFICATION_REQUIRED",
+      detail: "Which currency?",
+      question: true
+    }
+  });
+  mount();
+  await flush();
+  expect(root.textContent).toContain("Which currency?");
+  button("approve").click();
+  await flush();
+  expect(root.textContent).toContain("Answer the reported blocker");
+  expect(decide).not.toHaveBeenCalled();
+  comment("Use euros");
+  button("approve").click();
+  await flush();
+  expect(decide).toHaveBeenCalledWith({
+    stepId: "s",
+    approvalId: "a",
+    action: "approve",
+    comments: "Use euros"
+  });
+});

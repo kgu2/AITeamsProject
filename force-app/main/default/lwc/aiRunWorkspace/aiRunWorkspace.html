@@ -205,6 +205,61 @@
             </template>
           </section>
           <section
+            lwc:if={run.feedback}
+            class="slds-box slds-m-vertical_small slds-hyphenate"
+            aria-label="Feedback and revisions"
+          >
+            <h3 class="slds-text-heading_small">
+              Feedback and revisions · {run.feedback.used} of {run.feedback.cap}
+              automatic cycles used · {run.feedback.remaining} remaining
+            </h3>
+            <p>{run.feedback.budget}</p>
+            <p>
+              Current implementation {run.feedback.version}
+              <template lwc:if={run.feedback.hash}
+                >· SHA-256 {run.feedback.hash}</template
+              >
+            </p>
+            <p
+              lwc:if={run.feedback.reason}
+              class="slds-text-color_error"
+              role="status"
+            >
+              Stopped · {run.feedback.reason}
+            </p>
+            <details
+              for:each={run.feedback.cycles}
+              for:item="cycle"
+              key={cycle.key}
+            >
+              <summary>{cycle.title}</summary>
+              <p>{cycle.kind} · {cycle.reason}</p>
+              <p lwc:if={cycle.question} class="slds-text-title_bold">
+                Waiting for a human answer in the approval review.
+              </p>
+              <ul class="slds-list_dotted">
+                <li for:each={cycle.defects} for:item="defect" key={defect.key}>
+                  {defect.text}
+                </li>
+              </ul>
+              <p lwc:if={cycle.clarification}>
+                Clarification · {cycle.clarification}
+              </p>
+              <p lwc:if={cycle.explanation}>Revision · {cycle.explanation}</p>
+              <p>Previous implementation {cycle.previous}</p>
+              <p lwc:if={cycle.revised}>
+                Revised implementation {cycle.revised} · SHA-256 {cycle.hash}
+              </p>
+              <p>Results made historical · {cycle.superseded}</p>
+              <p lwc:if={cycle.rerun}>Rerun · {cycle.rerun}</p>
+              <p lwc:if={cycle.waiting}>Still to rerun · {cycle.waiting}</p>
+              <p>Started {cycle.started} · Finished {cycle.finished}</p>
+              <p lwc:if={cycle.url}>
+                <a href={cycle.url}>Structured feedback · {cycle.file}</a>
+              </p>
+            </details>
+          </section>
+          <section
             lwc:if={run.debugging}
             class="slds-box slds-m-vertical_small"
             aria-label="Implementation history"
@@ -298,6 +353,10 @@
                 <h3>
                   {g.seq}. {g.label}
                   <lightning-badge label={g.status}></lightning-badge>
+                  <lightning-badge
+                    lwc:if={g.stale}
+                    label="Historical"
+                  ></lightning-badge>
                 </h3>
                 <p>
                   {g.id} · {g.type} {g.agent} · Attempts {g.count} · Outcome

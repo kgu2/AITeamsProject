@@ -102,6 +102,14 @@ public with sharing class AIApprovalController {
     Map<String, Object> context = (Map<String, Object>) JSON.deserializeUntyped(
       row.Context_JSON__c
     );
+    if (dto != null) {
+      AIApprovalService.Evidence evidence = (AIApprovalService.Evidence) JSON.deserialize(
+        row.Context_JSON__c,
+        AIApprovalService.Evidence.class
+      );
+      dto.targets = evidence.targets;
+      dto.escalation = evidence.escalation;
+    }
     if (dto != null && context.get('maxRevisions') != null) {
       dto.targetAgent = (String) context.get('targetAgent');
       dto.targetStepId = (Id) context.get('targetStepId');
@@ -134,6 +142,14 @@ public with sharing class AIApprovalController {
         WHERE Id = :approvalId
         WITH USER_MODE
       ];
+      if (step.Output__c != null) {
+        Map<String, Object> decision = (Map<String, Object>) ((Map<String, Object>) JSON.deserializeUntyped(
+            step.Output__c
+          ))
+          .get('result');
+        dto.selectedCategory = (String) decision.get('category');
+        dto.selectedTarget = (String) decision.get('target');
+      }
       dto.approvalName = names.Name;
       dto.reviewer = names.Assigned_To__r?.Name;
       dto.decidedBy = names.Decision_By__r?.Name;
@@ -243,7 +259,8 @@ public with sharing class AIApprovalController {
     Id stepId,
     Id approvalId,
     String action,
-    String comments
+    String comments,
+    String category
   ) {
     try {
       bound(gate(stepId), approvalId);
@@ -252,7 +269,7 @@ public with sharing class AIApprovalController {
       else if ('reject'.equals(action))
         AIApprovalService.reject(approvalId, comments);
       else if ('requestChanges'.equals(action))
-        AIApprovalService.requestChanges(approvalId, comments);
+        AIApprovalService.requestChanges(approvalId, comments, category);
       else
         throw new AIApprovalService.ApprovalException(
           'Choose a supported review decision.'

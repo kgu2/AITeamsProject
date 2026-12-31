@@ -144,6 +144,22 @@
       <h4>Review instructions</h4>
       <p class="wrap">{row.Instructions__c}</p>
       <p class="slds-text-color_weak">{summary}</p>
+      <section
+        lwc:if={data.escalation}
+        class="slds-box slds-m-vertical_small"
+        aria-label="Revision context"
+      >
+        <h4>
+          Revision cycle {data.escalation.cycle} · Reported by
+          {data.escalation.source}
+        </h4>
+        <p>{data.escalation.category} · {data.escalation.reason}</p>
+        <p class="wrap">{data.escalation.detail}</p>
+        <p lwc:if={data.escalation.question} class="slds-text-title_bold">
+          The workflow is paused. Your comments are passed to the following
+          agents as the approved answer.
+        </p>
+      </section>
       <h4>Deliverables</h4>
       <template lwc:if={revisionEnabled}>
         <p class="slds-text-title_bold">
@@ -151,7 +167,7 @@
           {data.maxRevisions} · {data.remainingRevisions} remaining
         </p>
         <p lwc:if={reviewingTarget}>Deliverable for this review</p>
-        <p lwc:else>Supporting context. Changes apply to {data.targetAgent}.</p>
+        <p lwc:else>Supporting context. Changes apply to {revisionAgent}.</p>
       </template>
       <template lwc:if={hasSources}>
         <lightning-combobox
@@ -201,6 +217,20 @@
           onchange={edit}
           disabled={saving}
         ></lightning-textarea>
+        <template lwc:if={choosing}>
+          <lightning-combobox
+            label="Send requested changes to"
+            value={selectedCategory}
+            options={targetOptions}
+            onchange={chooseTarget}
+            disabled={saving}
+            data-field="category"
+          ></lightning-combobox>
+          <p lwc:if={reapproval}>
+            Design or requirement changes need a new approval before
+            implementation continues.
+          </p>
+        </template>
         <p lwc:if={feedbackError} class="slds-text-color_error" role="alert">
           {feedbackError}
         </p>
@@ -243,6 +273,9 @@
           ></lightning-formatted-date-time>
         </p>
         <p lwc:else>Read only · No human decision recorded</p>
+        <p lwc:if={data.selectedTarget}>
+          Changes sent to {data.selectedTarget} · {data.selectedCategory}
+        </p>
         <p lwc:if={row.Comments__c} class="wrap">{row.Comments__c}</p>
         <p lwc:else>No review comments.</p>
       </template>

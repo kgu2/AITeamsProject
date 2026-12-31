@@ -720,3 +720,80 @@ it.each([
   expect(root.textContent).toContain(phase);
   expect(messages).not.toContain("Invalid template iteration");
 });
+
+it("separates current from historical results across feedback cycles", async () => {
+  const file = "068" + "f".repeat(15);
+  const attempt = (Id, seq, status) => ({
+    ...step,
+    Id,
+    Sequence__c: seq,
+    Status__c: status,
+    Next_Retry_At__c: null
+  });
+  detail.mockResolvedValue({
+    ...data,
+    plan: { nodes: [...data.plan.nodes, { id: "quality", label: "QA gate" }] },
+    attempts: [attempt("new", 5, "Completed"), attempt("old", 2, "Completed")],
+    feedback: {
+      current: { ba: "new" },
+      remaining: 2,
+      implementation: { patchVersion: "patch-two", patchHash: "hash-two" },
+      state: {
+        cap: 3,
+        revisions: 1,
+        agentRuns: 5,
+        maxAgents: 24,
+        externalRuns: 4,
+        maxExternal: 20,
+        reason: "REPEATED_FEEDBACK",
+        history: [
+          {
+            ordinal: 1,
+            firstSequence: 4,
+            automatic: true,
+            source: "quality",
+            target: "ba",
+            kind: "QA",
+            category: "implementation",
+            reason: "BLOCKING_FEEDBACK",
+            outcome: "Revising",
+            defects: ["<script>probe</script> returned 2"],
+            explanation: "Return one",
+            feedbackVersion: file,
+            previous: { patchVersion: "patch-one" },
+            revised: { patchVersion: "patch-two", patchHash: "hash-two" },
+            invalidated: { ba: "old", quality: "gate" },
+            results: [{ node: "ba", stepId: "new", status: "Completed" }]
+          }
+        ]
+      }
+    }
+  });
+  await select();
+  const section = root.querySelector('[aria-label="Feedback and revisions"]');
+  for (const text of [
+    "1 of 3",
+    "2 remaining",
+    "QA gate → Analyst",
+    "returned 2",
+    "Previous implementation patch-one",
+    "Revised implementation patch-two",
+    "Still to rerun · QA gate",
+    "Rerun · Analyst Completed",
+    "Repeated feedback",
+    "External runs 4 of 20"
+  ])
+    expect(section.textContent.replace(/\s+/g, " ")).toContain(text);
+  expect(section.querySelector("script")).toBeNull();
+  expect(section.querySelector("a").href).toContain(file);
+  const nodes = [...root.querySelectorAll("article.node")];
+  const stale = (n) =>
+    [...n.querySelectorAll("lightning-badge")].some(
+      (b) => b.label === "Historical"
+    );
+  expect(nodes.map(stale)).toEqual([true, false]);
+  expect(nodes[1].textContent).toContain("Cycle 1");
+  await btn("Refresh").click();
+  await flush();
+  expect(detail).toHaveBeenLastCalledWith({ runId: "r", includePlan: true });
+});

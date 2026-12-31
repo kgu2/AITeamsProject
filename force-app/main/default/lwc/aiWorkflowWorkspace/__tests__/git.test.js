@@ -45,3 +45,21 @@ it("retains the remediation analyst when renaming a review step", () => {
       .analysisNodeId
   ).toBe("quality");
 });
+it("keeps feedback targets stable across renames", () => {
+  const gate = {
+    id: "gate",
+    type: "approval",
+    config: { feedbackTargets: { implementation: "dev", design: "arch" } }
+  };
+  const graph = {
+    startNode: "",
+    nodes: [{ id: "dev", type: "agent" }, { id: "arch", type: "agent" }, gate]
+  };
+  expect(references(graph, "dev")).toEqual([gate]);
+  const renamed = replaceNode(graph, 0, { id: "builder", type: "agent" });
+  expect(renamed.nodes[2].config.feedbackTargets).toEqual({
+    implementation: "builder",
+    design: "arch"
+  });
+  expect(createNode("agent", [gate]).id).toBe("agent");
+});

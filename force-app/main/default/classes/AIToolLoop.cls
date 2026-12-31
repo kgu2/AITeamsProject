@@ -233,7 +233,8 @@ public with sharing class AIToolLoop {
         if (propose && r.output?.text != null) {
           try {
             if (
-              AIDebugCycle.producing(c) &&
+              (AIDebugCycle.producing(c) ||
+              c.feedback?.producer == c.currentNode) &&
               !AIRepositoryPolicy.sensitive(r.output.text)
             )
               c.developerResponse = r.output.text;

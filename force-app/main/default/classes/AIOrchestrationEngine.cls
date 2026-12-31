@@ -20,6 +20,15 @@ public with sharing class AIOrchestrationEngine {
     AINodeResult r;
     try {
       AIWorkflowDefinition.Node n = AITransitionService.current(c);
+      if (n.type == 'agent' && c.conversation == null) {
+        try {
+          AIFeedback.charge(c, false);
+        } catch (AIChangeSet.InvalidException spent) {
+          r = AINodeResult.failure(spent.getMessage(), true);
+          r.metadata.put('errorCode', spent.getMessage());
+          return r;
+        }
+      }
       r = AINodeHandlerRegistry.resolve(n.type).execute(c, n);
       if (
         !r.fatal &&

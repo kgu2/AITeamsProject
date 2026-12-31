@@ -86,6 +86,35 @@ export default class AiApprovalReview extends LightningElement {
   }
   selection;
   data;
+  category;
+  get targetOptions() {
+    return (this.data?.targets || []).map((t) => ({
+      value: t.category,
+      label: `${t.agent} (${t.node}) · ${
+        { implementation: "Implementation", design: "Design" }[t.category] ||
+        "Requirement"
+      }`
+    }));
+  }
+  get choosing() {
+    return this.canRevise && this.targetOptions.length > 0;
+  }
+  // The first configured target is this gate's default.
+  get selectedCategory() {
+    return this.category || this.targetOptions[0]?.value;
+  }
+  get revisionAgent() {
+    return (
+      this.data?.targets?.find((t) => t.category === this.selectedCategory)
+        ?.agent || this.data?.targetAgent
+    );
+  }
+  get reapproval() {
+    return this.choosing && this.selectedCategory !== "implementation";
+  }
+  chooseTarget(event) {
+    this.category = event.detail.value;
+  }
   sources = [];
   sourceId;
   output;
@@ -113,6 +142,7 @@ export default class AiApprovalReview extends LightningElement {
     const updated = this.selection?.status !== value?.status;
     this.selection = value;
     if (changed) {
+      this.category = null;
       this.comments = "";
       this.feedbackError = "";
       this.sourceId = null;
@@ -140,6 +170,8 @@ export default class AiApprovalReview extends LightningElement {
     return this.data?.targetStepId && this.sourceId === this.data.targetStepId;
   }
   get feedbackHint() {
+    if (this.allowed && this.data?.escalation?.question)
+      return "Required for every decision. Answer the reported blocker.";
     return this.canRevise
       ? "Required for rejection or changes"
       : "Required for rejection";
@@ -253,10 +285,13 @@ export default class AiApprovalReview extends LightningElement {
     const reject = action === "reject";
     const comments = this.comments.trim();
     const revise = action === "requestChanges";
-    if ((reject || revise) && !comments) {
-      this.feedbackError = revise
-        ? "Describe the changes the agent should make."
-        : "Enter a reason before rejecting this workflow.";
+    const answer = action === "approve" && this.data.escalation?.question;
+    if ((reject || revise || answer) && !comments) {
+      this.feedbackError = answer
+        ? "Answer the reported blocker before approving."
+        : revise
+          ? "Describe the changes the agent should make."
+          : "Enter a reason before rejecting this workflow.";
       this.template.querySelector("lightning-textarea").focus();
       return;
     }
@@ -264,6 +299,8 @@ export default class AiApprovalReview extends LightningElement {
     const approvalId = this.row.Id;
     const generation = this.generation;
     const connection = this.connection;
+    const target =
+      revise && this.choosing ? { category: this.selectedCategory } : {};
     this.saving = true;
     this.feedbackError = "";
     let sent = false;
@@ -275,7 +312,7 @@ export default class AiApprovalReview extends LightningElement {
             ? "Reject this workflow?"
             : "Approve this step?",
         message: revise
-          ? `The workflow will send your feedback to ${this.data.targetAgent}, rerun that agent and any following agents, then return for another approval. This may incur provider charges.`
+          ? `The workflow will send your feedback to ${this.revisionAgent}, rerun that agent and any following steps, then return for another approval. This may incur provider charges.`
           : reject
             ? "Rejection terminates workflow execution. No downstream steps will run."
             : this.publicationData
@@ -292,7 +329,7 @@ export default class AiApprovalReview extends LightningElement {
         return;
       }
       sent = true;
-      await decide({ stepId, approvalId, action, comments });
+      await decide({ stepId, approvalId, action, comments, ...target });
       if (this.selection?.stepId === stepId) this.comments = "";
       this.toast(
         revise

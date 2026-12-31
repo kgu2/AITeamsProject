@@ -51,6 +51,11 @@ export function read(source) {
   }
   return graph;
 }
+function routes(n) {
+  return isObject(n.config?.feedbackTargets)
+    ? Object.values(n.config.feedbackTargets)
+    : [];
+}
 export function createNode(type, nodes) {
   let id = type,
     index = 1;
@@ -61,6 +66,7 @@ export function createNode(type, nodes) {
       ids.add(n.config?.changeSetSourceNodeId);
       ids.add(n.config?.qaSourceNodeId);
     }
+  for (const n of nodes) for (const target of routes(n)) ids.add(target);
   while (ids.has(id)) id = type + "_" + ++index;
   const node = {
     id,
@@ -105,6 +111,7 @@ export function references(graph, id) {
         (n.type === "approval" && n.config?.revisionTargetNodeId === id) ||
         n.config?.changeSetSourceNodeId === id ||
         n.config?.qaSourceNodeId === id ||
+        routes(n).includes(id) ||
         (n.type === "decision" &&
           n.config?.path === "outputs." + id + ".outcome"))
   );
@@ -165,6 +172,16 @@ export function replaceNode(graph, index, next) {
       copy.config = { ...copy.config, qaSourceNodeId: next.id };
     if (n.config?.changeSetSourceNodeId === old.id)
       copy.config = { ...copy.config, changeSetSourceNodeId: next.id };
+    if (routes(n).includes(old.id))
+      copy.config = {
+        ...copy.config,
+        feedbackTargets: Object.fromEntries(
+          Object.entries(n.config.feedbackTargets).map(([kind, target]) => [
+            kind,
+            target === old.id ? next.id : target
+          ])
+        )
+      };
     return copy;
   });
   return { ...graph, startNode, nodes };

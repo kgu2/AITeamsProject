@@ -180,6 +180,17 @@ export default class AiWorkflowNodeEditor extends LightningElement {
   get specificUser() {
     return this.cfg.assignment === "specificUser";
   }
+  get routed() {
+    return this.isApproval && !!this.cfg.feedbackTargets;
+  }
+  get routeSummary() {
+    return Object.entries(this.cfg.feedbackTargets || {})
+      .map(([kind, target]) => kind + " → " + target)
+      .join(", ");
+  }
+  get plainApproval() {
+    return this.isApproval && !this.routed;
+  }
   get revisions() {
     return this.cfg.allowRevision === true;
   }

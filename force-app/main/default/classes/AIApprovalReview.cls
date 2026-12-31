@@ -1,5 +1,13 @@
 public class AIApprovalReview {
   @AuraEnabled
+  public List<AIApprovalService.Choice> targets { get; set; }
+  @AuraEnabled
+  public AIApprovalService.Escalation escalation { get; set; }
+  @AuraEnabled
+  public String selectedCategory { get; set; }
+  @AuraEnabled
+  public String selectedTarget { get; set; }
+  @AuraEnabled
   public String targetAgent { get; set; }
   @AuraEnabled
   public Id targetStepId { get; set; }

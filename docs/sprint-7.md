@@ -1,5 +1,127 @@
 # Sprint 7 — Isolated execution
 
+## Step 7.6 — Agent feedback and revision loops
+
+[Example definition](workspace-feedback.json) · [Implementation status and file inventory](IMPLEMENTATION_STATUS.md)
+
+A QA gate, a reviewing agent, the Developer or a human approver can send structured feedback to an earlier agent in the same run. The existing engine then reruns that agent and every step that depends on it. The feature is opt-in. Workflows without `feedbackTargets` keep their previous behavior, including `allowRevision` approvals.
+
+### Configuration
+
+Add `feedbackTargets` to the `config` of a source step. It maps a feedback category to a stable workflow step ID.
+
+```json
+{
+  "feedbackTargets": {
+    "implementation": "dev",
+    "design": "design",
+    "requirement": "ba"
+  }
+}
+```
+
+| Source step | Allowed categories | Notes |
+| --- | --- | --- |
+| Independent QA gate | implementation | Only observed defects are routed. |
+| Reviewing text agent | implementation, design, requirement | The agent must return the review schema below. |
+| Developer | design, requirement | Used when the Developer reports `CONFLICTING_SCOPE` or `MISSING_DETAILS`. |
+| Approval | implementation, design, requirement | Adds Request Changes with a choice of target. `maxRevisions` is 1–10, default 3. Cannot be combined with `allowRevision`. |
+
+Set the run limits on the start step.
+
+| Key | Range | Default | Counts |
+| --- | --- | --- | --- |
+| `maxFeedbackCycles` | 1–10 | 3 | Automatic cycles, including pauses for a human answer |
+| `maxAgentRuns` | 1–200 | 24 | Every agent execution in the run |
+| `maxExternalRuns` | 1–200 | 20 | Every GitHub Actions dispatch by the validation and QA gates |
+
+The workflow validator rejects a target that is missing, is not an agent, can be bypassed on the way to the source, or differs from the single Developer change-set source. Design and requirement targets need an approval between the target and the Developer. Feedback sources cannot run after publication. The mode cannot be combined with post-publication remediation. Validation also reserves enough steps for the worst case, so Max Steps is higher than the number of nodes. The example needs at least 77 steps and the instructions below use 150.
+
+### How a target is chosen
+
+1. Apex collects findings and picks one category. When blocking findings span several categories, requirement outranks design and design outranks implementation, because revising the earlier decision also replaces the later work.
+2. Apex looks up the step ID for that category in the run's workflow snapshot. An agent can recommend a category. It cannot name a step, add a target or approve a transition.
+3. The target must have a successful result in the current run.
+4. If the category has no target, or the feedback contradicts itself, the nearest completed upstream approval reopens. The reviewer sees the question and must answer it in the comments before approving. If there is no such approval, the run stops and reports the reason.
+
+### Loops
+
+**QA to Developer.** A failed case or required check routes only when the report is bound to the verified patch, every other result is conclusive and the failure relates to the implementation. Timeouts, missing tools, authorization errors, truncated output, unsupported capabilities and blocked plans stop the run with a `QA_NOT_ROUTABLE_…` or `QA_BLOCKED` reason. The Developer returns a full replacement change set. Application, validation, QA and review all run again. A failed additional case is stored and added to the next QA plan by Apex, so a new plan cannot drop it.
+
+**Reviewer to Developer.** A reviewing agent with targets returns `agentops_review_v1` JSON containing a summary, a recommendation and findings. A blocking finding needs expected and actual behavior, a recommendation and a file or code reference. A blocking finding triggers a revision even when the recommendation is APPROVE. Non-blocking findings stay visible to the approver and do not trigger one. REQUEST_CHANGES without a blocking finding, or a non-blocking Critical finding, is contradictory and pauses for a human. The review runs only after QA has passed, and cannot change a validation or QA result.
+
+**Human Request Changes.** The approval panel lists the available targets and preselects the first configured one. In the example that is the Solution Architect at design approval and the Developer at final approval. The existing approval record keeps the comments. The feedback File keeps the category and target.
+
+**Design and requirement changes.** The design or requirement agent runs again and the approval after it must be renewed before the Developer continues. The Developer cannot approve its own scope change.
+
+### What is invalidated
+
+The target's result and every result downstream of it leave the live run context. Verified patch pointers, QA evidence and the CI checkpoint are cleared with them. Step rows, Files, approvals and feedback stay as history. Run Monitoring marks replaced attempts as Historical.
+
+Each current result stores a hash of the exact upstream steps and artifacts it used. Opening or deciding a final approval rechecks every hash. The publication record also binds the review File and rejects a review of an earlier patch, a review with blocking findings, and stale QA or validation evidence. Human approval is still required, and publication stays a separate manual action.
+
+### Limits and stop reasons
+
+Developer self-correction inside the validation gate (Step 7.4, up to three) and feedback cycles have separate counters. Neither resets when work returns to an earlier step. Token, step and time limits still apply to the whole run.
+
+| Reason | Meaning |
+| --- | --- |
+| `REVISION_LIMIT` | All automatic cycles, or all self-corrections, are used |
+| `REPEATED_FEEDBACK` | The same blocking defect returned with no human decision in between |
+| `IDENTICAL_REVISION`, `REPEATED_CORRECTION` | The replacement matches an earlier attempt |
+| `CORRECTION_SCOPE_DENIED` | An implementation revision changed the approved set of files or operations |
+| `EXECUTION_BUDGET`, `STEP_LIMIT` | Not enough agent runs, external runs, tokens or steps remain |
+| `REVIEW_INVALID` | The review did not match the schema |
+| `CLARIFICATION_REQUIRED`, `TARGET_UNAVAILABLE`, `INVALID_TARGET`, `CONFLICTING_FEEDBACK` | No safe automatic target. Pauses for a human when an approval is available |
+| `CANCELLED` | A user cancelled the run |
+
+### Stored evidence
+
+Each cycle has a `feedback.json` File on the run. It holds the source step, category, target, findings and the IDs and hashes of the evaluated proposal, patch, validation report and QA report. The run context links each cycle to the old and new implementation, the superseded steps, the reruns and the outcome. The next agent receives this as bounded data marked untrusted. No custom object, field or permission set was added.
+
+Run Monitoring has a **Feedback and revisions** section with the current cycle, defects, previous and revised versions, superseded and waiting steps, remaining allowance, and the stop reason.
+
+### Manual verification for Step 7.6
+
+1. From AITeamsProject run `npm.cmd run test:unit -- --skipApiVersionCheck` and `node --test scripts/verify-workspace.cjs`.
+2. Run `sf apex run test --target-org myOrg --tests AIFeedbackTest --result-format human --wait 15`. These tests use fixed model and GitHub responses.
+3. Record `git -C agentops-sandbox ls-remote origin`. In AI Projects confirm that the connected sandbox still shows a verified testing policy. Step 7.6 does not change the sandbox workflow, so the approved fingerprint stays valid. Before step 5, resolve the artifact host blocker described under Live results. Otherwise the first validation stops with `INFRASTRUCTURE`.
+4. In the workflow workspace create a draft named Feedback loops with Max Steps 150. Paste [the example](workspace-feedback.json), then save, validate and publish. Confirm the start step limits and the Request Changes targets shown on both approval steps. For the other steps check `feedbackTargets` in the JSON.
+5. **QA and review loops.** Create a requirement on the sandbox project with acceptance line `Add two to a number | probe.js | [2] | 4`. Make the staged delivery the requirement itself, because a planned defect placed only in Additional Context was ignored by the model. Use this description: “Deliver probe.js in three versions, in this order. Version 1 is exactly: module.exports = n => n + 1; Version 2 is exactly: module.exports = n => n + 2; Version 3 is Version 2 with the line // Adds two to a number. above it. The Developer submits Version 1 when no revision data is supplied, Version 2 after QA feedback and Version 3 after review feedback.” In Additional Context say that QA always tests the acceptance line as written and that the reviewer raises a blocking implementation finding when the comment is missing. Submit and run, then approve the design if it restates the versions. Expect a QA failure with actual result 3, a Developer revision, a QA pass, a blocking review finding, a second Developer revision, and a repeat of validation, QA and review. The run should then wait at the final approval. This uses model and GitHub Actions allowance. Model output can vary, so check each attempt.
+6. In **Feedback and revisions** open each feedback file. Compare the previous and revised patch hashes. Confirm that earlier attempts are marked Historical and still open.
+7. **Request Changes.** At final approval choose Request changes. Check that the Developer is preselected, enter a comment and confirm. Expect a new Human cycle and a rerun from the Developer. On a fresh run repeat this at design approval. Check that the Solution Architect is preselected and that a new design approval opens before any Developer work.
+8. **Design change from the final approval.** Choose the Solution Architect as the target. Confirm that the design approval must be renewed and that the earlier approval record is unchanged.
+9. **Limits.** Set `maxFeedbackCycles` to 1 in a new draft and repeat step 5. Expect the run to stop with `REVISION_LIMIT` at the second blocking result.
+10. **Cancellation.** Cancel a run during a revision. Expect Cancelled, no further dispatch and the history intact.
+11. Run `git -C agentops-sandbox ls-remote origin` again. No branch or pull request should be new and main should be unchanged. Do not use the publication action during this check.
+
+### Live results
+
+These runs used myOrg, the configured model and **kgu2/agentops-sandbox** on 31 December 2026. None of them had a publication step.
+
+| Run | Path | Result |
+| --- | --- | --- |
+| RUN-000028 | Design, Developer, validation, QA, review, approval | Stopped at the first validation. GitHub run 52935774442 succeeded, but Salesforce could not download its artifact. The run reported `INFRASTRUCTURE` and did not send the failure to the Developer. |
+| RUN-000029 | Design, Developer, review, approval | The Developer ignored the planned defect and submitted a correct file. The reviewer approved it, so no cycle started. Waiting at final approval. |
+| RUN-000030 | Design, Developer, review, approval | The reviewer raised one blocking finding for a missing comment. The Developer submitted a revised file, the reviewer ran again and approved it. Waiting at final approval. |
+
+In RUN-000030 the proposal hash changed from `fb9e97fb…` to `12c213ea…`. One of three automatic cycles was used. Both replaced steps are marked as superseded and the feedback File is stored. The final approval offers the Developer as the Request Changes target. The sandbox branches and pull requests were identical before and after the runs.
+
+**The live QA loop has not been demonstrated.** It is covered by the mocked Apex test `completeLoop`, which runs a QA failure, a revision, a QA pass, a blocking review, a second revision and all repeated checks.
+
+**Artifact host blocker.** Remote Site Settings trust only `productionresultssa10.blob.core.windows.net`. GitHub served the RUN-000028 artifact from `productionresultssa30.blob.core.windows.net`. The host varies between GitHub runs, and one full loop needs at least six runs. An administrator must decide which exact hosts to trust, or approve a different way to deliver the results. No Remote Site Setting was changed.
+
+### Limits of this step
+
+- A revision for implementation feedback must keep the same file paths and operations. A finding that needs a new file requires a design revision.
+- The validation and QA gates depend on trusted GitHub artifact hosts. An untrusted host stops the run.
+- One Developer change-set source is supported per workflow.
+- Review schema mode needs a text agent. Its display in the output panel is JSON.
+- Edit `feedbackTargets` in the step's JSON configuration. The visual editor shows the targets on approval steps only. It updates every reference when a step ID changes.
+- A run that stops cannot be resumed. Start a new run after resolving the reported reason.
+- QA still supports only the Step 7.5 module adapter and configured project checks. Browser, org and manual criteria block the gate.
+- `AGENTS.md` is not present at the root of AITeamsProject. Only [the example file](AGENTS.md.example) exists here.
+
 ## Step 7.5 — Independent QA execution and evidence
 
 [Example definition](workspace-qa.json) · [Implementation status and file inventory](IMPLEMENTATION_STATUS.md)

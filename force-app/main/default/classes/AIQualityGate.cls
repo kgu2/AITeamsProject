@@ -64,7 +64,7 @@ public with sharing class AIQualityGate {
     AIWorkflowDefinition.Node planner = d.getNode(q.planner);
     String policy = (String) n.config.get('validation');
     check(
-      n.config.size() == 5 &&
+      n.config.size() == (n.config.containsKey('feedbackTargets') ? 6 : 5) &&
         n.config.get('inspect') == true &&
         n.config.get('correlation') == true &&
         n.config.get('mode') == 'DISPATCH_WORKFLOW' &&
@@ -142,6 +142,63 @@ public with sharing class AIQualityGate {
           'checks' => c.workflow.getNode(c.qa.gate).config.get('validation')
         }
       );
+    if (c.feedback?.retest != null)
+      request.prompt +=
+        '\nPreviously failed additional cases. AgentOps adds any that are missing. ' +
+        JSON.serialize(c.feedback.retest, true);
+  }
+  public static Boolean includes(List<Scenario> cases, Scenario wanted) {
+    for (Scenario t : cases)
+      if (
+        t.supplemental == true &&
+        t.criterion == wanted.criterion &&
+        t.modulePath == wanted.modulePath &&
+        t.inputJson == wanted.inputJson &&
+        t.expectedJson == wanted.expectedJson
+      )
+        return true;
+    return false;
+  }
+  // A revised implementation must pass every additional case it failed before.
+  private static void retain(AIChangeSet plan, List<Scenario> required) {
+    if (required == null || required.isEmpty())
+      return;
+    List<Scenario> cases = new List<Scenario>(), extra = new List<Scenario>();
+    for (AIChangeSet.Change file : plan.files) {
+      Scenario t = (Scenario) JSON.deserializeStrict(
+        file.content,
+        Scenario.class
+      );
+      if (t.supplemental == true)
+        extra.add(t);
+      else
+        cases.add(t);
+    }
+    for (Scenario prior : required) {
+      Scenario t = (Scenario) JSON.deserialize(
+        JSON.serialize(prior),
+        Scenario.class
+      );
+      t.status = null;
+      t.actual = null;
+      t.operation = null;
+      t.defect = null;
+      t.requirement = null;
+      cases.add(t);
+    }
+    for (Scenario t : extra)
+      if (cases.size() < 5 && !includes(cases, t))
+        cases.add(t);
+    check(cases.size() <= 5);
+    plan.files.clear();
+    for (Scenario t : cases) {
+      AIChangeSet.Change file = new AIChangeSet.Change();
+      t.caseId = 'TC' + (plan.files.size() + 1);
+      file.operation = 'CREATE';
+      file.path = 'qa/' + t.caseId + '.json';
+      file.content = JSON.serialize(t);
+      plan.files.add(file);
+    }
   }
   private static List<String> criteria(AIExecutionContext c) {
     List<String> lines = new List<String>();
@@ -158,6 +215,7 @@ public with sharing class AIQualityGate {
   ) {
     check(raw != null && Blob.valueOf(raw).size() <= 12000);
     AIChangeSet plan = AIChangeSet.parse(raw);
+    retain(plan, c.feedback?.retest);
     a.summary = plan.summary;
     a.limitations = plan.limitations;
     a.risks = plan.tests;
@@ -324,6 +382,8 @@ public with sharing class AIQualityGate {
         );
         a.planHash = AIChangeSet.hash(raw);
         r.output.versionId = a.planVersion;
+        if (c.feedback != null)
+          r.output.digest = a.planHash;
       }
       r.output.text = null;
       try {

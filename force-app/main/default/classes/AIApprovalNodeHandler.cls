@@ -1,6 +1,9 @@
 public with sharing class AIApprovalNodeHandler implements AINodeHandler {
   public static Integer revisionLimit(AIWorkflowDefinition.Node gate) {
     Map<String, Object> cfg = gate.config;
+    // AIFeedback owns the target and limit for structured feedback gates.
+    if (cfg.containsKey('feedbackTargets') && !cfg.containsKey('allowRevision'))
+      return 0;
     if (
       cfg.containsKey('allowRevision') &&
       !(cfg.get('allowRevision') instanceof Boolean)
@@ -111,7 +114,12 @@ public with sharing class AIApprovalNodeHandler implements AINodeHandler {
     Set<String> keys = new Set<String>(config.keySet());
     keys.remove('changeSetSourceNodeId');
     keys.removeAll(
-      new Set<String>{ 'allowRevision', 'revisionTargetNodeId', 'maxRevisions' }
+      new Set<String>{
+        'allowRevision',
+        'revisionTargetNodeId',
+        'maxRevisions',
+        'feedbackTargets'
+      }
     );
     if ('runInitiator'.equals(strategy) && keys.size() == 2)
       return null;
@@ -160,6 +168,45 @@ public with sharing class AIApprovalNodeHandler implements AINodeHandler {
     Integer cap = revisionLimit(node);
     Map<String, Object> context = new Map<String, Object>();
     Id targetVersion;
+    if (c.feedback != null) {
+      AIFeedback.assertCurrent(c);
+      context.put('escalation', AIFeedback.escalation(c, node.id));
+      AIFeedback.Cycle cycle = c.feedback.latest();
+      if (cycle != null)
+        versions.add(cycle.feedbackVersion);
+    }
+    Map<String, String> choices = AIFeedback.targets(node);
+    if (!choices.isEmpty()) {
+      List<Object> targets = new List<Object>();
+      for (String kind : choices.keySet()) {
+        AIExecutionContext.NodeOutput current = c.outputs.get(
+          choices.get(kind)
+        );
+        if (current?.stepId == null || current.outcome != 'success')
+          throw new AIExecutionContext.ExecutionException(
+            'Missing completed revision target.'
+          );
+        AIWorkflowDefinition.Node target = c.workflow.getNode(
+          choices.get(kind)
+        );
+        targets.add(
+          new Map<String, Object>{
+            'category' => kind,
+            'node' => target.id,
+            'agent' => target.agentKey,
+            'stepId' => current.stepId
+          }
+        );
+        if (kind == AIFeedback.defaultCategory(node)) {
+          context.put('targetStepId', current.stepId);
+          context.put('targetAgent', target.agentKey);
+          targetVersion = current.versionId;
+        }
+      }
+      context.put('targets', targets);
+      context.put('revisionNumber', AIFeedback.used(c.feedback, node.id));
+      context.put('maxRevisions', AIFeedback.gateLimit(node));
+    }
     if (cap > 0) {
       AIWorkflowDefinition.Node target = revisionTarget(c.workflow, node);
       AIExecutionContext.NodeOutput current = c.outputs.get(target.id);
@@ -261,6 +308,7 @@ public with sharing class AIApprovalNodeHandler implements AINodeHandler {
       }
     }
     req.artifactIds = new List<Id>();
+    versions.remove(null);
     if (!versions.isEmpty()) {
       for (ContentVersion v : [
         SELECT Id, ContentDocumentId

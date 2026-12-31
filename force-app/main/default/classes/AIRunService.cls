@@ -149,6 +149,7 @@ public with sharing class AIRunService {
       c.maxTokens = Math.min(c.maxTokens, tokenCeiling);
     }
     c.metadata.put('version', w.Developer_Key__c);
+    c.feedback = AIFeedback.configure(c.workflow);
     for (AIWorkflowDefinition.Node node : c.workflow.nodes)
       if (node.type == 'runAutomatedTests') {
         try {
@@ -704,6 +705,8 @@ public with sharing class AIRunService {
         }
         if (c.qa != null && retryAt == null)
           AIQualityGate.prepare(c, r);
+        if (c.feedback != null && retryAt == null)
+          AIFeedback.prepare(c, r);
         persistStep(c, n, r, started, claim, retryAt);
         c.conversation = null;
         c.inputTokens += r.inputTokens;
@@ -727,6 +730,8 @@ public with sharing class AIRunService {
               claim?.Started_At__c ?? started,
               fresh.Cancellation_Requested__c
             );
+          if (c.feedback != null)
+            AIFeedback.record(c, r, fresh.Cancellation_Requested__c);
           if (
             n?.type == 'runAutomatedTests' &&
             r.nextNode != null &&
@@ -834,17 +839,20 @@ public with sharing class AIRunService {
     if (
       r.output.text != null &&
       (AIGitAction.supports(n?.type) ||
-      (c.fix != null &&
-      n?.type == 'agent') ||
+      ((c.fix != null || c.feedback != null) && n?.type == 'agent') ||
       r.output.proposalHash != null ||
       r.output.text.length() > 32000)
     ) {
+      if (c.feedback != null)
+        r.output.digest = AIChangeSet.hash(r.output.text);
       r.output.versionId = AIExecutionContext.saveVersion(
         c.runId,
         r.output.text
       );
       r.output.text = null;
     }
+    if (c.feedback != null)
+      r.output.basis = AIFeedback.basis(c, c.currentNode);
     if (
       r.implementationPatch != null &&
       r.status == 'Completed' &&

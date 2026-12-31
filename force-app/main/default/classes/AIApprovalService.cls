@@ -10,12 +10,43 @@ public with sharing class AIApprovalService {
     public String contextJson;
     public List<Id> artifactIds;
   }
+  public class Choice {
+    @AuraEnabled
+    public String category { get; set; }
+    @AuraEnabled
+    public String node { get; set; }
+    @AuraEnabled
+    public String agent { get; set; }
+    @AuraEnabled
+    public Id stepId { get; set; }
+  }
+  public class Escalation {
+    @AuraEnabled
+    public Integer cycle { get; set; }
+    @AuraEnabled
+    public String source { get; set; }
+    @AuraEnabled
+    public String category { get; set; }
+    @AuraEnabled
+    public String reason { get; set; }
+    @AuraEnabled
+    public String detail { get; set; }
+    @AuraEnabled
+    public Boolean question { get; set; }
+  }
+  // Safe projection of the persisted context for the review page.
+  public class Evidence {
+    public List<Choice> targets;
+    public Escalation escalation;
+  }
   private class ReviewContext {
     public String summary;
     public List<Id> sourceStepIds;
     public Id targetStepId;
     public String targetAgent;
     public Integer revisionNumber, maxRevisions;
+    public List<Choice> targets;
+    public Escalation escalation;
     public List<Id> artifactIds;
   }
   private static final String MISSING = 'Approval not found or inaccessible.';
@@ -150,7 +181,41 @@ public with sharing class AIApprovalService {
       c.revision = revision;
       return agent.id;
     }
-    public void route(AI_Approval__c row, String outcome, String feedback) {
+    // The approver may lack edit access, so save on behalf of the run owner.
+    private Id attach(AI_Run__c run, String title, String name, String body) {
+      ContentVersion file = new ContentVersion(
+        OwnerId = run.CreatedById,
+        Title = title,
+        PathOnClient = name,
+        FirstPublishLocationId = run.Id,
+        VersionData = Blob.valueOf(body)
+      );
+      insert as system file;
+      return file.Id;
+    }
+    // The recorded choice makes a repeated request idempotent.
+    public String selected(AI_Approval__c row) {
+      String output = [
+        SELECT Output__c
+        FROM AI_Step_Run__c
+        WHERE Id = :row.Step_Run__c
+        WITH SYSTEM_MODE
+      ]
+      .Output__c;
+      return output == null
+        ? null
+        : (String) ((Map<String, Object>) ((Map<String, Object>) JSON.deserializeUntyped(
+                output
+              ))
+              .get('result'))
+            .get('category');
+    }
+    public void route(
+      AI_Approval__c row,
+      String outcome,
+      String feedback,
+      String category
+    ) {
       AI_Run__c run = [
         SELECT
           Id,
@@ -185,6 +250,7 @@ public with sharing class AIApprovalService {
       Boolean revise = outcome == 'Changes Requested';
       Boolean continuing = outcome == 'Approved' || revise;
       Boolean cancel = outcome == 'Cancelled';
+      String chosen;
       if (
         run.Status__c != 'Waiting for Approval' ||
         step.Status__c != 'Waiting for Approval' ||
@@ -249,9 +315,40 @@ public with sharing class AIApprovalService {
           );
         AINodeResult result = new AINodeResult(outcome.toLowerCase());
         String target;
-        if (revise) {
+        Boolean structured = !AIFeedback.targets(node).isEmpty();
+        if (category != null && !(revise && structured))
+          throw new ApprovalException(
+            'Feedback targets are unavailable for this approval.'
+          );
+        if (revise && structured) {
+          Map<String, Id> reviewed = new Map<String, Id>();
+          for (Choice item : parseContext(row.Context_JSON__c).targets)
+            reviewed.put(item.category, item.stepId);
+          AIFeedback.Cycle cycle = AIFeedback.human(
+            c,
+            node,
+            row.Id,
+            step.Id,
+            category,
+            reviewed,
+            feedback
+          );
+          cycle.feedbackHash = AIChangeSet.hash(cycle.packet);
+          cycle.feedbackVersion = attach(
+            run,
+            'Revision feedback ' + cycle.ordinal,
+            'feedback.json',
+            cycle.packet
+          );
+          target = cycle.target;
+          chosen = cycle.category;
+        } else if (revise) {
           target = beginRevision(c, node, row, feedback);
         } else {
+          if (c.feedback != null) {
+            AIFeedback.decided(c, node, step.Id, outcome, feedback);
+            result.output.basis = AIFeedback.basis(c, node.id);
+          }
           if (continuing)
             target = AITransitionService.resolve(c, node, result);
           result.output.stepId = step.Id;
@@ -267,19 +364,26 @@ public with sharing class AIApprovalService {
             throw new ApprovalException(
               'Execution context exceeds the size limit.'
             );
-          ContentVersion file = new ContentVersion(
-            OwnerId = run.CreatedById,
-            Title = 'Workflow artifact',
-            PathOnClient = 'workflow.txt',
-            FirstPublishLocationId = run.Id,
-            VersionData = Blob.valueOf(encoded)
-          );
-          insert as system file;
           encoded = JSON.serialize(
-            new Map<String, Id>{ 'contentVersionId' => file.Id }
+            new Map<String, Id>{
+              'contentVersionId' => attach(
+                run,
+                'Workflow artifact',
+                'workflow.txt',
+                encoded
+              )
+            }
           );
         }
         patch.Context_JSON__c = encoded;
+      }
+      Map<String, Object> decision = new Map<String, Object>{
+        'approvalId' => row.Id,
+        'outcome' => outcome
+      };
+      if (chosen != null) {
+        decision.put('category', chosen);
+        decision.put('target', patch.Current_Node_Key__c);
       }
       routing = true;
       try {
@@ -290,12 +394,7 @@ public with sharing class AIApprovalService {
           Last_Activity__c = now,
           Outcome__c = outcome,
           Output__c = JSON.serialize(
-            new Map<String, Object>{
-              'result' => new Map<String, Object>{
-                'approvalId' => row.Id,
-                'outcome' => outcome
-              }
-            }
+            new Map<String, Object>{ 'result' => decision }
           )
         );
         update as system patch;
@@ -729,7 +828,19 @@ public with sharing class AIApprovalService {
     return resolve(approvalId, 'Rejected', comments);
   }
   public static AI_Approval__c requestChanges(Id approvalId, String comments) {
-    return resolve(approvalId, 'Changes Requested', comments);
+    return requestChanges(approvalId, comments, null);
+  }
+  public static AI_Approval__c requestChanges(
+    Id approvalId,
+    String comments,
+    String category
+  ) {
+    return resolve(
+      approvalId,
+      'Changes Requested',
+      comments,
+      String.isBlank(category) ? null : category
+    );
   }
   public static void cancelApproval(Id approvalId) {
     resolve(approvalId, 'Cancelled', null);
@@ -739,6 +850,14 @@ public with sharing class AIApprovalService {
     Id approvalId,
     String outcome,
     String comments
+  ) {
+    return resolve(approvalId, outcome, comments, null);
+  }
+  private static AI_Approval__c resolve(
+    Id approvalId,
+    String outcome,
+    String comments,
+    String category
   ) {
     try {
       Boolean cancel = outcome == 'Cancelled';
@@ -769,7 +888,8 @@ public with sharing class AIApprovalService {
           row.Decision_By__c != UserInfo.getUserId() ||
           !(feedback == null
             ? row.Comments__c == null
-            : feedback.equals(row.Comments__c))
+            : feedback.equals(row.Comments__c)) ||
+          (category != null && !category.equals(writer.selected(row)))
         )
           throw new ApprovalException('Approval already resolved.');
         prepare(new List<AI_Approval__c>{ row });
@@ -808,7 +928,11 @@ public with sharing class AIApprovalService {
           deciding = null;
         }
         if (gate)
-          writer.route(row, outcome, feedback);
+          writer.route(row, outcome, feedback, category);
+        else if (category != null)
+          throw new ApprovalException(
+            'Feedback targets are unavailable for this approval.'
+          );
       } catch (Exception e) {
         Database.rollback(beforeDecision);
         throw e;

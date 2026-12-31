@@ -47,6 +47,7 @@ public with sharing class AIExecutionContext {
   public AICiGate.Report ci;
   public AIDebugCycle.State debugging;
   public AIQualityGate.State qa;
+  public AIFeedback.State feedback;
   public transient String developerResponse;
   public Integer gitRecoveries;
   public String pullNonce;
@@ -79,6 +80,8 @@ public with sharing class AIExecutionContext {
     public String outcome;
     public String proposalHash;
     public Id versionId;
+    // Feedback runs only. File digest and the exact upstream results consumed.
+    public String digest, basis;
   }
   public Map<String, Id> proposalInputs() {
     Map<String, Id> versions = new Map<String, Id>();
@@ -104,10 +107,8 @@ public with sharing class AIExecutionContext {
     if (result?.versionId == null)
       return result?.text;
     String data = readVersion(result.versionId);
-    if (
-      result.proposalHash != null &&
-      !result.proposalHash.equals(AIChangeSet.hash(data))
-    )
+    String expected = result.proposalHash ?? result.digest;
+    if (expected != null && !expected.equals(AIChangeSet.hash(data)))
       throw new ExecutionException('Artifact hash mismatch.');
     return data;
   }

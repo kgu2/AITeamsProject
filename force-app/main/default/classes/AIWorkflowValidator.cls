@@ -339,6 +339,28 @@ public with sharing class AIWorkflowValidator {
         r.fail(node.id, e.getMessage());
       }
     }
+    try {
+      AIFeedback.State routes = AIFeedback.configure(d);
+      if (routes != null) {
+        Map<String, Integer> extra = AIFeedback.costs(d, routes);
+        for (String key : extra.keySet())
+          costs.put(key, (costs.get(key) ?? 0) + extra.get(key));
+        for (AIWorkflowDefinition.Node n : d.nodes)
+          if (
+            n.type == 'agent' &&
+            n.id != routes.producer &&
+            producers.contains(n.agentKey) &&
+            n.config.containsKey('feedbackTargets')
+          )
+            r.fail(n.id, 'Choose a text agent to review and route feedback.');
+      }
+    } catch (AIChangeSet.InvalidException e) {
+      r.fail(
+        null,
+        'Feedback routing. ' +
+        (AIFeedback.guidance.get(e.getMessage()) ?? 'Check configuration.')
+      );
+    }
     if (!costs.isEmpty()) {
       Integer agentCount = 0;
       for (AIWorkflowDefinition.Node n : d.nodes)

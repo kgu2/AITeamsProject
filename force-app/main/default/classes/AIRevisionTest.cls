@@ -122,7 +122,8 @@ private class AIRevisionTest {
       row.Step_Run__c,
       row.Id,
       'requestChanges',
-      'Clarify risks'
+      'Clarify risks',
+      null
     );
     AIWorkflowDispatcher.claim(row.Run__c, row.Run__c);
   }

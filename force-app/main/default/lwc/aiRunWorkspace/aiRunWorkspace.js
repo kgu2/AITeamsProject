@@ -8,7 +8,14 @@ import linkedStep from "@salesforce/apex/AIApprovalController.linkedStep";
 import { NavigationMixin, CurrentPageReference } from "lightning/navigation";
 import Confirm from "lightning/confirm";
 import { ShowToastEvent } from "lightning/platformShowToastEvent";
-import { timeline, stamp, elapsed, version, usage } from "./timeline";
+import {
+  timeline,
+  feedbackView,
+  stamp,
+  elapsed,
+  version,
+  usage
+} from "./timeline";
 import dashboard from "@salesforce/apex/AIRunController.dashboard";
 import workflows from "@salesforce/apex/AIRunController.workflows";
 import page from "@salesforce/apex/AIRunController.page";
@@ -330,7 +337,11 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
     const runId = this.runId;
     const d = await detail({
       runId,
-      includePlan: !this.plan || !!this.run?.debugging || !!this.run?.qa
+      includePlan:
+        !this.plan ||
+        !!this.run?.debugging ||
+        !!this.run?.qa ||
+        !!this.run?.feedback
     });
     if (runId !== this.runId) return;
     this.plan = d.plan || this.plan;
@@ -356,6 +367,7 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
           url: "/sfc/servlet.shepherd/version/download/" + id
         }));
     this.run = {
+      feedback: feedbackView(d.feedback, this.plan),
       qa: qa && {
         ...qa,
         files,
@@ -373,7 +385,7 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
       },
       debugging: debug && {
         ...debug,
-        attempt: debug.revisions + 1,
+        attempt: debug.revisions + (debug.reopened || 0) + 1,
         state:
           debug.reason ||
           (["Failed", "Cancelled"].includes(r.Status__c)
@@ -429,7 +441,12 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
     } else this.attempts = d.attempts;
     this.hasOlder = this.run.truncated;
     const t = timeline(
-      { ...d, attempts: this.attempts, truncated: this.hasOlder },
+      {
+        ...d,
+        feedback: this.run.feedback,
+        attempts: this.attempts,
+        truncated: this.hasOlder
+      },
       this.plan
     );
     this.groups = t.groups;
@@ -482,6 +499,7 @@ export default class AiRunWorkspace extends NavigationMixin(LightningElement) {
       const t = timeline(
         {
           run: this.run,
+          feedback: this.run.feedback,
           phase: this.phase,
           attempts: this.attempts,
           truncated: data.truncated

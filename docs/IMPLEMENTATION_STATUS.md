@@ -1,5 +1,69 @@
 # AgentOps implementation status
 
+## Step 7.6 agent feedback and revision loops
+
+[Configuration, limits and manual verification](sprint-7.md#step-76--agent-feedback-and-revision-loops) · [Example workflow](workspace-feedback.json)
+
+QA gates, reviewing agents, the Developer and human approvers can return structured feedback to an allowlisted upstream agent in the same run. The existing engine reruns the target and everything downstream of it. Results are bound to the exact artifacts and design they used, and stale evidence blocks approval and publication. The seven objects, AgentOps_Access, the tool registry, the sandbox workflow and manual publication are unchanged.
+
+Local verification passed 107/107 Lightning tests across 10 suites, ESLint on the Lightning JavaScript and 51/51 workflow runner tests. Salesforce validation-only job `0Afaj00000wvMK9CAM` passed 280/280 Apex tests with no coverage warnings. AIFeedback has 97% coverage. The Apex tests mock GitHub and the model provider.
+
+Deployment `0Afaj00000wvPxxCAE` installed the 26 changed classes and Lightning components in myOrg. No object, permission, credential or other metadata was included in that deployment.
+
+Live reviewer-to-Developer revision passed in RUN-000030 and waits at final approval. The full live loop with QA is blocked. RUN-000028 stopped with `INFRASTRUCTURE` because GitHub served its artifact from a storage host that Remote Site Settings do not trust. See [live results](sprint-7.md#live-results). The sandbox branches and pull requests did not change. Nothing was published.
+
+<details>
+<summary>Step 7.6 file inventory</summary>
+
+Created in AITeamsProject
+
+- `docs/workspace-feedback.json`
+- `force-app/main/default/classes/AIFeedback.cls`
+- `force-app/main/default/classes/AIFeedback.cls-meta.xml`
+- `force-app/main/default/classes/AIFeedbackTest.cls`
+- `force-app/main/default/classes/AIFeedbackTest.cls-meta.xml`
+
+Modified in AITeamsProject
+
+- `docs/IMPLEMENTATION_STATUS.md`
+- `docs/revisions.md`
+- `docs/sprint-7.md`
+- `force-app/main/default/classes/AIAgentNodeHandler.cls`
+- `force-app/main/default/classes/AIApprovalController.cls`
+- `force-app/main/default/classes/AIApprovalIntegrationTest.cls`
+- `force-app/main/default/classes/AIApprovalNodeHandler.cls`
+- `force-app/main/default/classes/AIApprovalReview.cls`
+- `force-app/main/default/classes/AIApprovalService.cls`
+- `force-app/main/default/classes/AICiGate.cls`
+- `force-app/main/default/classes/AIDebugCycle.cls`
+- `force-app/main/default/classes/AIExecutionContext.cls`
+- `force-app/main/default/classes/AIGitAction.cls`
+- `force-app/main/default/classes/AIGitPublication.cls`
+- `force-app/main/default/classes/AIOrchestrationEngine.cls`
+- `force-app/main/default/classes/AIQualityGate.cls`
+- `force-app/main/default/classes/AIRevisionTest.cls`
+- `force-app/main/default/classes/AIRunMonitoringService.cls`
+- `force-app/main/default/classes/AIRunService.cls`
+- `force-app/main/default/classes/AIToolLoop.cls`
+- `force-app/main/default/classes/AIWorkflowDispatcher.cls`
+- `force-app/main/default/classes/AIWorkflowValidator.cls`
+- `force-app/main/default/classes/AIWorkspaceInspectionTest.cls`
+- `force-app/main/default/lwc/aiApprovalReview/__tests__/review.test.js`
+- `force-app/main/default/lwc/aiApprovalReview/aiApprovalReview.html`
+- `force-app/main/default/lwc/aiApprovalReview/aiApprovalReview.js`
+- `force-app/main/default/lwc/aiRunWorkspace/__tests__/monitor.test.js`
+- `force-app/main/default/lwc/aiRunWorkspace/aiRunWorkspace.html`
+- `force-app/main/default/lwc/aiRunWorkspace/aiRunWorkspace.js`
+- `force-app/main/default/lwc/aiRunWorkspace/timeline.js`
+- `force-app/main/default/lwc/aiWorkflowNodeEditor/aiWorkflowNodeEditor.html`
+- `force-app/main/default/lwc/aiWorkflowNodeEditor/aiWorkflowNodeEditor.js`
+- `force-app/main/default/lwc/aiWorkflowWorkspace/__tests__/git.test.js`
+- `force-app/main/default/lwc/aiWorkflowWorkspace/definition.js`
+
+The separate agentops-sandbox repository has no changes.
+
+</details>
+
 ## Step 7.5 independent QA execution
 
 [Configuration and verification](sprint-7.md#step-75--independent-qa-execution-and-evidence) · [Example workflow](workspace-qa.json) · [Measured local results](sprint-7.md#local-demonstration)

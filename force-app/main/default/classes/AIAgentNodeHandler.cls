@@ -160,6 +160,8 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
         AIQualityGate.prompt(c, agent, request);
       if (AIDebugCycle.producing(c))
         request.prompt += AIDebugCycle.prompt(c);
+      if (c.feedback != null)
+        AIFeedback.prompt(c, n, request);
       if (request.prompt.length() > 400000)
         return blocked(
           'PROMPT_SIZE',

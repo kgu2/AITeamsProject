@@ -1,11 +1,11 @@
 @IsTest
 public class AIWorkspaceInspectionTest {
   private static final String SPEC = '{"schemaVersion":1,"startNode":"start","nodes":[{"id":"start","type":"start","transitions":{"success":"inspect"}},{"id":"inspect","type":"runAutomatedTests","label":"Inspect workspace","config":{"inspect":true,"mode":"DISPATCH_WORKFLOW","correlation":true},"transitions":{"success":"done"}},{"id":"done","type":"end","outcome":"Completed"}]}';
-  private class Mock extends AIGitPublicationTest.Mock {
-    String mode, candidate;
-    AICiGate.Report report;
-    Integer posts = 0;
-    public override HttpResponse respond(HttpRequest req) {
+  public virtual class Mock extends AIGitPublicationTest.Mock {
+    public String mode, candidate, observed = '2';
+    public AICiGate.Report report;
+    public Integer posts = 0;
+    public virtual override HttpResponse respond(HttpRequest req) {
       String path = req.getEndpoint();
       HttpResponse res = new HttpResponse();
       res.setStatusCode(200);
@@ -174,7 +174,7 @@ public class AIWorkspaceInspectionTest {
             op.truncated = false;
             op.status = 'passed';
             if (key == 'qa1')
-              op.stdout = mode == 'failure' ? '2' : '1';
+              op.stdout = mode == 'failure' ? observed : '1';
             if (
               (key == 'unit' || key == 'qa1') &&
               (mode == 'failure' ||
@@ -349,31 +349,7 @@ public class AIWorkspaceInspectionTest {
           '"success":"qa"}},{"id":"qa","type":"agent","agentKey":"qa_engineer","transitions":{"success":"verify","failure":"failed"}},{"id":"verify","type":"runAutomatedTests","config":{"qaSourceNodeId":"qa","inspect":true,"mode":"DISPATCH_WORKFLOW","correlation":true,"validation":"syntax"},"transitions":{"success":"done"}}'
         );
       }
-      insert w;
-      AIWorkflowValidator.Result reviewed = AIWorkflowService.publish(w.Id);
-      Assert.isTrue(reviewed.isValid, JSON.serialize(reviewed));
-      AI_Project__c p = new AI_Project__c(
-        Name = 'Demo',
-        GitHub_Enabled__c = true,
-        GitHub_Owner__c = 'org',
-        GitHub_Repository__c = 'demo'
-      );
-      insert p;
-      Test.startTest();
-      Test.setMock(HttpCalloutMock.class, new Mock());
-      AIProjectGitHubService.verify(
-        p.Id,
-        (String) AIProjectGitHubService.load(p.Id).get('version')
-      );
-      AI_Requirement__c q = new AI_Requirement__c(
-        Name = 'Inspect',
-        Description__c = 'Inspect',
-        Acceptance_Criteria__c = qa ? 'Return one | probe.js | [] | 1' : null,
-        Project__c = p.Id,
-        Workflow__c = w.Id
-      );
-      insert q;
-      launch(q.Id, p.Id);
+      begin(w, qa ? 'Return one | probe.js | [] | 1' : null);
       if (applyChanges) {
         developer(false);
         developer(false);
@@ -382,6 +358,34 @@ public class AIWorkspaceInspectionTest {
       }
       Test.stopTest();
     }
+  }
+  // Publish and launch. The caller flushes the asynchronous steps.
+  public static void begin(AI_Workflow__c w, String criteria) {
+    insert w;
+    AIWorkflowValidator.Result reviewed = AIWorkflowService.publish(w.Id);
+    Assert.isTrue(reviewed.isValid, JSON.serialize(reviewed));
+    AI_Project__c p = new AI_Project__c(
+      Name = 'Demo',
+      GitHub_Enabled__c = true,
+      GitHub_Owner__c = 'org',
+      GitHub_Repository__c = 'demo'
+    );
+    insert p;
+    Test.startTest();
+    Test.setMock(HttpCalloutMock.class, new Mock());
+    AIProjectGitHubService.verify(
+      p.Id,
+      (String) AIProjectGitHubService.load(p.Id).get('version')
+    );
+    AI_Requirement__c q = new AI_Requirement__c(
+      Name = 'Inspect',
+      Description__c = 'Inspect',
+      Acceptance_Criteria__c = criteria,
+      Project__c = p.Id,
+      Workflow__c = w.Id
+    );
+    insert q;
+    launch(q.Id, p.Id);
   }
   @future(callout=true)
   static void launch(Id q, Id project) {

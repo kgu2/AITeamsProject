@@ -1,5 +1,7 @@
 # Agent revisions · Step 4.5
 
+Workflows with QA gates or several possible targets can use [feedback routing](sprint-7.md#step-76--agent-feedback-and-revision-loops) instead. An approval uses either `allowRevision` or `feedbackTargets`.
+
 ## Configuration
 
 [Complete schema version 1 example](revision-workflow.json) · [Creative publication script](../scripts/apex/publishRevisionDemo.apex)

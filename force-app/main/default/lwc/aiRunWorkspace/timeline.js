@@ -31,8 +31,67 @@ export function usage(row) {
     )
     .join(" · ");
 }
+function link(id) {
+  return /^068[a-zA-Z0-9]{15}$/.test(id || "")
+    ? "/sfc/servlet.shepherd/version/download/" + id
+    : null;
+}
+const words = (code) =>
+  (code || "")
+    .toLowerCase()
+    .replaceAll("_", " ")
+    .replace(/^./, (c) => c.toUpperCase());
+const implementation = (e) =>
+  e?.patchVersion || e?.proposalVersion || "Not available";
+// Present stored revision state. The server already decided every route.
+export function feedbackView(data, plan) {
+  if (!data) return null;
+  const { state, current, implementation: live, remaining } = data;
+  const labels = new Map(plan.nodes.map((n) => [n.id, n.label || n.id]));
+  const name = (id) => labels.get(id) || id;
+  return {
+    current,
+    history: state.history,
+    remaining,
+    cap: state.cap,
+    used: state.revisions,
+    budget: `Agent runs ${state.agentRuns} of ${state.maxAgents} · External runs ${state.externalRuns} of ${state.maxExternal}`,
+    reason: words(state.reason),
+    version: implementation(live),
+    hash: live?.patchHash || live?.proposalHash,
+    cycles: state.history.map((y) => {
+      const done = new Set(y.results.map((r) => r.node));
+      return {
+        key: y.ordinal,
+        title: `Cycle ${y.ordinal} · ${name(y.source)} → ${name(y.target)} · ${y.outcome}`,
+        kind: y.kind + (y.automatic ? " · Automatic" : " · Human"),
+        reason: `${words(y.reason)} · ${words(y.category)}`,
+        question: y.paused && !y.clarification && !y.finished,
+        clarification: y.clarification,
+        defects: y.defects.map((text, i) => ({ key: i, text })),
+        explanation: y.explanation,
+        previous: implementation(y.previous),
+        revised: y.revised && implementation(y.revised),
+        hash: y.revised?.patchHash || y.revised?.proposalHash,
+        superseded: Object.keys(y.invalidated).map(name).join(", "),
+        rerun: y.results.map((r) => `${name(r.node)} ${r.status}`).join(" → "),
+        waiting: y.finished
+          ? ""
+          : Object.keys(y.invalidated)
+              .filter((id) => !done.has(id))
+              .map(name)
+              .join(", "),
+        url: link(y.feedbackVersion),
+        file: y.feedbackVersion,
+        started: stamp(y.started),
+        finished: stamp(y.finished)
+      };
+    })
+  };
+}
 export function timeline(data, plan) {
-  const { run, attempts, phase } = data;
+  const { run, attempts, phase, feedback } = data;
+  const live = feedback && new Set(Object.values(feedback.current));
   const active = ["In Progress", "Waiting for Approval"].includes(
     run.Status__c
   );
@@ -56,12 +115,33 @@ export function timeline(data, plan) {
     };
     const revision = a.Execution_Key__c?.match(/:revision:(\d+)$/)?.[1];
     if (a.Node_Type__c === "agent") {
-      group.label = (node?.label || id) + (revision ? " · Revision " + revision : " · Initial execution");
+      group.label =
+        (node?.label || id) +
+        (revision
+          ? " · Revision " + revision
+          : feedback
+            ? ""
+            : " · Initial execution");
     }
     if (a.Node_Type__c === "approval") {
-      group.label = (node?.label || id) + (a.Status__c === "Waiting for Approval" ? " · Current review" : " · Review history");
+      group.label =
+        (node?.label || id) +
+        (a.Status__c === "Waiting for Approval"
+          ? " · Current review"
+          : " · Review history");
     }
-    const isCurrent = active && id === run.Current_Node_Key__c &&
+    const cycle = feedback?.history.findLast(
+      (y) => y.firstSequence <= a.Sequence__c
+    );
+    if (cycle) group.label += " · Cycle " + cycle.ordinal;
+    group.stale =
+      !!live &&
+      ["agent", "approval", "runAutomatedTests"].includes(a.Node_Type__c) &&
+      ["Completed", "Failed"].includes(a.Status__c) &&
+      !live.has(a.Id);
+    const isCurrent =
+      active &&
+      id === run.Current_Node_Key__c &&
       a.Sequence__c === run.Completed_Steps__c + 1;
     const retry = isCurrent && a.Next_Retry_At__c;
     const status = retry
@@ -81,7 +161,12 @@ export function timeline(data, plan) {
       elapsed(group, isCurrent);
     group.items.push({
       ...a,
-      title: "Attempt " + a.Attempt_Number__c + (a.Attempt_Number__c > 1 ? " · Technical retry" : "") + " · " + a.Status__c,
+      title:
+        "Attempt " +
+        a.Attempt_Number__c +
+        (a.Attempt_Number__c > 1 ? " · Technical retry" : "") +
+        " · " +
+        a.Status__c,
       usage: usage(a),
       span:
         stamp(a.Started_At__c) +

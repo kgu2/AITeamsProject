@@ -79,11 +79,11 @@ public with sharing class AIWorkflowDispatcher {
     if (System.isQueueable())
       return System.enqueueJob(work);
     AsyncOptions opts = new AsyncOptions();
-    opts.MaximumQueueableStackDepth = AIRunService.state(runId)
-        .Workflow_Snapshot__c
-        ?.contains('runAutomatedTests') == true
-      ? 64
-      : 16;
+    String plan = AIRunService.state(runId).Workflow_Snapshot__c ?? '';
+    // Feedback loops are bounded by run limits. Depth only has to outlast them.
+    opts.MaximumQueueableStackDepth = plan.contains('"feedbackTargets"')
+      ? 1000
+      : plan.contains('runAutomatedTests') ? 64 : 16;
     return System.enqueueJob(work, opts);
   }
   public static void start(Id runId) {

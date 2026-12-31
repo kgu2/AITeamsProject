@@ -435,7 +435,7 @@ private class AIApprovalIntegrationTest {
     String expected
   ) {
     try {
-      AIApprovalController.decide(a.Step_Run__c, a.Id, action, comments);
+      AIApprovalController.decide(a.Step_Run__c, a.Id, action, comments, null);
       Assert.fail('Decision should fail');
     } catch (AuraHandledException e) {
       Assert.isTrue(e.getMessage().contains(expected), e.getMessage());
@@ -458,7 +458,7 @@ private class AIApprovalIntegrationTest {
       }
     }
     Test.startTest();
-    AIApprovalController.decide(a.Step_Run__c, a.Id, 'approve', 'OK');
+    AIApprovalController.decide(a.Step_Run__c, a.Id, 'approve', 'OK', null);
     executeNext(a.Run__c);
     AI_Approval__c nextGate = [
       SELECT Id, Step_Run__c
@@ -521,6 +521,7 @@ private class AIApprovalIntegrationTest {
         second.Step_Run__c,
         second.Id,
         'approve',
+        null,
         null
       );
     }
@@ -535,7 +536,13 @@ private class AIApprovalIntegrationTest {
     AI_Approval__c a = first();
     refused(a, 'reject', '   ', 'Comments');
     refused(a, 'requestChanges', 'Revise', 'unavailable');
-    AIApprovalController.decide(a.Step_Run__c, a.Id, 'reject', '  Declined  ');
+    AIApprovalController.decide(
+      a.Step_Run__c,
+      a.Id,
+      'reject',
+      '  Declined  ',
+      null
+    );
     AIApprovalReview result = AIApprovalController.review(a.Step_Run__c);
     Assert.areEqual('Rejected', result.approval.Status__c);
     Assert.areEqual('Declined', result.approval.Comments__c);

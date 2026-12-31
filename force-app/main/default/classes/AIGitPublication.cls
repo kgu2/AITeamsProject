@@ -34,6 +34,9 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     public Id verifiedPatch, validationReport;
     public Id qaReport;
     public String qaHash;
+    // Feedback runs. Reviewed File versions and the approved upstream lineage.
+    public Map<String, String> reviews;
+    public String basis;
     public String patchHash, validationHash;
     public AIToolLoop.Snapshot targetSnapshot;
     public Id previousApproval;
@@ -147,6 +150,8 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     }
     if (s.qaReport != null)
       AIQualityGate.verifyApproval(s);
+    if (s.reviews != null)
+      AIFeedback.verifyApproval(s);
     if (s.previousApproval != null || a.correction != null)
       check(
         s.previousApproval != null &&
@@ -278,6 +283,11 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       check(c.qa.outcome == 'Passed' && c.qa.reportId != null, 'QA_REQUIRED');
       s.qaReport = c.qa.reportId;
       s.qaHash = c.qa.reportHash;
+    }
+    if (c.feedback != null) {
+      AIFeedback.assertCurrent(c);
+      s.reviews = AIFeedback.reviews(c);
+      s.basis = AIFeedback.basis(c, c.currentNode);
     }
     s.repositoryId = artifact(s).evidence.repositoryId;
     save(s);
