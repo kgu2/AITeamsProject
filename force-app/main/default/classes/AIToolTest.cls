@@ -68,7 +68,7 @@ private class AIToolTest {
         );
       else if (url == base + '/git/trees/' + 'b'.repeat(40) + '?recursive=1') {
         List<Object> files = new List<Object>();
-        for (Integer i = 0; i < 7; i++)
+        for (Integer i = 0; i < (scenario == 'big' ? 101 : 7); i++)
           files.add(
             new Map<String, Object>{
               'path' => i == 6 ? 'src/Hello.cls' : 'src/F' + i + '.cls',
@@ -193,6 +193,27 @@ private class AIToolTest {
       20000,
       AIGitHubToolHandler.fileIn(full.output).content.length()
     );
+    Test.stopTest();
+  }
+  @IsTest
+  static void completeListing() {
+    AIToolTypes.Context c = explorer();
+    Map<String, Object> below = new Map<String, Object>{ 'path' => 'src' };
+    AIToolTypes.Result all = callTool(c, 'list_files', below);
+    String output = JSON.serialize(all.output);
+    Assert.isTrue(all.success && !all.truncated, 'Code: ' + all.errorCode);
+    Assert.isTrue(output.contains('"complete":true'), output);
+    Assert.areEqual(7, output.countMatches('"type":"file"'));
+    Assert.isFalse(output.contains('.env'));
+    // A tree that is incomplete or unexpected is never called complete.
+    for (String scenario : new List<String>{ 'partial', 'mismatch', 'big' }) {
+      Test.setMock(HttpCalloutMock.class, new ExploreMock(scenario));
+      AIToolTypes.Result direct = callTool(c, 'list_files', below);
+      output = JSON.serialize(direct.output);
+      Assert.isTrue(direct.success, scenario + ' ' + direct.errorCode);
+      Assert.isFalse(output.contains('complete'), scenario);
+      Assert.areEqual(1, output.countMatches('"type":"file"'), scenario);
+    }
     Test.stopTest();
   }
   @IsTest

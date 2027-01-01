@@ -1,6 +1,6 @@
 # Demo script
 
-**Time:** about 15 minutes, of which 6 to 10 are waiting. **You need:** a user with AgentOps access in the org, and permission to merge in [agentops-sandbox](https://github.com/kgu2/agentops-sandbox).
+**Time:** about 12 minutes, of which 3 to 5 are waiting. **You need:** a user with AgentOps access in the org, and permission to merge in [agentops-sandbox](https://github.com/kgu2/agentops-sandbox).
 
 One run uses about 100,000 tokens of the OpenAI account.
 
@@ -71,6 +71,6 @@ Revert the merge on GitHub to restore the sandbox. A new component stays in the 
 ## Questions you may get
 
 - **Could it damage production?** It is connected to one Developer Edition org. The deployment stops if it signs in to any other org.
-- **What if the model writes bad code?** Two agents review it, tests run, and you approve and merge. It can still be wrong. In the [measurement](quality-measurement.md), 1 of 10 proposals had a real defect that every agent missed and a person found.
-- **What does it cost?** About 100,000 tokens and 5 to 8 minutes of work per small component.
+- **What if the model writes bad code?** Two agents review it, tests run, and you approve and merge. It can still be wrong. In the [measurement](QUALITY.md), 1 of 10 proposals had a real defect that every agent missed and a person found.
+- **What does it cost?** About 100,000 tokens and 3 to 4 minutes of work per small component, without your own reading time.
 - **Can it write Apex too?** Yes, it has delivered one class with its test. It is less reliable than components, because the agents cannot compile Apex. Show a component in the demo.

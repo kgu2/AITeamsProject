@@ -21,6 +21,7 @@ public with sharing class AIContextBudget {
       bytes(req.model) +
       bytes(JSON.serialize(req.prompt)) +
       bytes(JSON.serialize(req.instructions)) +
+      bytes(JSON.serialize(req.notice)) +
       bytes(JSON.serialize(req.responseFormat));
     if (req.tools != null)
       for (Map<String, Object> fn : req.tools)

@@ -66,6 +66,13 @@ public with sharing class OpenAIProvider implements LLMProvider {
           if (!pending.isEmpty())
             throw malformed();
         }
+      if (String.isNotBlank(request.notice))
+        items.add(
+          new Map<String, Object>{
+            'role' => 'developer',
+            'content' => request.notice
+          }
+        );
       payload.put('input', items);
     }
     if (String.isNotBlank(request.instructions))
@@ -206,6 +213,7 @@ public with sharing class OpenAIProvider implements LLMProvider {
         result.inputTokens = data.usage.input_tokens;
         result.outputTokens = data.usage.output_tokens;
         result.totalTokens = data.usage.total_tokens;
+        result.cachedTokens = data.usage.input_tokens_details?.cached_tokens;
       }
       return result;
     } catch (LLMException ex) {
@@ -250,5 +258,9 @@ public with sharing class OpenAIProvider implements LLMProvider {
     Integer input_tokens;
     Integer output_tokens;
     Integer total_tokens;
+    InputDetails input_tokens_details;
+  }
+  private class InputDetails {
+    Integer cached_tokens;
   }
 }

@@ -215,6 +215,8 @@ public class AIGitPublicationTest {
     }
   }
   public static String step(Id run) {
+    // These tests look at every saved phase, so each job does only one.
+    AIToolLoop.workMillis = 0;
     AI_Step_Run__c claim = AIWorkflowDispatcher.attempt(
       AIRunService.state(run).Active_Execution_Key__c
     );

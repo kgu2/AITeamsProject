@@ -1,5 +1,9 @@
 public with sharing class AIToolExecutor {
+  private static final Integer MAX_ATTEMPTS = 10;
   private static Integer attempts = 0;
+  public static Boolean ready() {
+    return attempts < MAX_ATTEMPTS;
+  }
   public class Invocation {
     public String commitSha { get; private set; }
     public String treeSha { get; private set; }
@@ -59,7 +63,7 @@ public with sharing class AIToolExecutor {
     AIToolTypes.Result r = new AIToolTypes.Result();
     try {
       if (
-        ++attempts > 10 ||
+        ++attempts > MAX_ATTEMPTS ||
         Limits.getLimitQueries() - Limits.getQueries() < 4 ||
         Limits.getLimitCpuTime() - Limits.getCpuTime() < 1000 ||
         Limits.getLimitHeapSize() - Limits.getHeapSize() < 2000000

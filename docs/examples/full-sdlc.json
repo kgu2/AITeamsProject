@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 1,
+  "startNode": "start",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "label": "Start",
+      "transitions": {
+        "success": "ba"
+      },
+      "config": {
+        "maxTokens": 500000
+      }
+    },
+    {
+      "id": "ba",
+      "type": "agent",
+      "label": "Business Analyst",
+      "transitions": {
+        "failure": "failed",
+        "success": "requirements_approval"
+      },
+      "agentKey": "business_analyst"
+    },
+    {
+      "id": "requirements_approval",
+      "type": "approval",
+      "label": "Requirements Approval",
+      "transitions": {
+        "approved": "architect"
+      },
+      "config": {
+        "assignment": "runInitiator",
+        "instructions": "Review the Business Analyst's requirements document.\n\nConfirm that the deliverable includes:\n\n1. Business objectives and scope.\n2. Functional requirements.\n3. Non-functional requirements.\n4. User stories.\n5. Acceptance criteria.\n6. Business rules and validation requirements.\n7. Exception scenarios.\n8. Security and access requirements.\n9. Assumptions and dependencies.\n10. Audit and reporting requirements.\n\nApprove when the requirements are sufficiently complete for solution\narchitecture.\n\nRequest Changes when additional clarification or corrections are needed.\n\nReject if the proposed requirements are fundamentally unacceptable.",
+        "allowRevision": true,
+        "maxRevisions": 2,
+        "revisionTargetNodeId": "ba"
+      }
+    },
+    {
+      "id": "architect",
+      "type": "agent",
+      "label": "Solution Architect",
+      "transitions": {
+        "success": "design_approval",
+        "failure": "failed"
+      },
+      "agentKey": "solution_architect"
+    },
+    {
+      "id": "design_approval",
+      "type": "approval",
+      "label": "Design Approval",
+      "transitions": {
+        "approved": "developer"
+      },
+      "config": {
+        "assignment": "runInitiator",
+        "instructions": "Review the Solution Architect's technical design against the approved\nbusiness requirements.\n\nConfirm that the deliverable includes:\n\n1. Proposed Salesforce architecture.\n2. Data model and relationships.\n3. Apex service responsibilities.\n4. Lightning Web Component responsibilities.\n5. Transaction boundaries and record locking.\n6. Security, sharing, CRUD and field-level security.\n7. Error handling and recovery.\n8. Governor-limit considerations.\n9. Testing strategy.\n10. Requirements traceability.\n\nApprove when the design is ready for implementation.\n\nRequest Changes when technical details are missing or incorrect.\n\nReject if the solution is technically unacceptable.",
+        "allowRevision": true,
+        "maxRevisions": 2,
+        "revisionTargetNodeId": "architect"
+      }
+    },
+    {
+      "id": "developer",
+      "type": "agent",
+      "label": "Developer",
+      "transitions": {
+        "success": "qa",
+        "failure": "failed"
+      },
+      "agentKey": "developer"
+    },
+    {
+      "id": "qa",
+      "type": "agent",
+      "label": "QA Engineer",
+      "transitions": {
+        "success": "code_reviewer",
+        "failure": "failed"
+      },
+      "agentKey": "qa_engineer"
+    },
+    {
+      "id": "code_reviewer",
+      "type": "agent",
+      "label": "Code Reviewer",
+      "transitions": {
+        "success": "final_approval",
+        "failure": "failed"
+      },
+      "agentKey": "code_reviewer"
+    },
+    {
+      "id": "final_approval",
+      "type": "approval",
+      "label": "Final Approval",
+      "transitions": {
+        "approved": "publish"
+      },
+      "config": {
+        "assignment": "runInitiator",
+        "instructions": "Perform the final human review of the proposed implementation.\n\nReview all available deliverables, including:\n\n1. Approved business requirements.\n2. Approved solution architecture.\n3. Developer implementation proposal.\n4. Proposed Apex and Lightning Web Component code.\n5. QA test scenarios and expected results.\n6. Code Reviewer findings.\n7. Outstanding technical risks.\n8. Security and governor-limit considerations.\n\nApprove if the proposed delivery is acceptable.\n\nReject if significant defects or unresolved risks prevent acceptance.\n\nApproving publishes exactly these files to a new branch and opens a draft\npull request. Nothing is merged or deployed.",
+        "changeSetSourceNodeId": "developer",
+        "allowRevision": true,
+        "maxRevisions": 3,
+        "revisionTargetNodeId": "developer"
+      }
+    },
+    {
+      "id": "completed",
+      "type": "end",
+      "label": "Completed",
+      "transitions": {},
+      "outcome": "Completed"
+    },
+    {
+      "id": "failed",
+      "type": "end",
+      "label": "Failed",
+      "transitions": {},
+      "outcome": "Failed"
+    },
+    {
+      "id": "publish",
+      "type": "publishChanges",
+      "label": "Publish Approved Changes",
+      "transitions": {
+        "success": "create_pr"
+      },
+      "config": {
+        "sourceNodeId": "final_approval"
+      }
+    },
+    {
+      "id": "create_pr",
+      "type": "createPullRequest",
+      "label": "Create Pull Request",
+      "transitions": {
+        "success": "ci"
+      },
+      "config": {
+        "draft": true,
+        "sourceNodeId": "publish",
+        "titleTemplate": "{requirement}",
+        "descriptionTemplate": "Automated changes generated through AgentOps.",
+        "contextNodeIds": []
+      }
+    },
+    {
+      "id": "ci",
+      "type": "runAutomatedTests",
+      "label": "Run Automated Tests",
+      "transitions": {
+        "success": "completed"
+      },
+      "config": {
+        "analysisNodeId": "qa",
+        "failedStep": "Validate Salesforce files, Lint components, Run component tests",
+        "maxCorrections": 2,
+        "failurePolicy": "START_REMEDIATION",
+        "mode": "MONITOR_EXISTING_RUN",
+        "sourceNodeId": "publish",
+        "pullNodeId": "create_pr",
+        "minutes": 30
+      }
+    }
+  ]
+}

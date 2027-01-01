@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "measured": "2027-01-01T03:53:46.190Z",
+  "results": [
+    {
+      "id": "B01",
+      "kind": "new",
+      "run": "RUN-000068",
+      "status": "Completed",
+      "success": true,
+      "humanFixes": 0,
+      "missing": [],
+      "failedChecks": 0,
+      "secondAttempts": 0,
+      "tokens": 91736,
+      "minutes": 3.3,
+      "error": null
+    },
+    {
+      "id": "B07",
+      "kind": "change",
+      "run": "RUN-000069",
+      "status": "Completed",
+      "success": true,
+      "humanFixes": 0,
+      "missing": [],
+      "failedChecks": 0,
+      "secondAttempts": 0,
+      "tokens": 88348,
+      "minutes": 2.5,
+      "error": null
+    }
+  ]
+}

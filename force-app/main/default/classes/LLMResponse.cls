@@ -13,6 +13,7 @@ public class LLMResponse {
   public Integer inputTokens;
   public Integer outputTokens;
   public Integer totalTokens;
+  public Integer cachedTokens;
   public Long durationMs;
   public String status;
 }

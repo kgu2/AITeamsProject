@@ -2,6 +2,10 @@ public with sharing class AIToolLoop {
   private static final Integer MAX_ROUNDS = 8;
   private static final Integer MAX_BATCH = 10;
   private static final Integer MAX_CALLS = 15;
+  // How long one job may keep starting new work. The slowest model answer seen
+  // took 29 seconds, and a job has 120 seconds for all its requests together.
+  @TestVisible
+  private static Integer workMillis = 30000;
   public class Snapshot {
     public Id projectId;
     public Datetime initializedAt;
@@ -192,6 +196,26 @@ public with sharing class AIToolLoop {
     s.phase = 'Model';
     s.events.add('Second attempt after ' + code);
     return true;
+  }
+  // Whether this job can do the next phase itself. Saving between phases costs
+  // about 2.5 seconds each. A lost job with saved reads is resumed, so such a job
+  // must save again before a model request, or that request could be sent twice.
+  public static Boolean more(
+    AIExecutionContext c,
+    AINodeResult r,
+    Datetime started,
+    Boolean resumable
+  ) {
+    State s = c.conversation;
+    if (r?.checkpoint != true || r.delayMinutes > 0 || s == null)
+      return false;
+    Boolean reads = s.cursor < s.pending.size();
+    return (reads ? AIToolExecutor.ready() : !resumable) &&
+      System.now().getTime() - started.getTime() < workMillis &&
+      Limits.getLimitQueries() - Limits.getQueries() > 60 &&
+      Limits.getLimitCallouts() - Limits.getCallouts() > 20 &&
+      Limits.getLimitCpuTime() - Limits.getCpuTime() > 15000 &&
+      Limits.getLimitHeapSize() - Limits.getHeapSize() > 5000000;
   }
   public static AINodeResult failure(State s, String code) {
     if (s != null) {
@@ -470,9 +494,11 @@ public with sharing class AIToolLoop {
     request.toolChoice = finalOnly
       ? 'none'
       : (inspection ? 'required' : 'auto');
-    request.instructions += finalOnly
-      ? '\nThis is the final response. No more tools are available. Answer using verified evidence only. Clearly identify any missing evidence or incomplete work.'
-      : '\nTool budget: ' +
+    // This text changes every round. It goes last, so the provider can reuse the
+    // unchanged beginning of the request.
+    request.notice = finalOnly
+      ? 'This is the final response. No more tools are available. Answer using verified evidence only. Clearly identify any missing evidence or incomplete work.'
+      : 'Tool budget: ' +
         remaining +
         ' calls left in this step. Request at most ' +
         batch +
@@ -544,7 +570,10 @@ public with sharing class AIToolLoop {
         response.totalTokens +
         ' tokens · ' +
         response.calls.size() +
-        ' calls'
+        ' calls' +
+        (response.cachedTokens > 0
+          ? ' · ' + response.cachedTokens + ' reused input'
+          : '')
     );
     require(
       response.totalTokens <= c.maxTokens - c.totalTokens,

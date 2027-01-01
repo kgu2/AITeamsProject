@@ -41,6 +41,9 @@ public with sharing class AICiGate {
     // Short, filtered problems published by the failed job.
     public List<AICiApi.Finding> errors;
   }
+  // Most checks finish within a minute, so the first polls follow each other
+  // directly. Later polls wait for the configured interval.
+  private static final Integer QUICK_POLLS = 15, SLOW_POLLS = 32;
   private static AIExecutionContext dispatchContext;
   public static Boolean authorized(AIExecutionContext c) {
     return dispatchContext != null && dispatchContext === c;
@@ -325,6 +328,9 @@ public with sharing class AICiGate {
     r.nextPoll = AIWorkflowDispatcher.clockNow().addMinutes(minutes);
     return result;
   }
+  private static AINodeResult wait(Report r, AICiConfig.Policy cfg) {
+    return pause(r, r.polls < QUICK_POLLS ? 0 : cfg.intervalMinutes);
+  }
   private static AINodeResult finish(Report r, String problem, String kind) {
     if (problem == 'CI_TIMEOUT')
       r.classification = 'MONITORING_TIMEOUT';
@@ -498,7 +504,10 @@ public with sharing class AICiGate {
           : s.revision == r.published && r.runId == s.run),
       'CI_STALE_CHECKPOINT'
     );
-    if (r.deadline <= AIWorkflowDispatcher.clockNow() || r.polls >= 32)
+    if (
+      r.deadline <= AIWorkflowDispatcher.clockNow() ||
+      r.polls >= QUICK_POLLS + SLOW_POLLS
+    )
       return finish(r, 'CI_TIMEOUT', 'Monitoring failure');
     if (r.nextPoll != null && r.nextPoll > AIWorkflowDispatcher.clockNow())
       return pause(
@@ -573,7 +582,7 @@ public with sharing class AICiGate {
       } finally {
         dispatchContext = null;
       }
-      return pause(r, cfg.intervalMinutes);
+      return wait(r, cfg);
     }
     r.polls++;
     r.checked = AIWorkflowDispatcher.clockNow();
@@ -581,7 +590,7 @@ public with sharing class AICiGate {
       r.externalId = discover(r, api.runs(r), cfg.correlation == true);
     if (r.externalId == null) {
       r.phase = 'DISCOVERING_RUN';
-      return pause(r, cfg.intervalMinutes);
+      return wait(r, cfg);
     }
     AICiApi.RunData data = api.getRun(r.externalId);
     observe(r, data, cfg.correlation == true);
@@ -599,7 +608,7 @@ public with sharing class AICiGate {
         'CI_UNKNOWN_STATUS'
       );
       r.phase = 'MONITORING';
-      return pause(r, cfg.intervalMinutes);
+      return wait(r, cfg);
     }
     r.phase = 'COLLECTING_RESULTS';
     AIWorkspaceInspection.Result execution = collect(c, r, api);

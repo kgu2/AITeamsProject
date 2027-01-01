@@ -17,6 +17,8 @@ public class LLMRequest {
   public String model;
   public String instructions;
   public String prompt;
+  // Short guidance for this request only. Sent after the conversation.
+  public String notice;
   public Integer maxOutputTokens;
   public Decimal temperature;
   public Decimal topP;

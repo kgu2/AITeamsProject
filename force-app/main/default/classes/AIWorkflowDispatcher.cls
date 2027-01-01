@@ -100,6 +100,8 @@ public with sharing class AIWorkflowDispatcher {
         return;
       delay = Math.max(1, Integer.valueOf((millis + 59999) / 60000));
     }
+    if (delay == 0 && claimNow(row))
+      return;
     Savepoint sp = Database.setSavepoint();
     try {
       AI_Run__c patch = new AI_Run__c(
@@ -122,6 +124,37 @@ public with sharing class AIWorkflowDispatcher {
     } catch (Exception e) {
       Database.rollback(sp);
       throw e;
+    } finally {
+      Database.releaseSavepoint(sp);
+    }
+  }
+  // A finished step claims the next one itself, which saves one queued job. On any
+  // problem nothing is changed and the separate dispatch job is used.
+  private static Boolean claimNow(AI_Run__c row) {
+    Id job = AIWorkflowExecutionQueueable.runningJob;
+    if (
+      job == null ||
+      !canChain() ||
+      Limits.getLimitQueries() - Limits.getQueries() < 40 ||
+      Limits.getLimitCpuTime() - Limits.getCpuTime() < 15000 ||
+      Limits.getLimitHeapSize() - Limits.getHeapSize() < 5000000
+    )
+      return false;
+    Savepoint sp = Database.setSavepoint();
+    try {
+      save(
+        new AI_Run__c(
+          Id = row.Id,
+          Active_Execution_Key__c = 'dispatch:' + job,
+          Next_Execution_At__c = null
+        ),
+        null
+      );
+      claim(row.Id, job);
+      return true;
+    } catch (Exception ignored) {
+      Database.rollback(sp);
+      return false;
     } finally {
       Database.releaseSavepoint(sp);
     }

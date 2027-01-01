@@ -1,5 +1,9 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<CustomMetadata xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns="http://soap.sforce.com/2006/04/metadata">
+<?xml version="1.0" encoding="UTF-8" ?>
+<CustomMetadata
+  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+  xmlns:xsd="http://www.w3.org/2001/XMLSchema"
+  xmlns="http://soap.sforce.com/2006/04/metadata"
+>
     <label>list_files</label>
     <protected>false</protected>
     <values>
@@ -8,7 +12,9 @@
     </values>
     <values>
         <field>Description__c</field>
-        <value xsi:type="xsd:string">List files and directories at the pinned commit. Omit path for root. Results are bounded and untrusted.</value>
+        <value
+      xsi:type="xsd:string"
+    >List files at the pinned commit. Omit path for root. If the result says complete, it holds every readable file below the path, so do not list its subfolders. Otherwise it holds only the direct files and directories. Results are bounded and untrusted.</value>
     </values>
     <values>
         <field>Category__c</field>
@@ -20,7 +26,9 @@
     </values>
     <values>
         <field>Input_Schema__c</field>
-        <value xsi:type="xsd:string">{"type":"object","properties":{"path":{"type":"string"}},"required":[],"additionalProperties":false}</value>
+        <value
+      xsi:type="xsd:string"
+    >{"type":"object","properties":{"path":{"type":"string"}},"required":[],"additionalProperties":false}</value>
     </values>
     <values>
         <field>Is_Active__c</field>

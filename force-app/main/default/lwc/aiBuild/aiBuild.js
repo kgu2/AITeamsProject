@@ -250,7 +250,7 @@ export default class AiBuild extends NavigationMixin(LightningElement) {
   async refresh() {
     const version = ++this.version;
     clearTimeout(this.timer);
-    let delay = 10000;
+    let delay = 5000;
     try {
       const data = await progress({ runId: this.runId });
       if (version !== this.version) return;

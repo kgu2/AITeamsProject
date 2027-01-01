@@ -39,6 +39,18 @@ private class AIToolLoopTest {
         } else
           Assert.isTrue(payload.contains('github_read_file'));
         Assert.isTrue(payload.contains('"store":false'));
+        // The changing budget text is last, so the beginning can be reused.
+        Map<String, Object> sent = (Map<String, Object>) JSON.deserializeUntyped(
+          payload
+        );
+        List<Object> sentItems = (List<Object>) sent.get('input');
+        Assert.areEqual(
+          'developer',
+          ((Map<String, Object>) sentItems[sentItems.size() - 1]).get('role')
+        );
+        Assert.isFalse(
+          ((String) sent.get('instructions')).contains('calls left')
+        );
         if (scenario == 'notes' && models == 2) {
           Assert.areEqual(1, payload.countMatches('Project convention'));
           Assert.isTrue(payload.contains('cached'));
@@ -232,10 +244,13 @@ private class AIToolLoopTest {
               'id' => 'resp',
               'model' => 'mock',
               'output' => items,
-              'usage' => new Map<String, Integer>{
+              'usage' => new Map<String, Object>{
                 'input_tokens' => 50,
                 'output_tokens' => 10,
-                'total_tokens' => 60
+                'total_tokens' => 60,
+                'input_tokens_details' => new Map<String, Integer>{
+                  'cached_tokens' => models == 1 ? 0 : 40
+                }
               }
             }
           )
@@ -279,7 +294,15 @@ private class AIToolLoopTest {
           '[{"path":"README.md","type":"file","name":"README.md","sha":"abc"}]'
         );
       else if (path.contains('/git/trees/' + TREE))
-        res.setBody('{"sha":"' + TREE + '","tree":[],"truncated":false}');
+        res.setBody(
+          '{"sha":"' +
+            TREE +
+            '","tree":[' +
+            (scenario == 'explore'
+              ? '{"path":"README.md","type":"blob","sha":"abc"}'
+              : '') +
+            '],"truncated":false}'
+        );
       else {
         if (scenario == 'six' || scenario == 'overflow') {
           Assert.isTrue(path.endsWith('?ref=' + SHA));
@@ -576,8 +599,63 @@ private class AIToolLoopTest {
   @future(callout=true)
   private static void requestRead(Id run) {
     AIWorkflowDispatcher.simulate = true;
+    // Save after the model request, as a job does when its time is used up.
+    AIToolLoop.workMillis = 0;
     Test.setMock(HttpCalloutMock.class, new Mock('one'));
     execute(step(run));
+  }
+  // Background limits apply only inside a job, so these two checks run in one.
+  @IsTest
+  static void wholeStepInOneJob() {
+    Id run = [SELECT Id FROM AI_Run__c LIMIT 1].Id;
+    Test.startTest();
+    work(run);
+    Test.stopTest();
+    AI_Run__c row = AIRunService.state(run);
+    Assert.areEqual('architect', row.Current_Node_Key__c);
+    Assert.areEqual(120, row.Total_Tokens__c);
+    Assert.areEqual(
+      'Queued',
+      step(run).Status__c,
+      'The next step is claimed without a dispatch job.'
+    );
+  }
+  @future(callout=true)
+  private static void work(Id run) {
+    AIWorkflowDispatcher.simulate = true;
+    AIWorkflowExecutionQueueable.runningJob = run;
+    Test.setMock(HttpCalloutMock.class, new Mock('multi'));
+    execute(step(run));
+    Assert.areEqual(6, Limits.getCallouts());
+  }
+  @IsTest
+  static void savedReadsNeverLeadToAnUnsavedRequest() {
+    Test.startTest();
+    continueRules();
+    Test.stopTest();
+    Assert.areEqual(
+      'ba',
+      AIRunService.state([SELECT Id FROM AI_Run__c LIMIT 1].Id)
+        .Current_Node_Key__c
+    );
+  }
+  @future(callout=true)
+  private static void continueRules() {
+    AIExecutionContext c = context('multi');
+    AINodeResult r = next(c);
+    Datetime started = System.now();
+    Assert.isTrue(AIToolLoop.more(c, r, started, false));
+    Assert.isFalse(AIToolLoop.more(c, r, started, true), 'Model is next.');
+    r = next(c);
+    Assert.areEqual('Tools', c.conversation.phase);
+    Assert.isTrue(AIToolLoop.more(c, r, started, true), 'Reads can continue.');
+    next(c);
+    r = next(c);
+    Assert.areEqual('Model', c.conversation.phase);
+    Assert.isFalse(AIToolLoop.more(c, r, started, true));
+    Assert.isFalse(AIToolLoop.more(c, r, started.addMinutes(-1), false));
+    r.delayMinutes = 1;
+    Assert.isFalse(AIToolLoop.more(c, r, started, false));
   }
   @IsTest
   static void revoked() {
@@ -1027,6 +1105,7 @@ private class AIToolLoopTest {
     Assert.isTrue(c.conversation.estimatedInput > c.conversation.input);
     Integer events = c.conversation.events.size();
     Assert.isTrue(c.conversation.trace().contains('Avoided reads 1'));
+    Assert.isTrue(c.conversation.trace().contains('40 reused input'));
     Assert.areEqual(events, c.conversation.events.size());
     Test.stopTest();
   }

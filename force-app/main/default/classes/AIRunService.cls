@@ -544,7 +544,16 @@ public with sharing class AIRunService {
       else {
         active = c;
         try {
+          Boolean resumable = c.conversation?.phase == 'Tools';
+          AIUsageBudget.unsaved = 0;
           r = AIOrchestrationEngine.evaluate(c);
+          while (AIToolLoop.more(c, r, started, resumable)) {
+            c.inputTokens += r.inputTokens;
+            c.outputTokens += r.outputTokens;
+            c.totalTokens += r.totalTokens;
+            AIUsageBudget.unsaved += r.totalTokens;
+            r = AIOrchestrationEngine.evaluate(c);
+          }
         } finally {
           active = null;
         }

@@ -1,5 +1,6 @@
 public with sharing class AIWorkflowExecutionQueueable implements Queueable, Database.AllowsCallouts {
   private Id runId;
+  @TestVisible
   public static Id runningJob { get; private set; }
   private String executionKey, token;
   public AIWorkflowExecutionQueueable(

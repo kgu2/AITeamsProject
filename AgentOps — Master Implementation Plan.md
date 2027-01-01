@@ -1,4 +1,4 @@
-**Current sprint: 7 — Autonomous execution and publication, ready to close.** Steps 7.1 through 7.8 are implemented and deployed to agentops-dev, and one live run reached a draft pull request. See the [Sprint 7 review](docs/SPRINT_7_REVIEW.md). Sprint 5 also awaits manual acceptance. See the [Sprint 5 review](docs/SPRINT_5_REVIEW.md) for evidence and open tests. Formal acceptance of Sprints 3 and 4 is still open in their [own](docs/SPRINT_3_REVIEW.md) [reviews](docs/SPRINT_4_REVIEW.md). Checked items are implemented and tested. Notes mark anything not verified live.
+**This is the original plan, kept as the scope baseline.** All nine sprints are closed. Unchecked boxes below are parts that were not built, were built differently, or were checked later. See the [history](docs/HISTORY.md) for what was delivered and what is open.
 
 # Architecture and scope
 
@@ -97,7 +97,7 @@ Deployment `0Afaj00000wJ6EnCAK` succeeded with six components and 26/26 Apex tes
 
 Live controller smoke passed with zero preview callouts and one execution callout. The response combined a saved instruction prefix and the supplied marker exactly. The existing test agent was inactive and left unchanged. Deleted the temporary synthetic agent and confirmed zero matching records. Browser layout, clipboard permissions and interactive testing as a non-admin remain manual checks.
 
-- [x] Step 5 — Seed and verify five active text agents. See [core agent setup, templates and manual input mapping](docs/core-agents.md).
+- [x] Step 5 — Seed and verify five active text agents. See the [agents](docs/REFERENCE.md#agents).
 
 The insert-only script created five records in `agentops-dev` with zero failures. Rerunning skipped all five with unchanged timestamps. A rolled-back test preserved a customized inactive Developer record. All five configurations matched the requested prompts and budgets. AgentBuilderController returned all five and AgentTestingController resolved each template with zero preview callouts. Browser rendering was not checked.
 
@@ -134,7 +134,7 @@ Unchecked items below are still open. Later sprints delivered the rest.
 
 - [x] Build the requirement submission workspace and execution history (Step 3.6).
 
-- [x] Build the run monitoring workspace (Step 3.7). See docs/IMPLEMENTATION_STATUS.md for verification limits.
+- [x] Build the run monitoring workspace (Step 3.7). See the [accepted limits](docs/HISTORY.md#accepted-limits).
 
 - [ ] Complete end-to-end verification of BA → Architect execution, failure routing and recovery (Step 3.8).\
   **Exit:** A requirement triggers two agents and records their execution history.
@@ -154,7 +154,7 @@ Unchecked items below are still open. Later sprints delivered the rest.
 
 # Sprint 5 — GitHub integration
 
-- [x] Step 5.9.1 implement [bounded human-approved CI remediation](docs/remediation.md) on the original PR.
+- [x] Step 5.9.1 implement [bounded human-approved CI remediation](docs/ARCHITECTURE.md#how-the-repair-works) on the original PR.
 - [ ] Verify corrective publication in an explicitly authorized isolated repository.
 
 - [x] Create AI_Project__c and restricted GitHub credential; use dedicated repository.
@@ -170,7 +170,7 @@ Unchecked items below are still open. Later sprints delivered the rest.
 - [x] Store branch and commit SHA on execution records; handle duplicate requests and conflicts.\
   **Exit:** Agent generates a small Salesforce feature on an isolated branch. Live evidence so far is a documentation file, not a Salesforce feature.
 
-- [ ] Pass Sprint 5 [manual acceptance](docs/SPRINT_5_REVIEW.md#manual-test-script).
+- [ ] Pass Sprint 5 manual acceptance. Replaced by later live runs, see the [history](docs/HISTORY.md#what-was-shown-live).
 
 # Sprint 6 — Automated testing and retries
 

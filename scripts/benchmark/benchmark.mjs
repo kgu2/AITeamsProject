@@ -3,7 +3,7 @@
 //   node scripts/benchmark/benchmark.mjs watch             approve early gates, save final reviews
 //   node scripts/benchmark/benchmark.mjs approve B01 "why" publish one reviewed change
 //   node scripts/benchmark/benchmark.mjs report            measure and write results.json
-// Every run uses model tokens and opens a draft pull request. See docs/quality-measurement.md.
+// Every run uses model tokens and opens a draft pull request. See docs/QUALITY.md.
 import { execFile } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";

@@ -107,6 +107,52 @@ public with sharing class AIGitHubToolHandler implements AIToolHandler {
         return false;
     return true;
   }
+  // Every file below a small folder in one answer, so an agent does not open
+  // folders one by one. Null means: list only the folder itself.
+  private static final Integer COMPLETE_FILES = 100;
+  private List<Object> filesBelow(
+    AIProjectGitHubService.Context c,
+    String tree,
+    String path
+  ) {
+    if (
+      String.isBlank(tree) ||
+      !Pattern.matches('[a-fA-F0-9]{40}', tree) ||
+      Limits.getCallouts() + 2 > Limits.getLimitCallouts()
+    )
+      return null;
+    AIGitHubService.Result index = AIGitHubService.getRepositoryTree(
+      c.owner,
+      c.repo,
+      tree,
+      true
+    );
+    if (index.error != null || index.tree.sha != tree)
+      return null;
+    String prefix = String.isBlank(path) || path == '/' ? '' : path + '/';
+    List<Object> files = new List<Object>();
+    for (AIGitHubService.TreeEntry e : index.tree.tree) {
+      if (
+        e.type == 'tree' ||
+        !e.path.startsWith(prefix) ||
+        AIRepositoryPolicy.blocked(e.path)
+      )
+        continue;
+      if (files.size() == COMPLETE_FILES)
+        return null;
+      files.add(
+        new Map<String, String>{
+          'path' => e.path,
+          'type' => e.type == 'commit'
+            ? 'submodule'
+            : e.mode == '120000' ? 'symlink' : 'file'
+        }
+      );
+    }
+    return files.isEmpty() || JSON.serialize(files).length() > remainingChars
+      ? null
+      : files;
+  }
   // GitHub code search cannot constrain results to the authorized snapshot.
   private AIToolTypes.Result searchCode(
     AIProjectGitHubService.Context c,
@@ -300,6 +346,18 @@ public with sharing class AIGitHubToolHandler implements AIToolHandler {
       }
       if (name == 'search_code')
         return searchCode(c, ref, tree, path, query);
+      if (name == 'list_files') {
+        List<Object> files = filesBelow(c, tree, path);
+        if (files != null) {
+          result.output = new Map<String, Object>{
+            'commitSha' => ref,
+            'entries' => files,
+            'complete' => true
+          };
+          result.success = true;
+          return result;
+        }
+      }
     }
     switch on name {
       when 'github_get_repository' {

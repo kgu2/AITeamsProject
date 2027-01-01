@@ -3,6 +3,8 @@ public with sharing class AIUsageBudget {
   public static final String CODE = 'MONTHLY_BUDGET';
   public static final String SPENT = 'This project has used its token budget for this month. Ask your administrator to raise it, or wait until next month.';
   public static final Integer WARN_PERCENT = 80;
+  // Tokens this job has used but not saved yet.
+  public static Integer unsaved = 0;
   public class Usage {
     public Long allowed, used;
     public Long remaining() {
@@ -72,7 +74,7 @@ public with sharing class AIUsageBudget {
     Usage month = read(c.requirement?.Project__c);
     return month == null
       ? own
-      : Integer.valueOf(Math.min((Long) own, month.remaining()));
+      : Integer.valueOf(Math.min((Long) own, month.remaining() - unsaved));
   }
   public static Boolean limits(AIExecutionContext c, Integer available) {
     return available < c.maxTokens - c.totalTokens;

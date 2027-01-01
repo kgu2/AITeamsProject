@@ -22,18 +22,34 @@ public class AIWorkflowTest {
     }
     insert agents;
   }
+  // Assigning a permission set locks the user record, so test classes running at
+  // the same time wait for each other. Skip it when the user has the permission.
   public static void grant() {
-    PermissionSet ps = new PermissionSet(
-      Name = 'WorkflowTestManager',
-      Label = 'Workflow Test Manager'
-    );
-    insert as system ps;
     CustomPermission cp = [
       SELECT Id
       FROM CustomPermission
       WHERE DeveloperName = 'Manage_AI_Workflows'
       LIMIT 1
     ];
+    if (
+      [
+        SELECT COUNT()
+        FROM PermissionSetAssignment
+        WHERE
+          AssigneeId = :UserInfo.getUserId()
+          AND PermissionSetId IN (
+            SELECT ParentId
+            FROM SetupEntityAccess
+            WHERE SetupEntityId = :cp.Id
+          )
+      ] > 0
+    )
+      return;
+    PermissionSet ps = new PermissionSet(
+      Name = 'WorkflowTestManager',
+      Label = 'Workflow Test Manager'
+    );
+    insert as system ps;
     insert as system new SetupEntityAccess(
       ParentId = ps.Id,
       SetupEntityId = cp.Id
