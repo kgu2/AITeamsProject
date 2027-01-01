@@ -26,6 +26,8 @@ The owner delegated all approvals, merges and deployments of Sprint 9 to Claude.
 
 ## What was shown live
 
+The test data was removed from the org after Sprint 9, so these runs can no longer be opened in Salesforce. The pull requests and commits are still on GitHub.
+
 | What                                           | Evidence                                                             |
 | ---------------------------------------------- | -------------------------------------------------------------------- |
 | First run from request to green checks         | RUN-000026                                                           |
