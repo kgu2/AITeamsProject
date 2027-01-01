@@ -52,13 +52,24 @@ See the [Sprint 7 review](SPRINT_7_REVIEW.md) for evidence, limits and open item
 
 ## Sprint 8
 
-See the [roadmap](roadmap-sprint-8-9.md) for scope and exit criteria.
+Closed on December 31, 2026 with open live checks. See the [Sprint 8 review](SPRINT_8_REVIEW.md) and the [roadmap](roadmap-sprint-8-9.md).
 
 - [x] 8.1 Correct checks on pull requests. RUN-000047 waited for Component checks and passed.
 - [x] 8.2 Simple app for end users. RUN-000047 went from the **Build** tab to a pull request. Reviewer warnings are shown before the final approval. AI Playground no longer offers the retired model.
 - [ ] 8.3 [Repair and recovery](remediation.md). Deployed as `0Afaj00000wzm7xCAA` with 156/156 related tests and active in workflow v6. Not yet verified in a live run.
 - [ ] 8.4 Deployment status in the Build tab. Shows **Deployed** for two real merges. A failed deployment is covered by tests only.
-- [ ] 8.5 Closure. Regression: 343/343 AgentOps Apex tests in `707aj00001eb0lG`, 148/148 Lightning tests, ESLint clean. The same org run has five failures in old sample classes that are not part of this repository. The live runs in the exit criteria are open.
+- [x] 8.5 Closure. Regression: 316 AgentOps Apex tests and 27 setup methods passed in `707aj00001eb0lG`, 148/148 Lightning tests, ESLint clean. The same org run has five failures in old sample classes that are not part of this repository. The missing live runs moved to 9.5.
+
+## Sprint 9
+
+See [progress](roadmap-sprint-8-9.md#sprint-9-progress).
+
+- [ ] 9.1 Project upkeep. Checks, lock file and scan fixes are built. They still need a push to GitHub and a deployment.
+- [ ] 9.2 Quality measurement.
+- [ ] 9.3 Cost and storage.
+- [ ] 9.4 Security tests.
+- [ ] 9.5 Acceptance and demo, including the live runs left from Sprint 8.
+- [ ] 9.6 Apex delivery. Optional.
 
 ## Sprint 5 step 5.9.1
 

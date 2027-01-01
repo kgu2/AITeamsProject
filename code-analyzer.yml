@@ -1,0 +1,6 @@
+# Salesforce Code Analyzer. Run it with: npm run scan
+# ESLint runs separately (npm run lint) with the rules in force-app.
+engines:
+  flow:
+    # There are no flows in this repository, and this engine needs Python.
+    disable_engine: true

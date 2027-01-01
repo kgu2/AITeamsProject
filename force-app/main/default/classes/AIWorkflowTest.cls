@@ -279,6 +279,7 @@ public class AIWorkflowTest {
         AIWorkflowController.archiveWorkflow(w.Id);
         Assert.fail();
       } catch (AuraHandledException expected) {
+        Assert.isNotNull(expected.getMessage());
       }
       try {
         AIWorkflowController.publishReviewed(
@@ -287,6 +288,7 @@ public class AIWorkflowTest {
         );
         Assert.fail();
       } catch (AuraHandledException expected) {
+        Assert.isNotNull(expected.getMessage());
       }
       Assert.isFalse(
         Database.update(
@@ -303,16 +305,19 @@ public class AIWorkflowTest {
         AIWorkflowController.publishWorkflow(w.Id);
         Assert.fail();
       } catch (AuraHandledException e) {
+        Assert.isNotNull(e.getMessage());
       }
       try {
         AIWorkflowController.createDraftVersion(w.Id);
         Assert.fail();
       } catch (AuraHandledException e) {
+        Assert.isNotNull(e.getMessage());
       }
       try {
         AIWorkflowService.archive(w.Id);
         Assert.fail();
       } catch (AIWorkflowService.WorkflowException e) {
+        Assert.isNotNull(e.getMessage());
       }
       Assert.areEqual('Draft', AIWorkflowService.details(w.Id).Status__c);
     }

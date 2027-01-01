@@ -1155,6 +1155,7 @@ private class AIToolLoopTest {
       AIToolLoop.bind(null);
       Assert.fail();
     } catch (AIExecutionContext.ExecutionException e) {
+      Assert.isNotNull(e.getMessage());
     }
     Test.startTest();
     AIExecutionContext c = context('one');
@@ -1168,6 +1169,7 @@ private class AIToolLoopTest {
       AIToolLoop.bind(c.repository.projectId);
       Assert.fail();
     } catch (AIExecutionContext.ExecutionException e) {
+      Assert.isNotNull(e.getMessage());
     }
     Assert.isTrue(AIRepositoryPolicy.blocked('src/.ssh/id_rsa'));
     Assert.isTrue(

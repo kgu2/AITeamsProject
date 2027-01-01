@@ -371,6 +371,7 @@ public class AICiTest {
       );
       Assert.fail('wrong step');
     } catch (AuraHandledException expected) {
+      Assert.isNotNull(expected.getMessage());
     }
   }
   @IsTest
@@ -572,6 +573,7 @@ public class AICiTest {
       new AICiApi('org', 'demo').dispatch(new AIExecutionContext());
       Assert.fail('unauthorized');
     } catch (AIChangeSet.InvalidException e) {
+      Assert.isNotNull(e.getMessage());
     }
     Assert.areEqual('Withheld', AICiGate.clean('github_pat_secret'));
     AIGitPublication.State s = AIGitPublicationTest.saved();
@@ -586,6 +588,7 @@ public class AICiTest {
       );
       Assert.fail('invalid');
     } catch (AuraHandledException expected) {
+      Assert.isNotNull(expected.getMessage());
     }
     AIProjectGitHubController.configureCI(
       s.snap.projectId,
@@ -598,6 +601,7 @@ public class AICiTest {
       AICiConfig.resolve(s.snap.projectId, new AIWorkflowDefinition.Node());
       Assert.fail('disabled');
     } catch (AIChangeSet.InvalidException e) {
+      Assert.isNotNull(e.getMessage());
     }
   }
 }

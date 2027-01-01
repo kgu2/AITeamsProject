@@ -24,7 +24,10 @@ public with sharing class AIWorkflowController {
           WITH USER_MODE
           ORDER BY Name
         ],
-        'createable' => AI_Workflow__c.SObjectType.getDescribe().isCreateable(),
+        'createable' => AI_Workflow__c.SObjectType.getDescribe(
+            SObjectDescribeOptions.DEFERRED
+          )
+          .isCreateable(),
         'manager' => FeatureManagement.checkPermission('Manage_AI_Workflows')
       };
     } catch (Exception e) {
@@ -71,7 +74,8 @@ public with sharing class AIWorkflowController {
         'record' => w,
         'revision' => revision(w),
         'editable' => access.HasEditAccess &&
-        AI_Workflow__c.SObjectType.getDescribe().isUpdateable()
+        AI_Workflow__c.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED)
+          .isUpdateable()
       };
     } catch (Exception e) {
       throw handled(e);

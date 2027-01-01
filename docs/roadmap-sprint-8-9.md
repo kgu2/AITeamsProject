@@ -1,6 +1,6 @@
 # Project evaluation and roadmap for Sprints 8 and 9
 
-December 31, 2026 · **Approved. Sprint 8 is built. Its live runs are open.** The owner chose this order on December 31, 2026. The scope baseline is the [master plan](../AgentOps%20%E2%80%94%20Master%20Implementation%20Plan.md).
+December 31, 2026 · **Approved. Sprint 8 is [closed with open live checks](SPRINT_8_REVIEW.md). Sprint 9 has started.** The owner chose this order on December 31, 2026. The scope baseline is the [master plan](../AgentOps%20%E2%80%94%20Master%20Implementation%20Plan.md).
 
 ## Summary
 
@@ -63,7 +63,7 @@ RUN-000043 used 118,253 tokens for one small component change. All runs together
 | First automatic deployment                                                                                                                                           | Done. `helloRecord` in the org equals `main`      |
 | Delete the local key folder                                                                                                                                          | Done                                              |
 | Let only `main` use the `salesforce-dev` environment                                                                                                                 | Open, owner                                       |
-| Remaining checks in the [auto-deploy plan](auto-deploy-plan.md#tests-before-relying-on-it)                                                                           | Open, part of 8.5                                 |
+| Remaining checks in the [auto-deploy plan](auto-deploy-plan.md#tests-before-relying-on-it)                                                                           | Open, moved to 9.5                                |
 | Replace `gpt-4.1-mini` in AI Playground. [OpenAI retires it on January 14, 2027](https://developers.openai.com/api/docs/deprecations). The five agents do not use it | Done. Playground offers only `gpt-6-luna`         |
 | Decide whether this repository should be public. The master plan describes a private one                                                                             | Open, owner                                       |
 | Close RUN-000020, 29, 30 and 36, which are old and still waiting                                                                                                     | Open, owner. The last three can no longer publish |
@@ -100,7 +100,7 @@ RUN-000043 used 118,253 tokens for one small component change. All runs together
 | 8.2  | Done. RUN-000047 went from prompt to pull request in the Build tab. Reviewer warnings now appear above the final approval. Playground uses `gpt-6-luna` only |
 | 8.3  | Built and active in workflow v6. Not yet seen live                                                                                                           |
 | 8.4  | Built. The tab shows **Deployed** for RUN-000043 and RUN-000047. A failed deployment has not been seen live                                                  |
-| 8.5  | Open: the live runs below                                                                                                                                    |
+| 8.5  | Closed. The missing live runs moved to 9.5. See the [review](SPRINT_8_REVIEW.md)                                                                             |
 
 **What RUN-000047 taught us.** QA and the Code Reviewer both advised against the change because a page file was broken, but the approval screen did not show that. The change was approved and the color stayed the same. Three things now prevent a repeat: broken XML goes back to the Developer, the warning is shown first, and changed pages are deployed too.
 
@@ -118,14 +118,29 @@ RUN-000043 used 118,253 tokens for one small component change. All runs together
 
 **Goal:** the project can be shown to someone else, with measured results and honest limits.
 
-| Step                    | What gets built                                                                                                                                                     | Done when                                                           |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| 9.1 Project upkeep      | Automatic lint, Lightning tests and static scan for this repository, a lock file, and fixes for useful scan findings                                                | A failing check is visible on every push                            |
-| 9.2 Quality measurement | About ten fixed requirements that can be run again. Record success, repairs, tokens and time                                                                        | A baseline exists, and prompt or model changes are compared with it |
-| 9.3 Cost and storage    | Monthly token budget per project with a warning, cleanup rules for old Files, and fewer Files created by tests                                                      | A run stops at the budget. Cleanup never removes approval evidence  |
-| 9.4 Security tests      | Hostile text in requirements and repository files, two people acting at once, a second user as reviewer, and separate GitHub credentials for reading and publishing | Each case is tested and remaining risks are written down            |
-| 9.5 Acceptance and demo | Remaining manual checks for Sprints 3 to 5, a real README, an architecture page and a short demo script                                                             | Another person can follow the demo from the documents               |
-| 9.6 Apex delivery       | **Optional.** Agents write Apex with tests, and the deployment runs those tests                                                                                     | One Apex class and its test reach the org through a merge           |
+| Step                    | What gets built                                                                                                                                                                         | Done when                                                           |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| 9.1 Project upkeep      | Automatic lint, Lightning tests and static scan for this repository, a lock file, and fixes for useful scan findings                                                                    | A failing check is visible on every push                            |
+| 9.2 Quality measurement | About ten fixed requirements that can be run again. Record success, repairs, tokens and time                                                                                            | A baseline exists, and prompt or model changes are compared with it |
+| 9.3 Cost and storage    | Monthly token budget per project with a warning, cleanup rules for old Files, and fewer Files created by tests                                                                          | A run stops at the budget. Cleanup never removes approval evidence  |
+| 9.4 Security tests      | Hostile text in requirements and repository files, two people acting at once, a second user as reviewer, and separate GitHub credentials for reading and publishing                     | Each case is tested and remaining risks are written down            |
+| 9.5 Acceptance and demo | Remaining manual checks for Sprints 3 to 5, the [live runs left from Sprint 8](SPRINT_8_REVIEW.md#carried-over-to-step-95), a real README, an architecture page and a short demo script | Another person can follow the demo from the documents               |
+| 9.6 Apex delivery       | **Optional.** Agents write Apex with tests, and the deployment runs those tests                                                                                                         | One Apex class and its test reach the org through a merge           |
+
+### Sprint 9 progress
+
+| Step | State                                                                                                                                                                          |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 9.1  | Built. Lint, 148 Lightning tests and the scan pass locally, and lint and the scan fail on faulty code. Open: push it and see the checks on GitHub, and deploy the changed Apex |
+| 9.2  | Not started. It needs live model runs, which cost tokens and need approvals                                                                                                    |
+
+**What 9.1 found.** A new checkout could not be installed, because two lint packages needed different versions. `npm run lint` also failed when the sandbox checkout was present. Both are fixed, and a lock file pins every package.
+
+**Scan rule.** The checks fail on Critical and High findings. All 22 High findings in the code are resolved: 21 fixed and one accepted with a comment in the code. About 4,800 lower findings, mostly style, are not blocking. The Flow engine is off because there are no flows.
+
+**Registry query.** It now states system mode openly. The data is configuration only, and every tool call still checks the agent's own grants.
+
+**Accepted for now:** 19 `npm audit` notices, 12 of them high. They are in development tools only and nothing from them is deployed.
 
 **Exit criteria**
 

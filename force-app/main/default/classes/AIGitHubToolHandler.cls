@@ -172,6 +172,8 @@ public with sharing class AIGitHubToolHandler implements AIToolHandler {
     }
     candidates.addAll(others);
     Integer scanned = 0, attempts = 0;
+    // At most five passes. The heap check stops the search before the limit.
+    // code-analyzer-suppress(regex:AvoidGetHeapSizeInLoop)
     for (String candidate : candidates) {
       if (
         attempts >= 5 ||

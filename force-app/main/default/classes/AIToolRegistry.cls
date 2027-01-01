@@ -14,6 +14,8 @@ public with sharing class AIToolRegistry {
   private static Map<String, AI_Tool__mdt> rows() {
     if (cache == null) {
       List<AI_Tool__mdt> records = fixtures;
+      // Trusted configuration without business data. System mode is deliberate:
+      // AIToolExecutor checks the agent's own tool grants before every call.
       if (records == null)
         records = [
           SELECT
@@ -28,6 +30,7 @@ public with sharing class AIToolRegistry {
             Is_Read_Only__c,
             Requires_Project__c
           FROM AI_Tool__mdt
+          WITH SYSTEM_MODE
           ORDER BY DeveloperName
           LIMIT 101
         ];

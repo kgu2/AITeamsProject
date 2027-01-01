@@ -44,6 +44,7 @@ private class AIWorkspaceTest {
       AIWorkflowController.saveDraft(saved, rev);
       Assert.fail();
     } catch (AuraHandledException e) {
+      Assert.isNotNull(e.getMessage());
     }
     Assert.areEqual('Edited', AIWorkflowController.getWorkflow(id).Name);
     saved.Definition_JSON__c = '{';
@@ -51,6 +52,7 @@ private class AIWorkspaceTest {
       AIWorkflowController.saveDraft(saved, token(id));
       Assert.fail();
     } catch (AuraHandledException e) {
+      Assert.isNotNull(e.getMessage());
     }
     Assert.isFalse(AIWorkflowController.validateDefinition('{', 20, 2).isValid);
     Assert.isTrue(
@@ -70,6 +72,7 @@ private class AIWorkspaceTest {
         AIWorkflowController.publishReviewed(id, rev);
         Assert.fail();
       } catch (AuraHandledException e) {
+        Assert.isNotNull(e.getMessage());
       }
       Assert.isFalse(
         AIWorkflowController.publishReviewed(id, token(id)).isValid
@@ -83,6 +86,7 @@ private class AIWorkspaceTest {
         AIWorkflowController.saveDraft(draft, token(id));
         Assert.fail();
       } catch (AuraHandledException e) {
+        Assert.isNotNull(e.getMessage());
       }
       Id copy = AIWorkflowController.createDraftVersion(id);
       Assert.areEqual(2, AIWorkflowController.getWorkflow(copy).Version__c);

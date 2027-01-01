@@ -136,7 +136,8 @@ public with sharing class AIProjectGitHubService {
   }
   public static Boolean editable(Id recordId) {
     if (
-      !AI_Project__c.SObjectType.getDescribe().isUpdateable() ||
+      !AI_Project__c.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED)
+        .isUpdateable() ||
       !AI_Project__c.GitHub_Owner__c.getDescribe().isUpdateable() ||
       !AI_Project__c.GitHub_Repository__c.getDescribe().isUpdateable() ||
       !AI_Project__c.GitHub_Target_Branch__c.getDescribe().isUpdateable() ||

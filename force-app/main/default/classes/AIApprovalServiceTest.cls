@@ -301,7 +301,10 @@ private class AIApprovalServiceTest {
       RowCause = 'Manual'
     );
     System.runAs(other) {
-      Assert.isFalse(AI_Approval__c.SObjectType.getDescribe().isUpdateable());
+      Assert.isFalse(
+        AI_Approval__c.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED)
+          .isUpdateable()
+      );
       Assert.areEqual(1, AIApprovalService.getPendingApprovals().size());
       Assert.areEqual(theirs, AIApprovalService.getPendingApprovals()[0].Id);
       blocked(mine, 'inaccessible');

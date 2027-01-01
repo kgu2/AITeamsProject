@@ -1,5 +1,18 @@
 # AgentOps implementation status
 
+## Step 9.1 project upkeep
+
+**Built, not yet deployed or pushed.** Validation `0Afaj00000x00akCAA` in myOrg passed 170/170 tests in 16 classes and saved nothing. The full regression was not repeated, because the daily file limit had 380 of 2,500 left.
+
+- `.github/workflows/checks.yml` runs lint, Lightning tests, an XML check and a static scan on every push. It has no Salesforce access, so Apex tests still run in the org.
+- `package-lock.json` pins all packages. `npm ci` works in a clean copy.
+- `npm run scan` runs the same scan locally. It needs the Salesforce CLI with the `code-analyzer` plugin, and Java.
+- Scan fixes in six production classes and five test classes. No object, permission or credential changed.
+
+## Sprint 8 closure
+
+[Sprint 8 review](SPRINT_8_REVIEW.md) · **Closed with open live checks**
+
 ## Step 7.8 end-to-end testing and closure
 
 [Sprint 7 review](SPRINT_7_REVIEW.md) · **Sprint 7 is ready to close**

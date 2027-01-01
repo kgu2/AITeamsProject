@@ -534,7 +534,9 @@ public with sharing class AIApprovalService {
   }
   private static Set<Id> visibleFiles(Set<Id> ids) {
     if (
-      ids.isEmpty() || !ContentDocument.SObjectType.getDescribe().isAccessible()
+      ids.isEmpty() ||
+      !ContentDocument.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED)
+        .isAccessible()
     )
       return new Set<Id>();
     return new Map<Id, ContentDocument>(

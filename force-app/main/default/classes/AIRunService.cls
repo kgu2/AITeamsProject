@@ -435,8 +435,10 @@ public with sharing class AIRunService {
     }
     if (
       !records.isEmpty() ||
-      !AI_Run__c.SObjectType.getDescribe().isUpdateable() ||
-      !AI_Step_Run__c.SObjectType.getDescribe().isCreateable() ||
+      !AI_Run__c.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED)
+        .isUpdateable() ||
+      !AI_Step_Run__c.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED)
+        .isCreateable() ||
       !AI_Requirement__c.Status__c.getDescribe().isUpdateable()
     )
       throw new AIExecutionContext.ExecutionException(
@@ -447,7 +449,7 @@ public with sharing class AIRunService {
         .split(' ')
     ) {
       if (
-        !AI_Run__c.SObjectType.getDescribe()
+        !AI_Run__c.SObjectType.getDescribe(SObjectDescribeOptions.DEFERRED)
           .fields.getMap()
           .get(key)
           .getDescribe()
@@ -461,7 +463,9 @@ public with sharing class AIRunService {
       String key : 'Run__c Node_Key__c Node_Type__c Agent__c Sequence__c Attempt_Number__c Execution_Key__c Status__c Outcome__c Input__c Output__c Started_At__c Completed_At__c Input_Tokens__c Output_Tokens__c Total_Tokens__c Error_Details__c Async_Job_Id__c Execution_Token__c Error_Code__c Is_Retryable__c Next_Retry_At__c Last_Activity__c'
         .split(' ')
     ) {
-      Schema.DescribeFieldResult field = AI_Step_Run__c.SObjectType.getDescribe()
+      Schema.DescribeFieldResult field = AI_Step_Run__c.SObjectType.getDescribe(
+          SObjectDescribeOptions.DEFERRED
+        )
         .fields.getMap()
         .get(key)
         .getDescribe();
