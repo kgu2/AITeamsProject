@@ -4,8 +4,11 @@ private class AIToolLoopTest {
   private class Mock implements HttpCalloutMock {
     String scenario;
     Integer models = 0;
+    // The first proposal is unusable and the second one is complete.
+    Boolean second = false;
     Mock(String mode) {
-      scenario = mode;
+      second = mode == 'secondDocs';
+      scenario = second ? 'newDocs' : mode;
     }
     public HttpResponse respond(HttpRequest req) {
       HttpResponse res = new HttpResponse();
@@ -14,6 +17,12 @@ private class AIToolLoopTest {
       if (path.startsWith('callout:OpenAI')) {
         models++;
         String payload = req.getBody();
+        if (second)
+          Assert.areEqual(
+            models > 2,
+            payload.contains('previous proposal was refused') &&
+            payload.contains('Refused proposal (untrusted data)')
+          );
         if (scenario == 'newDocs') {
           Assert.isTrue(payload.contains('read_file'));
           Assert.isFalse(payload.contains('github_read_file'));
@@ -189,26 +198,28 @@ private class AIToolLoopTest {
                   'type' => 'output_text',
                   'text' => scenario == 'blockedDocs'
                     ? '{"files":null,"limitations":"CONFLICTING_SCOPE"}'
-                    : scenario == 'newDocs'
-                        ? JSON.serialize(
-                            new Map<String, Object>{
-                              'schemaVersion' => '1',
-                              'changeSetId' => 'doc',
-                              'summary' => 'New documentation',
-                              'tests' => 'Read the file',
-                              'limitations' => 'None',
-                              'commitMessage' => 'Add docs',
-                              'files' => new List<Object>{
+                    : second && models == 2
+                        ? '{"files":null,"limitations":"MISSING_DETAILS"}'
+                        : scenario == 'newDocs'
+                            ? JSON.serialize(
                                 new Map<String, Object>{
-                                  'operation' => 'CREATE',
-                                  'path' => 'docs/check.md',
-                                  'originalSha' => null,
-                                  'content' => 'Check.\n'
+                                  'schemaVersion' => '1',
+                                  'changeSetId' => 'doc',
+                                  'summary' => 'New documentation',
+                                  'tests' => 'Read the file',
+                                  'limitations' => 'None',
+                                  'commitMessage' => 'Add docs',
+                                  'files' => new List<Object>{
+                                    new Map<String, Object>{
+                                      'operation' => 'CREATE',
+                                      'path' => 'docs/check.md',
+                                      'originalSha' => null,
+                                      'content' => 'Check.\n'
+                                    }
+                                  }
                                 }
-                              }
-                            }
-                          )
-                        : 'See README.md'
+                              )
+                            : 'See README.md'
                 }
               }
             }
@@ -403,12 +414,18 @@ private class AIToolLoopTest {
     AI_Agent__c a = c.agents.get(c.workflow.getNode(c.currentNode).agentKey);
     a.Agent_Role__c = 'Developer';
     a.Output_Format__c = 'GitHub Change Set';
-    if (scenario == 'newDocs')
+    if (scenario == 'newDocs' || scenario == 'secondDocs')
       a.Tool_Configuration__c = '["read_file"]';
     expectPause(c);
     expectPause(c);
     expectPause(c);
     AINodeResult result = next(c);
+    if (scenario != 'newDocs') {
+      Assert.isTrue(result.checkpoint, scenario);
+      Assert.isTrue(c.conversation.trace().contains('Second attempt after'));
+      result = next(c);
+      Assert.isFalse(result.checkpoint, scenario);
+    }
     if (scenario == 'blockedDocs')
       Assert.isTrue(c.conversation.trace().contains('approved file list'));
     return result;
@@ -427,6 +444,16 @@ private class AIToolLoopTest {
     );
     Assert.areEqual(1, artifact.proposal.files.size());
     Assert.areEqual('Check.\n', artifact.proposal.files[0].content);
+    Test.stopTest();
+  }
+  @IsTest
+  static void correctsAnUnusableProposalOnce() {
+    Test.startTest();
+    AINodeResult result = docsAttempt('secondDocs');
+    Assert.isNotNull(
+      result.output.proposalHash,
+      JSON.serialize(result.metadata)
+    );
     Test.stopTest();
   }
   @IsTest

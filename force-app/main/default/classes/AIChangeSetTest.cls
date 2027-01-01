@@ -104,6 +104,20 @@ private class AIChangeSetTest {
     invalid(raw.replace('"Test"', '"' + 'x'.repeat(121) + '"'));
   }
   @IsTest
+  static void xmlMustBeWellFormed() {
+    String path = 'force-app/main/default/flexipages/A.flexipage-meta.xml';
+    Assert.areEqual(
+      1,
+      AIChangeSet.parse(proposal(file(path, '<A><b>1</b></A>'))).files.size()
+    );
+    try {
+      AIChangeSet.parse(proposal(file(path, '<A><b>1</b></b></A>')));
+      Assert.fail('Broken XML must not reach an approval');
+    } catch (AIChangeSet.InvalidException e) {
+      Assert.areEqual('INVALID_XML', e.getMessage());
+    }
+  }
+  @IsTest
   static void paths() {
     for (
       String path : new List<String>{

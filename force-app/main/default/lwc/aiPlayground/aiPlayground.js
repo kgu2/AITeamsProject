@@ -2,29 +2,20 @@ import { LightningElement } from "lwc";
 import executePrompt from "@salesforce/apex/AIPlaygroundController.executePrompt";
 
 const DEFAULT_MODEL = "gpt-6-luna";
-const SAMPLING_MODEL = "gpt-4.1-mini";
 const DEFAULTS = {
   model: DEFAULT_MODEL,
   maxOutputTokens: 2000,
-  temperature: "",
   systemPrompt: "",
   userPrompt: ""
 };
 
 export default class AiPlayground extends LightningElement {
-  models = [
-    { label: DEFAULT_MODEL + " (default)", value: DEFAULT_MODEL },
-    { label: SAMPLING_MODEL, value: SAMPLING_MODEL }
-  ];
+  models = [{ label: DEFAULT_MODEL + " (default)", value: DEFAULT_MODEL }];
   form = DEFAULTS;
   running = false;
   result;
   error;
   copyNotice = "";
-
-  get canSample() {
-    return this.form.model === SAMPLING_MODEL;
-  }
 
   get copyDisabled() {
     return this.running || !this.result?.outputText;
@@ -56,7 +47,6 @@ export default class AiPlayground extends LightningElement {
   change(event) {
     const { name, value } = event.target;
     this.form = { ...this.form, [name]: value };
-    if (name === "model") this.form.temperature = "";
     if (name === "userPrompt") event.target.setCustomValidity("");
   }
 
@@ -77,8 +67,7 @@ export default class AiPlayground extends LightningElement {
 
   async run() {
     if (this.running) return;
-    const { userPrompt, systemPrompt, model, maxOutputTokens, temperature } =
-      this.form;
+    const { userPrompt, systemPrompt, model, maxOutputTokens } = this.form;
     const prompt = this.template.querySelector("[data-prompt]");
     prompt.setCustomValidity(userPrompt.trim() ? "" : "Enter a prompt.");
     const valid = Array.from(
@@ -101,8 +90,7 @@ export default class AiPlayground extends LightningElement {
         systemPrompt: systemPrompt.trim() ? systemPrompt : null,
         model,
         maxOutputTokens: Number(maxOutputTokens),
-        temperature:
-          this.canSample && temperature !== "" ? Number(temperature) : null,
+        temperature: null,
         topP: null
       });
     } catch (err) {

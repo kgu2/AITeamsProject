@@ -148,6 +148,7 @@ public with sharing class AIChangeSet {
     'PROPOSAL_UNAVAILABLE' => 'The Developer could not propose the full change. Check the tool trace, requested paths and available repository context.',
     'CORRECTION_SCOPE_DENIED' => 'Only update original implementation files. Review protected paths and test integrity.',
     'REPEATED_CORRECTION' => 'Repeated proposal. Review the failure with a human.',
+    'INVALID_XML' => 'A proposed file is not valid XML. Return the complete file and close every element once.',
     'INVALID_FILE_COUNT' => 'Propose 1-5 complete file changes. Check repository evidence and request scope.'
   };
   public void validate() {
@@ -191,10 +192,21 @@ public with sharing class AIChangeSet {
         sha(f.originalSha);
       if (f.operation == 'DELETE')
         check(f.content == null, 'DELETE_CONTENT');
-      else
+      else {
         total += bytes(f.content);
+        if (key.endsWith('.xml'))
+          check(wellFormed(f.content), 'INVALID_XML');
+      }
     }
     check(total <= 50000, 'CHANGE_SET_TOO_LARGE');
+  }
+  private static Boolean wellFormed(String content) {
+    try {
+      new Dom.Document().load(content);
+      return true;
+    } catch (XmlException e) {
+      return false;
+    }
   }
   public static AIChangeSet parse(String raw) {
     check(

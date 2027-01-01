@@ -38,6 +38,8 @@ public with sharing class AICiGate {
     public List<AICiApi.Job> jobs = new List<AICiApi.Job>();
     public List<AICiApi.Asset> artifacts = new List<AICiApi.Asset>();
     public List<String> failures = new List<String>();
+    // Short, filtered problems published by the failed job.
+    public List<AICiApi.Finding> errors;
   }
   private static AIExecutionContext dispatchContext;
   public static Boolean authorized(AIExecutionContext c) {
@@ -60,6 +62,41 @@ public with sharing class AICiGate {
     )
       return 'Withheld';
     return value.replaceAll('[^a-zA-Z0-9_ ()./-]', ' ').left(100);
+  }
+  // Test output is untrusted. Keep a few short messages and drop anything private.
+  public static List<AICiApi.Finding> errors(List<AICiApi.Finding> found) {
+    List<AICiApi.Finding> result = new List<AICiApi.Finding>();
+    Set<String> seen = new Set<String>();
+    for (AICiApi.Finding raw : found) {
+      if (
+        raw.annotation_level != 'failure' ||
+        String.isBlank(raw.message) ||
+        raw.message.startsWith('Process completed with exit code')
+      )
+        continue;
+      AICiApi.Finding item = new AICiApi.Finding();
+      item.path = raw.path?.contains('force-app/') == true
+        ? 'force-app/' +
+          raw.path.substringAfter('force-app/')
+            .replaceAll('[^a-zA-Z0-9_ ./-]', '')
+            .left(200)
+        : null;
+      item.start_line = raw.start_line;
+      item.title = AIRepositoryPolicy.sensitive(raw.title)
+        ? 'Withheld'
+        : raw.title?.left(200);
+      item.message = AIRepositoryPolicy.sensitive(raw.message)
+        ? 'Withheld'
+        : raw.message.replaceAll('\\u001B\\[[0-9;]*[A-Za-z]', '')
+            .replaceAll('https?://\\S+', '[link]')
+            .replaceAll('[A-Za-z0-9+=_]{40,}', '[value]')
+            .left(600);
+      if (seen.add(item.path + item.message))
+        result.add(item);
+      if (result.size() == 5)
+        break;
+    }
+    return result;
   }
   private static String github(Report r) {
     return 'https://github.com/' +
@@ -634,6 +671,17 @@ public with sharing class AICiGate {
     }
     if (s == null)
       return finish(r, 'CI_GATE_FAILED', 'Inspection failed');
+    if (AIRemediation.enabled(c.workflow.getNode(c.currentNode)))
+      try {
+        List<AICiApi.Finding> found = new List<AICiApi.Finding>();
+        for (AICiApi.Job job : r.jobs)
+          if (job.conclusion == 'failure' && found.isEmpty())
+            found = api.findings(job.id);
+        r.errors = errors(found);
+      } catch (AIChangeSet.InvalidException e) {
+        // The step names still identify the failure.
+        r.errors = null;
+      }
     r.classification = AIRemediation.decision(c, r);
     AINodeResult result = finish(r, 'CI_GATE_FAILED', 'Workflow did not pass');
     if (r.classification == 'TEST' || r.classification == 'BUILD') {

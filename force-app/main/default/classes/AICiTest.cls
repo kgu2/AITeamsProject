@@ -18,7 +18,11 @@ public class AICiTest {
       HttpResponse res = new HttpResponse();
       res.setStatusCode(200);
       String wf = '{"id":42,"name":"Tests","path":".github/workflows/test.yml","state":"active"}';
-      if (mode == 'moved' && path.contains('/git/ref/heads/')) {
+      if (path.contains('/check-runs/33/annotations'))
+        res.setBody(
+          '[{"path":"force-app/main/a.test.js","start_line":4,"annotation_level":"failure","title":"Unit","message":"Expected one card"},{"path":".github","start_line":9,"annotation_level":"failure","message":"Process completed with exit code 1."}]'
+        );
+      else if (mode == 'moved' && path.contains('/git/ref/heads/')) {
         res.setBody(
           '{"ref":"refs/heads/' +
             path.substringAfter('/heads/') +
@@ -325,14 +329,13 @@ public class AICiTest {
   }
   @IsTest
   static void ambiguousPost() {
-    AICiGate.Report report = complete(
-      prepare('timeout', null),
-      'workflow_dispatch',
-      'failure',
-      90
-    );
+    Id run = prepare('timeout', null);
+    AICiGate.Report report = complete(run, 'workflow_dispatch', 'failure', 90);
     Assert.areEqual('CI_GATE_FAILED', report.problem);
     Assert.isTrue(report.failures.contains('Unit / Assertions'));
+    Map<String, Object> build = AIBuildController.progress(run);
+    Assert.areEqual('stopped', build.get('state'));
+    Assert.isTrue(((List<String>) build.get('problems')).isEmpty());
   }
   @IsTest
   static void emptyResponse() {

@@ -61,16 +61,16 @@ private class AIPlaygroundControllerTest {
     AIPlaygroundResponse result = AIPlaygroundController.executePrompt(
       'Test prompt',
       'Be brief',
-      'gpt-4.1-mini',
+      'gpt-6-luna',
       512,
-      0.2,
-      0.9
+      null,
+      null
     );
     Assert.areEqual('Be brief', sent.get('instructions'));
-    Assert.areEqual('gpt-4.1-mini', sent.get('model'));
+    Assert.areEqual('gpt-6-luna', sent.get('model'));
     Assert.areEqual(512, sent.get('max_output_tokens'));
-    Assert.areEqual(0.2, sent.get('temperature'));
-    Assert.areEqual(0.9, sent.get('top_p'));
+    Assert.isFalse(sent.containsKey('temperature'));
+    Assert.isFalse(sent.containsKey('top_p'));
     Assert.areEqual(7, result.inputTokens);
     Assert.areEqual(3, result.outputTokens);
     Assert.areEqual(10, result.totalTokens);
@@ -111,8 +111,8 @@ private class AIPlaygroundControllerTest {
     invalid('x', null, null, 15, null, null, 'output limit');
     invalid('x', null, null, 8193, null, null, 'output limit');
     invalid('x', null, null, null, 0.5, null, 'Omit');
-    invalid('x', null, 'gpt-4.1-mini', null, 3, null, 'Temperature');
-    invalid('x', null, 'gpt-4.1-mini', null, null, -1, 'Top P');
+    invalid('x', null, null, null, null, 0.5, 'Omit');
+    invalid('x', null, 'gpt-4.1-mini', null, null, null, 'supported');
     Assert.isNull(sent);
   }
 

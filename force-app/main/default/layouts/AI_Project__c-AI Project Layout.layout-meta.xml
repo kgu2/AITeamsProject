@@ -12,6 +12,7 @@
             <layoutItems><behavior>Edit</behavior><field>GitHub_Repository__c</field></layoutItems>
             <layoutItems><behavior>Edit</behavior><field>GitHub_Target_Branch__c</field></layoutItems>
             <layoutItems><behavior>Edit</behavior><field>Build_Workflow_Key__c</field></layoutItems>
+            <layoutItems><behavior>Edit</behavior><field>Deployment_Workflow__c</field></layoutItems>
             <layoutItems><behavior>Readonly</behavior><field>GitHub_Default_Branch__c</field></layoutItems>
             <layoutItems><behavior>Readonly</behavior><field>GitHub_Connection_Status__c</field></layoutItems>
             <layoutItems><behavior>Readonly</behavior><field>GitHub_Last_Connection_Check__c</field></layoutItems>

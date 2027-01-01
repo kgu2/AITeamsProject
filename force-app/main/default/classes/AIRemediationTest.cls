@@ -198,6 +198,14 @@ private class AIRemediationTest {
       AICiGate.view(run, c.fix.latest().failedStep, false)
         .contains('CI_GATE_FAILED')
     );
+    Assert.isTrue(
+      AICiGate.view(run, c.fix.latest().failedStep, false)
+        .contains('Expected one card')
+    );
+    Assert.areEqual(
+      new List<String>{ 'Expected one card' },
+      AIBuildService.problems(run, c.fix.latest().failedStep)
+    );
   }
   @IsTest
   static void revision() {
@@ -371,5 +379,102 @@ private class AIRemediationTest {
     r.maxCorrections = 3;
     h.fingerprint = AIChangeSet.hash(JSON.serialize(r.failures));
     Assert.areEqual('REPEATED_FAILURE', AIRemediation.decision(c, r));
+
+    // A new error in the same step may be corrected. The same one may not.
+    r.errors = new List<AICiApi.Finding>{ finding('Expected 1 card', 4) };
+    Assert.areNotEqual('REPEATED_FAILURE', AIRemediation.decision(c, r));
+    h.fingerprint = AIRemediation.fingerprint(r);
+    r.errors = new List<AICiApi.Finding>{ finding('Expected 2 card', 9) };
+    Assert.areEqual('REPEATED_FAILURE', AIRemediation.decision(c, r));
+  }
+  private static AICiApi.Finding finding(String text, Integer line) {
+    AICiApi.Finding f = new AICiApi.Finding();
+    f.annotation_level = 'failure';
+    f.path = '/home/runner/work/demo/force-app/main/a.test.js';
+    f.title = 'Unit';
+    f.message = text;
+    f.start_line = line;
+    return f;
+  }
+  @IsTest
+  static void reportedErrorsAreFiltered() {
+    List<AICiApi.Finding> raw = new List<AICiApi.Finding>{
+      finding('Process completed with exit code 1.', 1),
+      finding(
+        '\u001B[31mFailed\u001B[0m see https://example.com/x ' +
+        'a1B2'.repeat(12),
+        2
+      ),
+      finding('password=example-value', 3),
+      finding('word '.repeat(200), 4)
+    };
+    AICiApi.Finding notice = finding('Only a warning', 5);
+    notice.annotation_level = 'warning';
+    raw.add(notice);
+    List<AICiApi.Finding> kept = AICiGate.errors(raw);
+    Assert.areEqual(3, kept.size());
+    Assert.areEqual('Failed see [link] [value]', kept[0].message);
+    Assert.areEqual('force-app/main/a.test.js', kept[0].path);
+    Assert.areEqual('Withheld', kept[1].message);
+    Assert.areEqual(600, kept[2].message.length());
+    for (Integer i = 0; i < 9; i++)
+      raw.add(finding('Problem ' + i, i));
+    Assert.areEqual(5, AICiGate.errors(raw).size());
+  }
+  @IsTest
+  static void onlyOwnTestsMayBeCorrected() {
+    String path = 'force-app/main/default/lwc/card/__tests__/card.test.js';
+    String before = 'it("shows a card", () => {\n  expect(a).toBe(1);\n});\n';
+    String better = before.replace('toBe(1)', 'toEqual(1)');
+    Assert.isTrue(ownTest('CREATE', path, better, before));
+    Assert.isTrue(
+      ownTest(
+        'CREATE',
+        path,
+        better + 'it("shows it twice", () => {\n  expect(b).toBe(2);\n});\n',
+        before
+      )
+    );
+    // Tests that existed before this run stay unchanged.
+    Assert.isFalse(ownTest('UPDATE', path, better, before));
+    Assert.isFalse(ownTest('CREATE', path, better, null));
+    Assert.isFalse(ownTest('CREATE', 'jest.config.js', better, before));
+    for (
+      String weaker : new List<String>{
+        better.replace('it(', 'it.skip('),
+        better.replace('it(', 'xit('),
+        better.replace('it(', 'it.only('),
+        better.replace('shows a card', 'does nothing'),
+        better.replace('expect(a).toEqual(1);', ''),
+        '/* eslint-disable */' + better
+      }
+    )
+      Assert.isFalse(ownTest('CREATE', path, weaker, before), weaker);
+  }
+  private static Boolean ownTest(
+    String first,
+    String path,
+    String content,
+    String before
+  ) {
+    AIChangeSet original = new AIChangeSet();
+    AIChangeSet.Change created = new AIChangeSet.Change();
+    created.operation = first;
+    created.path = path;
+    original.files = new List<AIChangeSet.Change>{ created };
+    AIChangeSet.Change item = new AIChangeSet.Change();
+    item.operation = 'UPDATE';
+    item.path = path;
+    item.content = content;
+    return AIRemediation.permittedTest(original, item, before);
+  }
+  @IsTest
+  static void disabledButtonsAreOrdinaryMarkup() {
+    AIChangeSet.Change item = new AIChangeSet.Change();
+    item.path = 'force-app/main/default/lwc/card/card.html';
+    item.content = '<button disabled={busy}></button>';
+    Assert.isTrue(AIRemediation.permittedCorrection(item));
+    item.path = 'force-app/main/default/classes/Card.cls';
+    Assert.isFalse(AIRemediation.permittedCorrection(item));
   }
 }

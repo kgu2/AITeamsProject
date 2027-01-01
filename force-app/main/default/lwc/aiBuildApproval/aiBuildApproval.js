@@ -5,6 +5,7 @@ import publication from "@salesforce/apex/AIApprovalController.publication";
 import deliverable from "@salesforce/apex/AIApprovalController.deliverable";
 import decide from "@salesforce/apex/AIApprovalController.decide";
 import { openQuestions } from "./questions";
+import { findings, objection } from "./verdict";
 
 const TITLES = {
   Understand: "Did we understand your request?",
@@ -68,24 +69,33 @@ export default class AiBuildApproval extends LightningElement {
       const sources = data.sources || [];
       const main =
         sources.find((s) => s.Id === data.targetStepId) || sources[0];
-      const [raw, output] = await Promise.all([
+      const related = sources.filter((s) => s.Id !== main?.Id);
+      const [raw, output, reviews] = await Promise.all([
         publication({ approvalId: data.approval.Id }),
-        main ? this.read(stepId, data, main.Id) : null
+        main ? this.read(stepId, data, main.Id) : null,
+        // Read before the decision, so a warning is never missed.
+        Promise.all(
+          related.map((s) =>
+            this.read(stepId, data, s.Id).then(
+              (body) => ({ body: body || "" }),
+              () => ({ failed: "Could not be loaded. Select it again." })
+            )
+          )
+        )
       ]);
       if (generation !== this.generation) return;
       this.publicationData = raw ? JSON.parse(raw) : null;
       this.document = this.publicationData?.artifact
         ? JSON.stringify(this.publicationData.artifact)
         : output;
-      this.others = sources
-        .filter((s) => s.Id !== main?.Id)
-        .map((s) => ({
-          id: s.Id,
-          title:
-            this.results.find((r) => r.stepId === s.Id)?.title ||
-            s.Node_Key__c.replace(/_/g, " "),
-          open: false
-        }));
+      this.others = related.map((s, i) => ({
+        ...reviews[i],
+        id: s.Id,
+        title:
+          this.results.find((r) => r.stepId === s.Id)?.title ||
+          s.Node_Key__c.replace(/_/g, " "),
+        open: false
+      }));
       this.data = data;
     } catch (e) {
       if (generation === this.generation)
@@ -112,7 +122,7 @@ export default class AiBuildApproval extends LightningElement {
         return x.id === id ? { ...x, ...patch } : x;
       });
     };
-    set({ open: !item.open });
+    set({ open: !item.open, failed: null });
     if (item.open || item.body !== undefined) return;
     const generation = this.generation;
     try {
@@ -148,6 +158,18 @@ export default class AiBuildApproval extends LightningElement {
   }
   get question() {
     return this.data?.escalation?.question;
+  }
+  get warnings() {
+    if (!this.isCode) return [];
+    return this.others
+      .map((o) => ({ ...o, text: objection(o.body) }))
+      .filter((o) => o.text);
+  }
+  get warned() {
+    return this.warnings.length > 0;
+  }
+  get unread() {
+    return this.isCode && this.others.some((o) => o.failed);
   }
   get openQuestions() {
     return this.isCode ? [] : openQuestions(this.document);
@@ -187,9 +209,23 @@ export default class AiBuildApproval extends LightningElement {
     );
   }
   get approveLabel() {
+    if (this.warned)
+      return this.state?.workflowNotice
+        ? "Approve and publish anyway"
+        : "Approve anyway";
     return this.isCode && this.state?.workflowNotice
       ? "Approve and publish"
       : "Approve";
+  }
+  // The advised action is the main one.
+  get reviseFirst() {
+    return this.warned && this.canRevise;
+  }
+  get approveVariant() {
+    return this.warned ? "neutral" : "brand";
+  }
+  get reviseLater() {
+    return this.canRevise && !this.reviseFirst;
   }
   get approveDisabled() {
     return this.saving || !!this.blocked;
@@ -234,6 +270,11 @@ export default class AiBuildApproval extends LightningElement {
 
   choose(event) {
     this.mode = event.currentTarget.dataset.action;
+    if (this.revising && this.warned && !this.comments)
+      this.comments = this.warnings
+        .map((w) => w.title + ":\n" + findings(w.body, 2800))
+        .join("\n\n")
+        .slice(0, 6000);
     this.feedbackError = null;
   }
   back() {
@@ -285,7 +326,7 @@ export default class AiBuildApproval extends LightningElement {
       if (action === "approve" && this.isCode) {
         const confirmed = await Confirm.open({
           label: this.approveLabel + "?",
-          message: `You are approving the code shown on this page for ${this.repository}. ${this.consequence}`
+          message: `${this.warned ? "The agents found problems and advise against this. " : ""}You are approving the code shown on this page for ${this.repository}. ${this.consequence}`
         });
         if (!confirmed || generation !== this.generation) return;
       }

@@ -7,6 +7,7 @@ import start from "@salesforce/apex/AIBuildController.start";
 import retry from "@salesforce/apex/AIBuildController.retry";
 import progress from "@salesforce/apex/AIBuildController.progress";
 import result from "@salesforce/apex/AIBuildController.result";
+import delivery from "@salesforce/apex/AIBuildController.delivery";
 import cancel from "@salesforce/apex/AIRunController.cancel";
 
 const TAB = "AgentOps_Build";
@@ -36,6 +37,59 @@ const DOING = {
   Publish: "Sending the approved code to GitHub.",
   Test: "Waiting for the automatic checks on GitHub."
 };
+// What happened to the pull request after the build.
+const DELIVERY = {
+  draft: { label: "Ready to merge", css: "approval" },
+  open: { label: "Ready to merge", css: "approval" },
+  closed: {
+    label: "Not merged",
+    title: "The pull request was closed without merging.",
+    text: "Nothing was deployed."
+  },
+  merged: {
+    label: "Merged",
+    css: "done",
+    title: "The change is merged.",
+    text: "Automatic deployment is not set up for this project, so this page cannot tell whether it is in Salesforce."
+  },
+  waiting: {
+    label: "Merged",
+    css: "working",
+    title: "The change is merged. Waiting for the deployment to start.",
+    text: "This page updates by itself."
+  },
+  deploying: {
+    label: "Deploying",
+    css: "working",
+    title: "The change is being deployed to Salesforce.",
+    text: "This page updates by itself."
+  },
+  deployed: {
+    label: "Deployed",
+    css: "done",
+    title: "The change is in Salesforce.",
+    text: "Refresh the Salesforce page that you changed to see it."
+  },
+  nothing: {
+    label: "Merged",
+    css: "done",
+    title: "The change is merged. Nothing was deployed.",
+    text: "It holds no files that are deployed automatically."
+  },
+  none: {
+    label: "Not deployed",
+    css: "stopped",
+    title: "The change is merged, but no deployment started.",
+    text: "Ask your administrator to check the deployment workflow on GitHub."
+  },
+  failed: {
+    label: "Deployment failed",
+    css: "stopped",
+    title: "The change is merged, but its deployment failed.",
+    text: "The change is not confirmed in Salesforce."
+  }
+};
+const AFTER = { draft: 30000, open: 30000, waiting: 10000, deploying: 10000 };
 const message = (e) =>
   e?.body?.message || "Something went wrong. Refresh the page and try again.";
 
@@ -49,6 +103,7 @@ export default class AiBuild extends NavigationMixin(LightningElement) {
   runId;
   build;
   opened = {};
+  delivery;
   busy = false;
   loading = true;
   error;
@@ -84,11 +139,36 @@ export default class AiBuild extends NavigationMixin(LightningElement) {
       }));
       if (!this.projects.some((p) => p.id === this.projectId))
         this.projectId = this.projects[0]?.id;
+      this.labelBuilds();
     } catch (e) {
       if (!this.runId) this.error = message(e);
     } finally {
       this.loading = false;
     }
+  }
+
+  // Finished builds show whether the change reached Salesforce.
+  labelBuilds() {
+    this.builds
+      .filter((b) => b.state === "done")
+      .slice(0, 5)
+      .forEach(async ({ runId }) => {
+        try {
+          const found = DELIVERY[(await delivery({ runId }))?.state];
+          if (found)
+            this.builds = this.builds.map((b) => {
+              return b.runId === runId
+                ? {
+                    ...b,
+                    status: found.label,
+                    css: "status " + (found.css || "")
+                  }
+                : b;
+            });
+        } catch {
+          // The list still shows that the build is finished.
+        }
+      });
   }
 
   // New request
@@ -161,6 +241,7 @@ export default class AiBuild extends NavigationMixin(LightningElement) {
     clearTimeout(this.timer);
     this.runId = id;
     this.build = null;
+    this.delivery = null;
     this.opened = {};
     this.error = null;
     if (id) this.refresh();
@@ -176,7 +257,12 @@ export default class AiBuild extends NavigationMixin(LightningElement) {
       this.build = data;
       this.error = null;
       if (data.state === "approval") delay = 30000;
-      else if (data.state !== "working") delay = 0;
+      else if (data.state === "done" && this.pullUrl) {
+        const found = await this.readDelivery();
+        if (version !== this.version) return;
+        this.delivery = found;
+        delay = found ? AFTER[found.state] : 60000;
+      } else if (data.state !== "working") delay = 0;
     } catch (e) {
       if (version !== this.version) return;
       this.error = message(e);
@@ -191,14 +277,22 @@ export default class AiBuild extends NavigationMixin(LightningElement) {
       else this.refresh();
     }, delay);
   }
+  async readDelivery() {
+    try {
+      return await delivery({ runId: this.runId });
+    } catch {
+      // Unknown is not the same as finished, so the build text stays.
+      return null;
+    }
+  }
   get waiting() {
     return !this.build && !this.error;
   }
   get status() {
-    return STATES[this.build.state];
+    return this.outcome?.label || STATES[this.build.state];
   }
   get statusCss() {
-    return "status " + this.build.state;
+    return "status " + (this.outcome ? this.outcome.css : this.build.state);
   }
   get steps() {
     return this.build.steps.map((s) => ({
@@ -218,8 +312,42 @@ export default class AiBuild extends NavigationMixin(LightningElement) {
   get approving() {
     return this.build.state === "approval" && this.build.approvalStep;
   }
+  get outcome() {
+    return this.build.state === "done"
+      ? DELIVERY[this.delivery?.state]
+      : undefined;
+  }
+  // The pull request still needs the user.
   get done() {
-    return this.build.state === "done";
+    return this.build.state === "done" && !this.outcome?.title;
+  }
+  get delivered() {
+    return !!this.outcome?.title;
+  }
+  get deliveredCss() {
+    return "card " + ({ done: "good", stopped: "bad" }[this.outcome.css] || "");
+  }
+  get problems() {
+    const source = this.stopped ? this.build : this.delivery;
+    return (source.problems || []).map((text, key) => ({ key, text }));
+  }
+  get notes() {
+    return (this.delivery.notes || []).map((text, key) => ({ key, text }));
+  }
+  get hasNotes() {
+    return this.notes.length > 0;
+  }
+  get deploymentUrl() {
+    const url = this.delivery.url;
+    return url?.startsWith("https://github.com/") ? url : null;
+  }
+  get deploymentFailed() {
+    return this.delivery.state === "failed";
+  }
+  get mergeText() {
+    return this.delivery?.deploys
+      ? "Merging it also deploys it to Salesforce."
+      : "";
   }
   get stopped() {
     return this.build.state === "stopped";
@@ -310,6 +438,16 @@ export default class AiBuild extends NavigationMixin(LightningElement) {
     this.request = request || "";
     this.details = details || "";
     this.showDetails = !!details;
+  }
+  startFix() {
+    const { name } = this.build;
+    const problems = this.problems.map((p) => "- " + p.text).join("\n");
+    this.go(null);
+    this.request =
+      `Fix the deployment of "${name}". The change is merged, but Salesforce refused it.` +
+      (problems ? "\n\nReported problems:\n" + problems : "");
+    this.details = "The deployment to Salesforce succeeds.";
+    this.showDetails = true;
   }
   openDetails() {
     this[NavigationMixin.Navigate]({

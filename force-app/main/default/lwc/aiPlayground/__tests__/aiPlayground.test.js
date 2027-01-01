@@ -151,21 +151,18 @@ it("does not expose unexpected exception details", async () => {
   expect(root.textContent).not.toContain("private");
 });
 
-it("enables sampling only on the supported model and resets all settings", async () => {
+it("offers one model and resets all settings", async () => {
   executePrompt.mockResolvedValue(response);
   expect(field("temperature")).toBeUndefined();
-  change("model", "gpt-4.1-mini");
-  await flush();
-  field("temperature").checkValidity = jest.fn(() => true);
-  change("temperature", "0");
+  expect(field("model").options).toHaveLength(1);
   change("userPrompt", "Hello");
   change("systemPrompt", "Brief");
   change("maxOutputTokens", "800");
   run();
   await flush();
   expect(executePrompt).toHaveBeenCalledWith({
-    model: "gpt-4.1-mini",
-    temperature: 0,
+    model: "gpt-6-luna",
+    temperature: null,
     topP: null,
     userPrompt: "Hello",
     systemPrompt: "Brief",

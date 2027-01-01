@@ -58,3 +58,10 @@ summary {
   cursor: pointer;
   margin-top: 0.75rem;
 }
+.warning {
+  background: #fef1ee;
+  border-left: 4px solid #ba0517;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  overflow-wrap: anywhere;
+}

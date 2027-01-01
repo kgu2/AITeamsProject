@@ -54,11 +54,11 @@ See the [Sprint 7 review](SPRINT_7_REVIEW.md) for evidence, limits and open item
 
 See the [roadmap](roadmap-sprint-8-9.md) for scope and exit criteria.
 
-- [x] 8.1 Correct checks on pull requests. Deployed as `0Afaj00000wzEW5CAM` with 172/172 related tests. Not yet verified in a live run.
-- [ ] 8.2 Simple app for end users. The **Build** tab is deployed as `0Afaj00000wzSXRCA2` (6/6 related Apex tests, 140/140 LWC tests) and shows existing runs correctly in a browser. RUN-000044 stopped at the Developer because the request named no color. The tab now shows open questions at the first approval. Open: one live run that reaches a pull request from there, and the retired model in AI Playground.
-- [ ] 8.3 Repair and recovery.
-- [ ] 8.4 Deployment status.
-- [ ] 8.5 Closure.
+- [x] 8.1 Correct checks on pull requests. RUN-000047 waited for Component checks and passed.
+- [x] 8.2 Simple app for end users. RUN-000047 went from the **Build** tab to a pull request. Reviewer warnings are shown before the final approval. AI Playground no longer offers the retired model.
+- [ ] 8.3 [Repair and recovery](remediation.md). Deployed as `0Afaj00000wzm7xCAA` with 156/156 related tests and active in workflow v6. Not yet verified in a live run.
+- [ ] 8.4 Deployment status in the Build tab. Shows **Deployed** for two real merges. A failed deployment is covered by tests only.
+- [ ] 8.5 Closure. Regression: 343/343 AgentOps Apex tests in `707aj00001eb0lG`, 148/148 Lightning tests, ESLint clean. The same org run has five failures in old sample classes that are not part of this repository. The live runs in the exit criteria are open.
 
 ## Sprint 5 step 5.9.1
 

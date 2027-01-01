@@ -1,6 +1,5 @@
 public with sharing class AIPlaygroundController {
   private static final String DEFAULT_MODEL = 'gpt-6-luna';
-  private static final String SAMPLING_MODEL = 'gpt-4.1-mini';
 
   @AuraEnabled
   public static AIPlaygroundResponse executePrompt(
@@ -28,23 +27,15 @@ public with sharing class AIPlaygroundController {
     request.provider = 'OpenAI';
     request.model = String.isBlank(model) ? DEFAULT_MODEL : model.trim();
     request.maxOutputTokens = maxOutputTokens ?? 2000;
-    if (
-      !request.model.equals(DEFAULT_MODEL) &&
-      !request.model.equals(SAMPLING_MODEL)
-    )
+    if (!request.model.equals(DEFAULT_MODEL))
       throw handled('Select a supported Playground model.');
     if (request.maxOutputTokens < 16 || request.maxOutputTokens > 8192)
       throw handled('Choose an output limit between 16 and 8,192 tokens.');
-    if (
-      (temperature != null || topP != null) &&
-      !request.model.equals(SAMPLING_MODEL)
-    )
+    if (temperature != null || topP != null)
       throw handled('Omit temperature and top P for this model.');
 
     request.prompt = userPrompt;
     request.instructions = systemPrompt;
-    request.temperature = temperature;
-    request.topP = topP;
     try {
       return new AIPlaygroundResponse(LLMService.execute(request));
     } catch (LLMException ex) {

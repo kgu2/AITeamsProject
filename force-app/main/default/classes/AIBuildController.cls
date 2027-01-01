@@ -41,6 +41,14 @@ public with sharing class AIBuildController {
     }
   }
   @AuraEnabled
+  public static Map<String, Object> delivery(Id runId) {
+    try {
+      return AIBuildDelivery.check(runId);
+    } catch (Exception e) {
+      throw handled(e);
+    }
+  }
+  @AuraEnabled
   public static String result(Id runId, Id stepId) {
     try {
       return AIBuildService.result(runId, stepId);

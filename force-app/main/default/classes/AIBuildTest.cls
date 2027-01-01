@@ -152,6 +152,150 @@ private class AIBuildTest {
     Assert.areEqual('rejected', build.get('state'));
     Assert.isNull(build.get('approvalStep'));
   }
+  // Answers for a pull request and for the deployment that its merge started.
+  private class Delivery implements HttpCalloutMock {
+    String mode;
+    String sha = 'd'.repeat(40);
+    public HttpResponse respond(HttpRequest req) {
+      Assert.areEqual('GET', req.getMethod());
+      String url = req.getEndpoint();
+      HttpResponse res = new HttpResponse();
+      res.setStatusCode(200);
+      Boolean merged = !new Set<String>{ 'draft', 'open', 'closed' }
+        .contains(mode);
+      if (url.endsWith('/pulls/7'))
+        res.setBody(
+          '{"number":7,"state":"' +
+            (merged || mode == 'closed' ? 'closed' : 'open') +
+            '","draft":' +
+            (mode == 'draft') +
+            ',"merged":' +
+            merged +
+            ',"merge_commit_sha":"' +
+            sha +
+            '","merged_at":"' +
+            (mode == 'waiting'
+              ? System.now().formatGmt('yyyy-MM-dd\'T\'HH:mm:ss\'Z\'')
+              : '2026-01-01T00:00:00Z') +
+            '","head":{"ref":"' +
+            (mode == 'other' ? 'other' : 'agentops/x') +
+            '"},"base":{"ref":"main","repo":{"id":14,"full_name":"org/demo"}}}'
+        );
+      else if (url.contains('/actions/workflows/deploy.yml/runs?')) {
+        Assert.isTrue(url.contains('head_sha=' + sha));
+        String run =
+          '{"id":90,"run_attempt":1,"event":"push","head_sha":"' +
+          sha +
+          '","status":"' +
+          (mode == 'deploying' ? 'in_progress' : 'completed') +
+          '","conclusion":"' +
+          (mode == 'failed' ? 'failure' : 'success') +
+          '"}';
+        res.setBody(
+          '{"total_count":1,"workflow_runs":[' +
+            (mode == 'waiting' || mode == 'none' ? '' : run) +
+            ']}'
+        );
+      } else if (url.contains('/jobs?'))
+        res.setBody(
+          '{"total_count":2,"jobs":[{"id":1,"conclusion":"success"},{"id":2,"conclusion":"' +
+            (mode == 'nothing'
+              ? 'skipped'
+              : mode == 'failed' ? 'failure' : 'success') +
+            '"}]}'
+        );
+      else if (url.contains('/check-runs/1/annotations'))
+        res.setBody(
+          '[{"annotation_level":"warning","title":"Not deployed","message":"force-app/main/default/profiles/A.profile-meta.xml"}]'
+        );
+      else if (url.contains('/check-runs/2/annotations'))
+        res.setBody(
+          mode == 'failed'
+            ? '[{"annotation_level":"failure","message":"Unknown field"}]'
+            : '[]'
+        );
+      else
+        Assert.fail(url);
+      return res;
+    }
+  }
+  private static Map<String, Object> delivered(Id run, String mode) {
+    Delivery api = new Delivery();
+    api.mode = mode;
+    Test.setMock(HttpCalloutMock.class, api);
+    return AIBuildController.delivery(run);
+  }
+  @IsTest
+  static void reportsWhatHappenedAfterTheMerge() {
+    Id run = waitingRun();
+    Assert.isNull(AIBuildController.delivery(run));
+    AIGitPull.Result pull = new AIGitPull.Result();
+    pull.owner = 'org';
+    pull.repo = 'demo';
+    pull.repositoryId = '14';
+    pull.branch = 'agentops/x';
+    pull.prNumber = 7;
+    AIRunService.writing = true;
+    insert as system new AI_Step_Run__c(
+      Run__c = run,
+      Node_Key__c = 'pr',
+      Node_Type__c = 'createPullRequest',
+      Status__c = 'Completed',
+      Sequence__c = 90,
+      Output__c = JSON.serialize(
+        new Map<String, Object>{
+          'metadata' => new Map<String, String>{
+            'pull' => JSON.serialize(pull)
+          }
+        }
+      )
+    );
+    AIRunService.writing = false;
+    AI_Project__c p = [SELECT Id FROM AI_Project__c LIMIT 1];
+    Test.startTest();
+    Assert.areEqual('merged', delivered(run, 'deployed').get('state'));
+    Assert.areEqual(false, delivered(run, 'open').get('deploys'));
+    configure(p.Id, 'deploy.yml');
+    Test.stopTest();
+    for (
+      String mode : new List<String>{
+        'draft',
+        'open',
+        'closed',
+        'waiting',
+        'none',
+        'deploying',
+        'deployed',
+        'nothing',
+        'failed'
+      }
+    )
+      Assert.areEqual(mode, delivered(run, mode).get('state'));
+    Assert.areEqual(true, delivered(run, 'draft').get('deploys'));
+    Map<String, Object> failed = delivered(run, 'failed');
+    Assert.areEqual(
+      'https://github.com/org/demo/actions/runs/90',
+      failed.get('url')
+    );
+    Assert.areEqual(
+      new List<String>{ 'Unknown field' },
+      (List<String>) failed.get('problems')
+    );
+    Assert.areEqual(1, ((List<String>) failed.get('notes')).size());
+    try {
+      delivered(run, 'other');
+      Assert.fail('Another pull request must not be reported.');
+    } catch (AuraHandledException e) {
+      Assert.isTrue(String.isNotBlank(e.getMessage()));
+    }
+  }
+  @future
+  private static void configure(Id project, String file) {
+    update as system new AI_Project__c(
+      Id = project,
+      Deployment_Workflow__c = file
+    );
+  }
   @IsTest
   static void ordersStepsFromTheWorkflow() {
     AIWorkflowDefinition d = AIWorkflowParser.parse(

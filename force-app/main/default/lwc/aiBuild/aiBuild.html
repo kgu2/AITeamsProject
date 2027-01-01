@@ -128,7 +128,7 @@
           <template lwc:if={pullUrl}>
             <p>
               Review it on GitHub. When you are happy with it, mark it ready and
-              merge it.
+              merge it. {mergeText}
             </p>
             <a
               class="slds-button slds-button_brand"
@@ -139,8 +139,48 @@
             >
           </template>
         </section>
+        <section lwc:if={delivered} class={deliveredCss} aria-live="polite">
+          <h2>{outcome.title}</h2>
+          <p>{outcome.text}</p>
+          <ul lwc:if={deploymentFailed} class="slds-list_dotted">
+            <li for:each={problems} for:item="p" key={p.key} class="wrap">
+              {p.text}
+            </li>
+          </ul>
+          <template lwc:if={hasNotes}>
+            <p><strong>Some files were not deployed:</strong></p>
+            <ul class="slds-list_dotted">
+              <li for:each={notes} for:item="n" key={n.key} class="wrap">
+                {n.text}
+              </li>
+            </ul>
+          </template>
+          <div class="actions">
+            <lightning-button
+              lwc:if={deploymentFailed}
+              label="Start a fix"
+              variant="brand"
+              onclick={startFix}
+            ></lightning-button>
+            <a
+              lwc:if={deploymentUrl}
+              href={deploymentUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              >Open the deployment</a
+            >
+            <a href={pullUrl} target="_blank" rel="noopener noreferrer"
+              >Open the pull request</a
+            >
+          </div>
+        </section>
         <section lwc:if={stopped} class="card bad">
           <h2>{build.reason}</h2>
+          <ul class="slds-list_dotted">
+            <li for:each={problems} for:item="p" key={p.key} class="wrap">
+              {p.text}
+            </li>
+          </ul>
           <p>{build.advice}</p>
           <a
             lwc:if={pullUrl}

@@ -52,6 +52,7 @@ public with sharing class AIRunService {
   public static Boolean changingRequirement() {
     return changing || AIApprovalService.isRouting();
   }
+  @TestVisible
   private static Boolean writing = false;
   public static Boolean isWriting() {
     return writing ||

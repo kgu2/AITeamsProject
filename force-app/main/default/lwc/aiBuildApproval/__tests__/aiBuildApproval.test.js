@@ -1,5 +1,6 @@
 import { createElement } from "lwc";
 import Component from "c/aiBuildApproval";
+import { findings, objection } from "../verdict";
 import Confirm from "lightning/confirm";
 import review from "@salesforce/apex/AIApprovalController.review";
 import publication from "@salesforce/apex/AIApprovalController.publication";
@@ -213,5 +214,68 @@ it("puts open questions first and sends the answers", async () => {
   expect(decide.mock.calls[0][0]).toMatchObject({
     action: "requestChanges",
     comments: "Blue"
+  });
+});
+
+describe("agent warnings", () => {
+  const review1 =
+    "# QA assessment\n\n**Recommendation: Do not approve or deploy this change set.** The XML is broken.\n\n## Findings\n\n### Broken XML\nClose the tag.\n\n## Test plan\nLater";
+  it("puts advice against the change first", async () => {
+    await mount({}, code, review1);
+    expect(root.querySelector(".warning").textContent).toContain(
+      "What we understood: Recommendation: Do not approve"
+    );
+    expect(button("Ask for changes").variant).toBe("brand");
+    expect(button("Approve and publish anyway").variant).toBe("neutral");
+    Confirm.open.mockResolvedValueOnce(false);
+    button("Approve and publish anyway").click();
+    await flush();
+    expect(Confirm.open.mock.calls[0][0].message).toContain("advise against");
+    button("Ask for changes").click();
+    await flush();
+    expect(root.querySelector("lightning-textarea").value).toBe(
+      "What we understood:\n### Broken XML\nClose the tag."
+    );
+    button("Send changes").click();
+    await flush();
+    expect(decide.mock.calls[0][0].comments).toContain("Close the tag.");
+  });
+  it("stays quiet when the reviewers agree", async () => {
+    await mount({}, code, "## Recommendation\n\n**APPROVE.** Do not worry.");
+    expect(root.querySelector(".warning")).toBeNull();
+    expect(button("Approve and publish").variant).toBe("brand");
+  });
+  it("says when a review could not be read", async () => {
+    deliverable.mockReset();
+    await mount();
+    document.body.removeChild(document.body.firstChild);
+    publication.mockResolvedValue(JSON.stringify(code));
+    deliverable.mockImplementation(async ({ sourceId }) => {
+      if (sourceId === "s1") throw new Error();
+      return {};
+    });
+    const el = createElement("c-ai-build-approval", { is: Component });
+    el.stepId = "gate";
+    document.body.appendChild(el);
+    root = el.shadowRoot;
+    await flush();
+    expect(root.textContent).toContain("A review could not be loaded");
+  });
+  it("recognizes each way a review can object", () => {
+    for (const text of [
+      "## Final recommendation\n\n**REQUEST_CHANGES** until fixed",
+      "HUMAN_REQUIRED\nThe scope changed",
+      "## QA decision\n\n**Reject pending correction.** Fix it",
+      "**Recommendation: REQUEST_CHANGES.** Broken"
+    ])
+      expect(objection(text)).toBeTruthy();
+    for (const text of [
+      null,
+      "## Recommendation\nApprove. No blocking issue",
+      "## Findings\nThe form must reject empty names",
+      "## Design decision\nThe service can reject empty names"
+    ])
+      expect(objection(text)).toBeNull();
+    expect(findings("No headings here", 5)).toBe("No he");
   });
 });

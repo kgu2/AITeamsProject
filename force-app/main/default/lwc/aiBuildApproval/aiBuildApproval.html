@@ -12,6 +12,18 @@
     </template>
     <template lwc:elseif={data}>
       <h2>{title}</h2>
+      <div lwc:if={warned} class="warning" role="alert">
+        <strong>The agents advise you not to approve this change</strong>
+        <p for:each={warnings} for:item="w" key={w.id}>{w.title}: {w.text}</p>
+        <p lwc:if={reviseFirst}>
+          Select "Ask for changes" to send these problems back to the Developer.
+          The full reviews are under "Related documents".
+        </p>
+      </div>
+      <p lwc:if={unread} class="problem" role="alert">
+        A review could not be loaded. Open it under "Related documents" before
+        you decide.
+      </p>
       <div lwc:if={question} class="question">
         <strong>The agents need an answer before they can continue.</strong>
         <p>{data.escalation.detail}</p>
@@ -113,14 +125,22 @@
           </template>
           <template lwc:else>
             <lightning-button
-              label={approveLabel}
+              lwc:if={reviseFirst}
+              label={reviseLabel}
               variant="brand"
+              data-action="requestChanges"
+              onclick={choose}
+              disabled={saving}
+            ></lightning-button>
+            <lightning-button
+              label={approveLabel}
+              variant={approveVariant}
               onclick={approve}
               disabled={approveDisabled}
               data-id="approve"
             ></lightning-button>
             <lightning-button
-              lwc:if={canRevise}
+              lwc:if={reviseLater}
               label={reviseLabel}
               data-action="requestChanges"
               onclick={choose}

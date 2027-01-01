@@ -7,6 +7,7 @@ import start from "@salesforce/apex/AIBuildController.start";
 import retry from "@salesforce/apex/AIBuildController.retry";
 import progress from "@salesforce/apex/AIBuildController.progress";
 import result from "@salesforce/apex/AIBuildController.result";
+import delivery from "@salesforce/apex/AIBuildController.delivery";
 import cancel from "@salesforce/apex/AIRunController.cancel";
 jest.mock("lightning/navigation", () => {
   const actual = jest.requireActual("lightning/navigation");
@@ -46,6 +47,11 @@ jest.mock(
 );
 jest.mock(
   "@salesforce/apex/AIBuildController.result",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+jest.mock(
+  "@salesforce/apex/AIBuildController.delivery",
   () => ({ default: jest.fn() }),
   { virtual: true }
 );
@@ -110,6 +116,7 @@ afterEach(() => {
   while (document.body.firstChild)
     document.body.removeChild(document.body.firstChild);
   jest.clearAllMocks();
+  delivery.mockReset();
   jest.useRealTimers();
 });
 
@@ -210,10 +217,12 @@ it("says why a build stopped and lets the user edit the request", async () => {
     ...build,
     state: "stopped",
     reason: "The automatic checks found a problem.",
-    advice: "Do not merge."
+    advice: "Do not merge.",
+    problems: ["Expected one card"]
   });
   await mount("run");
   expect(root.textContent).toContain("Do not merge.");
+  expect(root.querySelector("li.wrap").textContent).toBe("Expected one card");
   button("Edit the request").click();
   await flush();
   expect(root.querySelector("lightning-textarea").value).toBe("Show the owner");
@@ -281,4 +290,78 @@ it("asks for the missing detail instead of repeating the build", async () => {
   await mount("run");
   expect(button("Try again")).toBeUndefined();
   expect(button("Edit the request").variant).toBe("brand");
+});
+
+const finished = {
+  ...build,
+  state: "done",
+  checks: "passed",
+  pull: { url: "https://github.com/org/demo/pull/1" }
+};
+it("follows a merged change until it is in Salesforce", async () => {
+  jest.useFakeTimers();
+  progress.mockResolvedValue(finished);
+  delivery.mockResolvedValue({ state: "draft", deploys: true });
+  await mount("run");
+  expect(root.querySelector("[role=status]").textContent).toBe(
+    "Ready to merge"
+  );
+  expect(root.textContent).toContain("also deploys it to Salesforce");
+  delivery.mockResolvedValue({ state: "deploying" });
+  jest.advanceTimersByTime(30000);
+  await flush();
+  expect(root.textContent).toContain("is being deployed");
+  expect(root.textContent).not.toContain("mark it ready");
+  delivery.mockResolvedValue({
+    state: "deployed",
+    url: "https://github.com/org/demo/actions/runs/9",
+    notes: ["Admin profile"]
+  });
+  jest.advanceTimersByTime(10000);
+  await flush();
+  expect(root.querySelector("[role=status]").textContent).toBe("Deployed");
+  expect(root.textContent).toContain("Admin profile");
+  jest.advanceTimersByTime(300000);
+  await flush();
+  expect(delivery).toHaveBeenCalledTimes(3);
+});
+it("starts a fix with the reported deployment problem", async () => {
+  progress.mockResolvedValue(finished);
+  delivery.mockResolvedValue({
+    state: "failed",
+    url: "https://example.com",
+    problems: ["Unknown field"]
+  });
+  await mount("run");
+  expect(root.textContent).toContain("its deployment failed");
+  expect(root.textContent).not.toContain("Open the deployment");
+  button("Start a fix").click();
+  await flush();
+  const text = root.querySelector("lightning-textarea").value;
+  expect(text).toContain('"Owner card"');
+  expect(text).toContain("- Unknown field");
+  expect(start).not.toHaveBeenCalled();
+});
+it("does not claim a deployment when GitHub cannot be read", async () => {
+  progress.mockResolvedValue(finished);
+  delivery.mockRejectedValue(new Error("offline"));
+  await mount("run");
+  expect(root.querySelector("[role=status]").textContent).toBe("Finished");
+  expect(root.textContent).toContain("automatic checks passed");
+  expect(root.textContent).not.toContain("in Salesforce");
+});
+it("shows in the list what reached Salesforce", async () => {
+  delivery.mockResolvedValue({ state: "deployed" });
+  await mount(null, {
+    ...page,
+    builds: [
+      { ...page.builds[0], state: "done" },
+      { ...page.builds[0], runId: "two", state: "stopped" }
+    ]
+  });
+  await flush();
+  expect(delivery).toHaveBeenCalledTimes(1);
+  expect(
+    [...root.querySelectorAll(".build .status")].map((x) => x.textContent)
+  ).toEqual(["Deployed", "Stopped"]);
 });

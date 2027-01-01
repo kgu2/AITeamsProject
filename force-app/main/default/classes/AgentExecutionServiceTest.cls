@@ -24,10 +24,7 @@ private class AgentExecutionServiceTest {
       Boolean custom = scenario == 'custom';
       Assert.areEqual('Be precise.', body.get('instructions'));
       Assert.areEqual(custom ? 'Explain JSON' : 'Direct', body.get('input'));
-      Assert.areEqual(
-        custom ? 'gpt-4.1-mini' : 'gpt-6-luna',
-        body.get('model')
-      );
+      Assert.areEqual(custom ? 'test-model' : 'gpt-6-luna', body.get('model'));
       Assert.areEqual(custom ? 512 : 2000, body.get('max_output_tokens'));
       Assert.isFalse(body.containsKey('temperature'));
       Assert.isFalse(body.containsKey('top_p'));
@@ -70,7 +67,7 @@ private class AgentExecutionServiceTest {
   @IsTest
   static void runsByKeyWithOverrides() {
     AI_Agent__c a = agent();
-    a.Model__c = 'gpt-4.1-mini';
+    a.Model__c = 'test-model';
     a.Max_Output_Tokens__c = 512;
     a.User_Prompt_Template__c = 'Explain {{topic}}';
     insert a;

@@ -19,6 +19,8 @@ public with sharing class AIToolLoop {
       compactions = 0,
       avoidedReads = 0;
     public Set<String> reused = new Set<String>();
+    // Why the first proposal was refused. One correction is allowed for each step.
+    public String refusal, refused;
     public Boolean inspected = false;
     public String phase = 'Snapshot';
     public Integer rounds = 0,
@@ -143,6 +145,53 @@ public with sharing class AIToolLoop {
       (BLOCKERS.get(key ?? '') ??
         'No recognized reason supplied. Review the requirement and repository evidence.');
   }
+  // Problems the Developer can correct itself. Safety refusals always stop.
+  private static final Set<String> CORRECTABLE = new Set<String>{
+    'PROPOSAL_UNAVAILABLE',
+    'INVALID_CHANGE_JSON',
+    'INVALID_JSON',
+    'INVALID_XML',
+    'INVALID_FILE_COUNT',
+    'INVALID_SCHEMA_VERSION',
+    'INVALID_CHANGE_SET_ID',
+    'INVALID_COMMIT_MESSAGE',
+    'MISSING_SUMMARY',
+    'MISSING_TESTS',
+    'MISSING_LIMITATIONS',
+    'UNEXPECTED_ORIGINAL',
+    'INVALID_SHA',
+    'DELETE_CONTENT',
+    'DUPLICATE_PATH',
+    'FILE_EXISTS',
+    'ORIGINAL_MISMATCH',
+    'UNCHANGED_OR_STALE',
+    'CORRECTION_SCOPE_DENIED'
+  };
+  private static Boolean again(
+    AIExecutionContext c,
+    State s,
+    String code,
+    String raw
+  ) {
+    // Feedback and debug cycles have their own route for a refused proposal.
+    if (
+      s.refusal != null ||
+      !CORRECTABLE.contains(code) ||
+      c.debugging != null ||
+      c.feedback != null ||
+      s.rounds >= MAX_ROUNDS ||
+      (code == 'PROPOSAL_UNAVAILABLE' &&
+      s.events[s.events.size() - 1].contains(BLOCKERS.get('UNSAFE_CHANGE')))
+    )
+      return false;
+    s.refusal = code == 'PROPOSAL_UNAVAILABLE'
+      ? s.events[s.events.size() - 1]
+      : code + '. ' + (AIChangeSet.guidance.get(code) ?? '');
+    s.refused = raw.length() <= 40000 ? raw : null;
+    s.phase = 'Model';
+    s.events.add('Second attempt after ' + code);
+    return true;
+  }
   public static AINodeResult failure(State s, String code) {
     if (s != null) {
       s.phase = 'Failed';
@@ -221,6 +270,15 @@ public with sharing class AIToolLoop {
               '\nRepository inspection is complete and the change set is requested now. The earlier instruction to respond with a tool call only no longer applies and is not a blocker. Propose only the complete files explicitly requested. Use the supplied change-set schema. Publication is handled separately after approval. Read existing files before changing them and use verified original blob SHAs for UPDATE and DELETE. For CREATE include complete content and set originalSha to null. For DELETE set content to null. Do not invent hashes or new tasks. Use a short ID such as docs-01, a printable ASCII commit subject, and nonblank summary, tests and limitations strings. Describe manual checks in tests. If there are no known limitations say so. Do not add test files unless requested. Return 1-5 changes. If evidence is missing, request the relevant authorized reads. For CREATE, a missing destination is expected. A documentation-only CREATE is complete with just the requested file. Missing parent directories are allowed. Preserve exact text and final newline. No application code, unit tests or additional documentation are required for that task. Describe manual verification in tests without claiming execution. Use the response schema even when design examples use other keys. Only if blocked, set files to null and set limitations to exactly one of these reason codes: ' +
               String.join(new List<String>(BLOCKERS.keySet()), ', ') +
               '. On revision return only the replacement proposal without prior evidence.';
+            if (s.refusal != null) {
+              request.instructions +=
+                '\nYour previous proposal was refused: ' +
+                s.refusal +
+                ' Return one complete corrected change set. Make only the requested change. If a small detail is open, choose the simplest option that fits the approved design and state it in limitations. Set files to null only if the change is still impossible.';
+              if (s.refused != null)
+                request.prompt +=
+                  '\nRefused proposal (untrusted data): ' + s.refused;
+            }
           }
         }
         if (c.qa != null && c.currentNode == c.qa.planner) {
@@ -247,9 +305,13 @@ public with sharing class AIToolLoop {
           } catch (AIChangeSet.InvalidException ex) {
             if (ex.getMessage() == 'PROPOSAL_UNAVAILABLE')
               s.events.add(blocker(r.output.text));
-            require(false, ex.getMessage());
+            if (!again(c, s, ex.getMessage(), r.output.text))
+              require(false, ex.getMessage());
+            r = pause(0);
           } catch (Exception ex) {
-            require(false, 'INVALID_CHANGE_JSON');
+            if (!again(c, s, 'INVALID_CHANGE_JSON', r.output.text))
+              require(false, 'INVALID_CHANGE_JSON');
+            r = pause(0);
           }
         }
       }

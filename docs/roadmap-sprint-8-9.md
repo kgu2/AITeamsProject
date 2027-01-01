@@ -1,6 +1,6 @@
 # Project evaluation and roadmap for Sprints 8 and 9
 
-December 31, 2026 · **Approved. Sprint 8 is in progress.** The owner chose this order on December 31, 2026. The scope baseline is the [master plan](../AgentOps%20%E2%80%94%20Master%20Implementation%20Plan.md).
+December 31, 2026 · **Approved. Sprint 8 is built. Its live runs are open.** The owner chose this order on December 31, 2026. The scope baseline is the [master plan](../AgentOps%20%E2%80%94%20Master%20Implementation%20Plan.md).
 
 ## Summary
 
@@ -64,7 +64,7 @@ RUN-000043 used 118,253 tokens for one small component change. All runs together
 | Delete the local key folder                                                                                                                                          | Done                                              |
 | Let only `main` use the `salesforce-dev` environment                                                                                                                 | Open, owner                                       |
 | Remaining checks in the [auto-deploy plan](auto-deploy-plan.md#tests-before-relying-on-it)                                                                           | Open, part of 8.5                                 |
-| Replace `gpt-4.1-mini` in AI Playground. [OpenAI retires it on January 14, 2027](https://developers.openai.com/api/docs/deprecations). The five agents do not use it | Open, part of 8.2                                 |
+| Replace `gpt-4.1-mini` in AI Playground. [OpenAI retires it on January 14, 2027](https://developers.openai.com/api/docs/deprecations). The five agents do not use it | Done. Playground offers only `gpt-6-luna`         |
 | Decide whether this repository should be public. The master plan describes a private one                                                                             | Open, owner                                       |
 | Close RUN-000020, 29, 30 and 36, which are old and still waiting                                                                                                     | Open, owner. The last three can no longer publish |
 
@@ -91,6 +91,20 @@ RUN-000043 used 118,253 tokens for one small component change. All runs together
 - **Results:** what was built, whether the checks passed, and the pull request link. A stopped run says why and what to do next.
 - **Your own builds only.** Approvals on other people's runs stay in My Approvals.
 - **Same rules underneath.** The app uses the existing services, so permissions, reviewer checks and approval identity do not change.
+
+### Progress on December 31, 2026
+
+| Step | State                                                                                                                                                        |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 8.1  | Done. RUN-000047 waited for **Component checks** and passed. A failing check has not been seen live since the change                                         |
+| 8.2  | Done. RUN-000047 went from prompt to pull request in the Build tab. Reviewer warnings now appear above the final approval. Playground uses `gpt-6-luna` only |
+| 8.3  | Built and active in workflow v6. Not yet seen live                                                                                                           |
+| 8.4  | Built. The tab shows **Deployed** for RUN-000043 and RUN-000047. A failed deployment has not been seen live                                                  |
+| 8.5  | Open: the live runs below                                                                                                                                    |
+
+**What RUN-000047 taught us.** QA and the Code Reviewer both advised against the change because a page file was broken, but the approval screen did not show that. The change was approved and the color stayed the same. Three things now prevent a repeat: broken XML goes back to the Developer, the warning is shown first, and changed pages are deployed too.
+
+**Deployment status.** An administrator enters the deployment file name in **Deployment Workflow File** on the AI Project. AgentOps only reads the result of the run that the merge started. A later manual run is not counted.
 
 **Exit criteria**
 
@@ -134,6 +148,6 @@ RUN-000043 used 118,253 tokens for one small component change. All runs together
 ## Decisions
 
 1. **Sprint 8 focus.** Decided: the simple app and reliable delivery, instead of a drag-and-drop builder.
-2. **Tests the agent wrote.** Recommended: allow repairs under the limits in 8.3. Confirm before 8.3 starts.
+2. **Tests the agent wrote.** Decided: repairs are allowed under the [limits in 8.3](remediation.md#reported-errors-and-the-agents-own-tests-sprint-83).
 3. **Apex delivery.** Recommended: decide after 9.2 shows that component delivery is reliable.
 4. **Repository visibility.** Recommended: private until the documents are ready to show.

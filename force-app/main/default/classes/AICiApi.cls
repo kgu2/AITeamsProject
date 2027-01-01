@@ -54,6 +54,11 @@ public with sharing class AICiApi {
     public Integer total_count;
     public List<Asset> artifacts;
   }
+  // A problem that a workflow published for one file, such as a failed assertion.
+  public class Finding {
+    public String path, annotation_level, title, message;
+    public Integer start_line;
+  }
   private List<String> root;
   public AICiApi(String owner, String repo) {
     AIChangeSet.check(
@@ -74,6 +79,8 @@ public with sharing class AICiApi {
     Dispatch payload
   ) {
     List<String> parts = root.clone();
+    if (suffix.startsWith('check-runs/'))
+      parts.remove(3);
     parts.addAll(suffix.split('/'));
     AIGitHubClient.Response response = new AIGitHubClient.Response();
     Object result;
@@ -149,6 +156,28 @@ public with sharing class AICiApi {
       'runs/' + key + '/attempts/' + attempt + '/jobs',
       new Map<String, String>{ 'per_page' => '20' },
       Jobs.class,
+      null
+    );
+  }
+  // GitHub uses the job ID as the check run ID.
+  public List<Finding> findings(Long job) {
+    return (List<Finding>) request(
+      'check-runs/' + job + '/annotations',
+      new Map<String, String>{ 'per_page' => '30' },
+      List<Finding>.class,
+      null
+    );
+  }
+  // Runs that a merge started. The file name identifies the workflow.
+  public Runs pushed(String file, String sha) {
+    return (Runs) request(
+      'workflows/' + file + '/runs',
+      new Map<String, String>{
+        'event' => 'push',
+        'head_sha' => sha,
+        'per_page' => '5'
+      },
+      Runs.class,
       null
     );
   }

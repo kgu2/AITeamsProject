@@ -4,7 +4,7 @@ December 31, 2026 · **Working.** Merging pull request 5 deployed `helloRecord` 
 
 ## Goal
 
-After you merge a pull request into `main` of `kgu2/agentops-sandbox`, GitHub Actions deploys the changed Lightning components to myOrg. You still approve the code and merge it. The merge is the approval to deploy, and there is no second prompt.
+After you merge a pull request into `main` of `kgu2/agentops-sandbox`, GitHub Actions deploys the changed Salesforce files to myOrg. You still approve the code and merge it. The merge is the approval to deploy, and there is no second prompt.
 
 ```text
 AgentOps opens a draft pull request   (exists today)
@@ -13,21 +13,24 @@ AgentOps opens a draft pull request   (exists today)
   → dry run, then deploy to myOrg     (new, starts by itself)
 ```
 
+Since pull request 8 the deployment covers all of `force-app` except access settings and deletions. See [scope](#scope).
+
 This replaces the earlier project rule against automatic deployment. It covers the Developer Edition org only, never production.
 
-## Scope of the first version
+## Scope
 
-| Included                                                                | Not included                                   |
-| ----------------------------------------------------------------------- | ---------------------------------------------- |
-| Components under `force-app/main/default/lwc` that changed in the merge | Apex, objects, permissions and Lightning pages |
-| New and updated components                                              | Deleting components from the org               |
-| A manual **Run workflow** button to redeploy                            | Automatic merging                              |
-| Result shown in GitHub Actions                                          | Deployment status in AgentOps                  |
+| Included                                              | Not included                                                       |
+| ----------------------------------------------------- | ------------------------------------------------------------------ |
+| Every changed file under `force-app`, including pages | Access and security settings, such as profiles and permission sets |
+| Apex, only when the change includes a test class      | Deleting anything from the org                                     |
+| A manual **Run workflow** button to redeploy          | Automatic merging                                                  |
+| Result in GitHub Actions and in the **Build** tab     | Production orgs                                                    |
 
-Two reasons for this limit:
+The first version deployed components only. In pull request 7 the component reached the org but the page that switched its color on did not, so the change had no visible effect. The owner then chose the wider scope.
 
-- The repository contains `Account_Record_Page`. Deploying everything would overwrite later changes made to that page in the org.
-- Apex runs with much more power in the org and needs test classes. Many tests also use the daily file allowance (2,500 file versions). Add Apex later as a separate decision.
+Files that are left out are listed as **Not deployed** in the run and in the Build tab.
+
+**Protection against overwriting.** Before it deploys, the workflow compares each file in the org with the version in `main` before the merge. If someone changed it in Salesforce, the deployment stops with **Changed in Salesforce**. To continue, copy the org change into the repository, or start the workflow by hand with **overwrite**.
 
 ## What gets built
 
@@ -67,18 +70,18 @@ Create an environment named `salesforce-dev`:
 
 ### 5. Deploy workflow
 
-Add `salesforce-deploy.yml`. It starts on a push to `main` that changes a component, and never on a pull request.
+Add `salesforce-deploy.yml`. It starts on a push to `main` that changes `force-app`, and never on a pull request.
 
-1. List the changed component folders. Stop if there are none.
+1. List the changed files. Stop if there are none.
 2. Run lint and Jest, without access to the Salesforce key. Stop if they fail.
 3. Sign in and confirm that the org ID is the expected one.
 4. Run a dry run. Stop if it fails.
-5. Deploy the same folders from the same commit.
-6. Write a summary with the commit, components and deployment ID. Delete the key file.
+5. Compare with the org, then deploy the same files from the same commit.
+6. Write a summary with the commit, files and deployment ID. Delete the key file.
 
 Only one deployment runs at a time. Permissions are read-only for the repository, and actions and the Salesforce CLI use pinned versions.
 
-AgentOps needs no code change. Its agents already cannot edit files under `.github`.
+AgentOps only reads the result. Its agents already cannot edit files under `.github`.
 
 ## Order of work
 
@@ -97,7 +100,7 @@ The private key exists only as a GitHub secret. The local copy was deleted. To r
 
 ## Tests before relying on it
 
-Test 1 passed with pull request 5. Pull request 6 changed no files and started no deployment, which does not replace test 4. The other tests were not run on GitHub.
+Test 1 passed with pull requests 5, 7 and 8. Pull request 8 also deployed a Lightning page and passed the overwrite comparison, and a browser showed the blue greeting. The plan and comparison logic has 5/5 local tests. Tests 2 to 7 were not run on GitHub.
 
 1. Change the text of one component. After the merge it appears in the org.
 2. Close a pull request without merging. The org does not change.
@@ -115,15 +118,15 @@ To stop all deployments, disable the workflow or block the deployment user.
 
 ## Main risks
 
-| Risk                                                | Control                               | What remains                                                                                                                                      |
-| --------------------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The repository is public and holds a Salesforce key | Environment secrets, main only        | Anyone who can merge to main can deploy                                                                                                           |
-| Agent code reaches the org with a defect            | Your review, checks, dry run          | A dry run proves that it installs, not that it behaves correctly                                                                                  |
-| Direct changes in the org are overwritten           | Components only, changed folders only | Edits made in the org to the same component are lost                                                                                              |
-| Salesforce asks the user to verify identity         | Test the sign-in in phase 1           | [High assurance sessions](https://developer.salesforce.com/docs/platform/sfdx-dev/guide/sfdx-dev-auth-jwt-flow.html) prevent this kind of sign-in |
+| Risk                                                | Control                                 | What remains                                                                                                                                      |
+| --------------------------------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The repository is public and holds a Salesforce key | Environment secrets, main only          | Anyone who can merge to main can deploy                                                                                                           |
+| Agent code reaches the org with a defect            | Your review, checks, dry run            | A dry run proves that it installs, not that it behaves correctly                                                                                  |
+| Direct changes in the org are overwritten           | The deployment compares first and stops | A change made between the comparison and the deployment is lost                                                                                   |
+| Salesforce asks the user to verify identity         | Test the sign-in in phase 1             | [High assurance sessions](https://developer.salesforce.com/docs/platform/sfdx-dev/guide/sfdx-dev-auth-jwt-flow.html) prevent this kind of sign-in |
 
 ## Decisions
 
 1. **Deployment approval.** Decided: the merge is the approval. `main` is not protected, by the owner's choice.
 2. **Deployment user.** Decided: the owner's own user.
-3. **Components only.** Recommended for the first version.
+3. **Scope.** Decided after pull request 7: everything in `force-app` except access settings and deletions.

@@ -18,11 +18,29 @@ Only the completed failure branch after final GitHub run, approval, branch, PR a
 
 Step labels provide a conservative routing signal. A command named "Run tests" can still fail because of a runner outage. Review the actual command semantics before opting in. Do not enable mixed-purpose steps. No raw archives, redirected log URLs or signed links are consumed. Analysis separates observations, affected paths, suspected cause, suggested fix, missing information and human intervention. Analysis or review beginning with HUMAN_REQUIRED stops progression. This textual convention is advisory. Human review is mandatory even if the model misses an environmental or design issue.
 
+## Reported errors and the agent's own tests (Sprint 8.3)
+
+When remediation is enabled, the gate also reads the annotations of the failed job. It keeps at most five failure messages of 600 characters, removes links, color codes and long tokens, and withholds text that looks like a credential. The messages are untrusted data. If GitHub does not return them, the step name remains the only evidence.
+
+A failure counts as repeated when the same step reports the same messages. Numbers are ignored in that comparison. Without messages the earlier rule applies, which compares step names only.
+
+A correction may also update a component test, under all of these limits:
+
+- The original proposal of the same run created the file in a `__tests__` folder.
+- Every earlier test title is still there, and there are at least as many `expect(` calls.
+- No test is skipped, focused or marked as expected to fail, and lint rules are not switched off.
+
+These limits cannot prove that a test still checks the right thing. The correction is therefore reviewed again and needs a new Final Approval. Tests that existed before the run cannot be changed.
+
+## Second attempt by the Developer (Sprint 8.3)
+
+When the first proposal has no usable files, broken JSON or broken XML, the Developer gets the reason and one more attempt in the same step. This also applies to other correctable format problems. Safety refusals still stop immediately. Feedback and debugging cycles keep their own rules. The tool trace records `Second attempt after` and the code.
+
 ## Integrity and authorization
 
 Each cycle keeps the original run, requirement, immutable workflow and agent snapshots. The execution context records ordered cycle references to the failed File and hash, GitHub run, approval, parent, proposal, publication and analysis. Selected previous assessments are bounded to 4,000 characters apiece in prompts. The analysis pass gets a separate File and precedes the producer. Existing revision logic remains confined to the corrective producer and its review chain. Human requests for changes do not increment the correction counter. A requested revision may keep the same file content, for example to change only the commit message. The original approvals and File versions remain historical evidence.
 
-The existing artifact envelope holds proposal and evidence plus correction, history, originalPublication and featureBranch. The protected approval binds its exact File version and SHA-256, run, source, reviewer, cycle, prior approval and feature parent. Each review references the proposal version. Static assessments cannot satisfy the CI gate. Need a new file, test change or expanded design? Reject and rescope under a new requirement. This implementation restricts corrections to UPDATE operations on originally approved, nondeleted paths with verified originals. Test, credential, workflow and configuration paths and common skip patterns are blocked conservatively. These checks cannot establish semantic correctness or detect every weakening of inline tests or security logic. Review the complete diff and reject changes outside scope. Treat all model and repository text as untrusted.
+The existing artifact envelope holds proposal and evidence plus correction, history, originalPublication and featureBranch. The protected approval binds its exact File version and SHA-256, run, source, reviewer, cycle, prior approval and feature parent. Each review references the proposal version. Static assessments cannot satisfy the CI gate. Need a new file, a change to an existing test or expanded design? Reject and rescope under a new requirement. This implementation restricts corrections to UPDATE operations on originally approved, nondeleted paths with verified originals. Test, credential, workflow and configuration paths and common skip patterns are blocked conservatively. These checks cannot establish semantic correctness or detect every weakening of inline tests or security logic. Review the complete diff and reject changes outside scope. Treat all model and repository text as untrusted.
 
 The original target stays pinned separately from the latest verified feature commit and tree. Corrective publication checks the signed predecessor, active claim, fresh human approval, repository, project, current PR and expected branch tip. It enters the Git build phase directly. No branch creation or second PR is possible on this path. Git blobs, trees and single-parent commits reuse the deterministic publication service. A non-force reference update is reconciled against the expected commit and compared with the parent. The PR action becomes read-only verification of the same open PR and records its new head. No edits to the PR body, merge, close, revert or rebase. External state can change between reads and writes. Salesforce and GitHub have no joint transaction. Inspect GitHub after cancellation or ambiguous errors.
 
@@ -39,4 +57,3 @@ Use an isolated authorized project with an existing trusted PR test fixture. Do 
 5. Verify the replacement proposal is an incremental UPDATE with the latest blob SHA. Compare both new assessments with its version. Check the new approval ID, parent, failure, analysis and diff. The feature head must still be the first commit. Request Changes once and confirm only the producer and affected reviews repeat. A new approval must replace the pending proposal.
 6. Only after explicit authorization, approve the correction. Verify one additional non-force commit with the recorded parent. Check the PR number, URL and target branch remain unchanged. Verify a new workflow execution ID and corresponding head or verified synthetic merge. Check new jobs and conclusion. Success continues to Completed. Inspect both CI Files, the original and corrective proposals and the complete approval history. Do not merge.
 7. Use AIRemediationTest for rejection, cancellation, revision, scope, policy validation, evidence classification, repeated failure and exhaustion. Use AIGitPublicationTest for unexpected heads, stale approvals, branch drift and ambiguous reference recovery, AIGitPullTest for external PR changes and AICiTest for delayed discovery, ambiguity, reruns, dispatch and timeouts. Run a default-policy fixture and verify an unsuccessful CI gate stops. Confirm an existing non-GitHub workflow still completes. Do not force a shared branch change for testing.
-

@@ -343,10 +343,28 @@ public with sharing class AIBuildService {
         : null;
       List<String> why = blocked ??
         explain(failed?.Error_Code__c, r.Error_Details__c, active);
+      if (failed?.Error_Code__c == 'CI_GATE_FAILED')
+        result.put('problems', problems(runId, failed.Id));
       result.put('unclear', blocked != null);
       result.put('reason', why[0]);
       result.put('advice', why[1]);
     }
+    return result;
+  }
+  // Filtered messages from the failed check, when the workflow collects them.
+  @TestVisible
+  private static List<String> problems(Id runId, Id stepId) {
+    List<String> result = new List<String>();
+    String report = AICiGate.view(runId, stepId, false);
+    if (report != null)
+      for (
+        AICiApi.Finding f : ((AICiGate.Report) JSON.deserialize(
+            report,
+            AICiGate.Report.class
+          ))
+          .errors ?? new List<AICiApi.Finding>()
+      )
+        result.add(f.message);
     return result;
   }
   // Reasons that would stop the same request again at the same place.

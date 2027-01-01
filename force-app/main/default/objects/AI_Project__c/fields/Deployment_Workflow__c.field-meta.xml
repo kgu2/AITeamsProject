@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Deployment_Workflow__c</fullName>
+    <description>File name of the GitHub Actions workflow that deploys a merge to Salesforce, for example salesforce-deploy.yml. AgentOps only reads its result.</description>
+    <inlineHelpText>Enter the file name in .github/workflows that deploys after a merge. Leave blank if merges are not deployed automatically.</inlineHelpText>
+    <label>Deployment Workflow File</label>
+    <length>90</length>
+    <type>Text</type>
+</CustomField>

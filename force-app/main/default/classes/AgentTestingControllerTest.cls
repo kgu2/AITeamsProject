@@ -7,7 +7,7 @@ private class AgentTestingControllerTest {
       System_Prompt__c = 'Saved instructions',
       User_Prompt_Template__c = template,
       Provider__c = 'OpenAI',
-      Model__c = 'gpt-4.1-mini',
+      Model__c = 'test-model',
       Max_Output_Tokens__c = 512,
       Is_Active__c = true
     );
@@ -28,7 +28,7 @@ private class AgentTestingControllerTest {
       );
       Assert.areEqual(expected, body.get('input'));
       Assert.areEqual('Saved instructions', body.get('instructions'));
-      Assert.areEqual('gpt-4.1-mini', body.get('model'));
+      Assert.areEqual('test-model', body.get('model'));
       Assert.areEqual(512, body.get('max_output_tokens'));
       HttpResponse r = new HttpResponse();
       r.setStatusCode(scenario == 'failure' ? 429 : 200);
