@@ -15,6 +15,11 @@
         <field>AI_Project__c.Deployment_Workflow__c</field>
         <readable>true</readable>
     </fieldPermissions>
+    <fieldPermissions>
+        <editable>true</editable>
+        <field>AI_Project__c.Monthly_Token_Budget__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
     <hasActivationRequired>false</hasActivationRequired>
     <label>AgentOps Workflow Manager</label>
 </PermissionSet>

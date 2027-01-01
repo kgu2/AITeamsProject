@@ -80,6 +80,14 @@ public with sharing class AIGitHubClient {
       throw new AIChangeSet.InvalidException('CI_DISPATCH_DENIED');
     return send(parts, null, AICiApi.Dispatched.class, result, 'POST', payload);
   }
+  // Reading never uses the publishing credential, so its token can be read-only.
+  @TestVisible
+  private static String credential(String verb) {
+    return verb != 'GET' &&
+      FeatureManagement.checkPermission('AgentOps_Separate_Publishing')
+      ? 'AgentOps_GitHub_Publish'
+      : 'AgentOps_GitHub';
+  }
   private static Object send(
     List<String> parts,
     Map<String, String> params,
@@ -100,7 +108,7 @@ public with sharing class AIGitHubClient {
       result.fail('INVALID_INPUT', 'Invalid resource.');
       return null;
     }
-    String endpoint = 'callout:AgentOps_GitHub';
+    String endpoint = 'callout:' + credential(verb);
     for (String part : parts) {
       if (
         String.isBlank(part) ||

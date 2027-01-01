@@ -64,6 +64,11 @@
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>
+        <editable>false</editable>
+        <field>AI_Project__c.Monthly_Token_Budget__c</field>
+        <readable>true</readable>
+    </fieldPermissions>
+    <fieldPermissions>
         <editable>true</editable>
         <field>AI_Requirement__c.Project__c</field>
         <readable>true</readable>

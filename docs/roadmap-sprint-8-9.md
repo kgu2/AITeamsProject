@@ -1,6 +1,6 @@
 # Project evaluation and roadmap for Sprints 8 and 9
 
-December 31, 2026 · **Approved. Sprint 8 is [closed with open live checks](SPRINT_8_REVIEW.md). Sprint 9 has started.** The owner chose this order on December 31, 2026. The scope baseline is the [master plan](../AgentOps%20%E2%80%94%20Master%20Implementation%20Plan.md).
+December 31, 2026 · **Finished. Sprint 8 is [closed](SPRINT_8_REVIEW.md), and Sprint 9 is [closed with accepted limits](SPRINT_9_REVIEW.md).** The owner chose this order on December 31, 2026. The scope baseline is the [master plan](../AgentOps%20%E2%80%94%20Master%20Implementation%20Plan.md).
 
 ## Summary
 
@@ -58,15 +58,15 @@ RUN-000043 used 118,253 tokens for one small component change. All runs together
 
 ## Preparation
 
-| Task                                                                                                                                                                 | State                                             |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| First automatic deployment                                                                                                                                           | Done. `helloRecord` in the org equals `main`      |
-| Delete the local key folder                                                                                                                                          | Done                                              |
-| Let only `main` use the `salesforce-dev` environment                                                                                                                 | Open, owner                                       |
-| Remaining checks in the [auto-deploy plan](auto-deploy-plan.md#tests-before-relying-on-it)                                                                           | Open, moved to 9.5                                |
-| Replace `gpt-4.1-mini` in AI Playground. [OpenAI retires it on January 14, 2027](https://developers.openai.com/api/docs/deprecations). The five agents do not use it | Done. Playground offers only `gpt-6-luna`         |
-| Decide whether this repository should be public. The master plan describes a private one                                                                             | Open, owner                                       |
-| Close RUN-000020, 29, 30 and 36, which are old and still waiting                                                                                                     | Open, owner. The last three can no longer publish |
+| Task                                                                                                                                                                 | State                                        |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| First automatic deployment                                                                                                                                           | Done. `helloRecord` in the org equals `main` |
+| Delete the local key folder                                                                                                                                          | Done                                         |
+| Let only `main` use the `salesforce-dev` environment                                                                                                                 | Open, owner                                  |
+| Remaining checks in the [auto-deploy plan](auto-deploy-plan.md#tests-before-relying-on-it)                                                                           | Done. All passed                             |
+| Replace `gpt-4.1-mini` in AI Playground. [OpenAI retires it on January 14, 2027](https://developers.openai.com/api/docs/deprecations). The five agents do not use it | Done. Playground offers only `gpt-6-luna`    |
+| Decide whether this repository should be public. The master plan describes a private one                                                                             | Open, owner                                  |
+| Close RUN-000020, 29, 30 and 36, which are old and still waiting                                                                                                     | Done. Three cancelled, RUN-000036 rejected   |
 
 ## Sprint 8 — Simple app and reliable delivery
 
@@ -96,11 +96,11 @@ RUN-000043 used 118,253 tokens for one small component change. All runs together
 
 | Step | State                                                                                                                                                        |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 8.1  | Done. RUN-000047 waited for **Component checks** and passed. A failing check has not been seen live since the change                                         |
+| 8.1  | Done. RUN-000047 waited for **Component checks** and passed. Failing checks stopped or repaired four later runs                                              |
 | 8.2  | Done. RUN-000047 went from prompt to pull request in the Build tab. Reviewer warnings now appear above the final approval. Playground uses `gpt-6-luna` only |
-| 8.3  | Built and active in workflow v6. Not yet seen live                                                                                                           |
-| 8.4  | Built. The tab shows **Deployed** for RUN-000043 and RUN-000047. A failed deployment has not been seen live                                                  |
-| 8.5  | Closed. The missing live runs moved to 9.5. See the [review](SPRINT_8_REVIEW.md)                                                                             |
+| 8.3  | Done. RUN-000058 and RUN-000059 repaired a failed check live                                                                                                 |
+| 8.4  | Done. The tab shows **Deployed** and **Deployment failed** for real merges                                                                                   |
+| 8.5  | Closed. The missing live runs were done in 9.5. See the [review](SPRINT_8_REVIEW.md)                                                                         |
 
 **What RUN-000047 taught us.** QA and the Code Reviewer both advised against the change because a page file was broken, but the approval screen did not show that. The change was approved and the color stayed the same. Three things now prevent a repeat: broken XML goes back to the Developer, the warning is shown first, and changed pages are deployed too.
 
@@ -129,10 +129,16 @@ RUN-000043 used 118,253 tokens for one small component change. All runs together
 
 ### Sprint 9 progress
 
-| Step | State                                                                                                                                                                          |
-| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 9.1  | Built. Lint, 148 Lightning tests and the scan pass locally, and lint and the scan fail on faulty code. Open: push it and see the checks on GitHub, and deploy the changed Apex |
-| 9.2  | Not started. It needs live model runs, which cost tokens and need approvals                                                                                                    |
+| Step | State                                                                                                                |
+| ---- | -------------------------------------------------------------------------------------------------------------------- |
+| 9.1  | Done. The checks run and pass on GitHub                                                                              |
+| 9.2  | Done. Baseline 7 of 10, and 9 of 10 with the two repeated runs. [Results](quality-measurement.md)                    |
+| 9.3  | Done. Token budget, monthly cleanup and a script that runs only related tests                                        |
+| 9.4  | Done. [Tests and remaining risks](security-tests.md). The second GitHub token is open for the owner                  |
+| 9.5  | Done. The live checks from Sprint 8 passed. [README](../README.md), [demo script](DEMO.md)                           |
+| 9.6  | Done. An Apex class and its test reached Salesforce through a merge. [How it went](SPRINT_9_REVIEW.md#apex-delivery) |
+
+See the [Sprint 9 review](SPRINT_9_REVIEW.md) for the evidence, accepted limits and what is left for the owner.
 
 **What 9.1 found.** A new checkout could not be installed, because two lint packages needed different versions. `npm run lint` also failed when the sandbox checkout was present. Both are fixed, and a lock file pins every package.
 
@@ -144,7 +150,7 @@ RUN-000043 used 118,253 tokens for one small component change. All runs together
 
 **Exit criteria**
 
-- At least 8 of the 10 fixed requirements finish without manual repair. Confirm this target after the first baseline.
+- At least 8 of the 10 fixed requirements finish without manual repair. Confirmed after the baseline.
 - No open Critical or High security finding.
 - Sprints 3 to 9 are accepted, or their open items are listed as accepted limits.
 
@@ -164,5 +170,5 @@ RUN-000043 used 118,253 tokens for one small component change. All runs together
 
 1. **Sprint 8 focus.** Decided: the simple app and reliable delivery, instead of a drag-and-drop builder.
 2. **Tests the agent wrote.** Decided: repairs are allowed under the [limits in 8.3](remediation.md#reported-errors-and-the-agents-own-tests-sprint-83).
-3. **Apex delivery.** Recommended: decide after 9.2 shows that component delivery is reliable.
+3. **Apex delivery.** Decided: built as step 9.6, after 9.2 showed 9 of 10.
 4. **Repository visibility.** Recommended: private until the documents are ready to show.

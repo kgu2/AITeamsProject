@@ -165,6 +165,15 @@ it("explains setup problems", async () => {
   expect(root.querySelector("lightning-combobox").options).toHaveLength(2);
   expect(root.textContent).toContain("Not connected");
 });
+it("warns before the monthly budget is used up", async () => {
+  await mount(null, {
+    projects: [
+      { id: "p", name: "Demo", problem: null, notice: "Used 85% this month." }
+    ],
+    builds: []
+  });
+  expect(root.textContent).toContain("Used 85% this month.");
+});
 it("puts the approval on the page and refreshes after a decision", async () => {
   progress.mockResolvedValue({
     ...build,

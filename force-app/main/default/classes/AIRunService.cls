@@ -126,6 +126,8 @@ public with sharing class AIRunService {
       throw new AIExecutionContext.ExecutionException(
         'Workflow is unavailable or invalid.'
       );
+    if (AIUsageBudget.spent(AIUsageBudget.read(q.Project__c)))
+      throw new AIExecutionContext.ExecutionException(AIUsageBudget.SPENT);
     AIExecutionContext c = new AIExecutionContext();
     if (
       AIExecutionContext.containsSecret(JSON.serialize(q)) ||

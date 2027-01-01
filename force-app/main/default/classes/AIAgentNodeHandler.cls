@@ -172,9 +172,9 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
           'PROMPT_POLICY',
           'Possible credential in prompt. No request sent.'
         );
-      Integer available = c.maxTokens - c.totalTokens;
       if (!AIToolRegistry.parse(agent.Tool_Configuration__c).isEmpty())
         return AgentExecutionService.advanceTools(c, agent, request);
+      Integer available = AIUsageBudget.available(c);
       Integer reserved =
         estimate(request.prompt) +
         estimate(request.instructions) +
@@ -186,6 +186,8 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
       if (modelRoom < 16)
         return blocked('CONTEXT_BUDGET', AIContextBudget.REQUIRED);
       Integer remaining = Math.min(available - reserved, modelRoom);
+      if (remaining < 16 && AIUsageBudget.limits(c, available))
+        return blocked(AIUsageBudget.CODE, AIUsageBudget.SPENT);
       if (remaining < 16)
         return blocked(
           'TOKEN_BUDGET',

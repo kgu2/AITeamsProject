@@ -46,3 +46,6 @@ $RECYCLE.BIN/
 
 # Independent checkout for AgentOps execution
 /agentops-sandbox/
+
+# Benchmark run data
+/scripts/benchmark/work/

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomPermission xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Sends GitHub changes with the credential AgentOps GitHub Publish instead of AgentOps GitHub.</description>
+    <isLicensed>false</isLicensed>
+    <label>AgentOps Separate Publishing</label>
+</CustomPermission>

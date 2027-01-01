@@ -1,10 +1,103 @@
 # AgentOps architecture
 
+This page explains how AgentOps works today. The [history by step](#history-by-step) below records how each part was added.
+
+## The whole picture
+
+```mermaid
+flowchart LR
+  U[Person] -->|request, approvals| B[Build tab]
+  subgraph SF[Salesforce org]
+    B --> E[Workflow engine]
+    E --> A[Agents]
+    E --> G[Approval gates]
+    E --> P[Publication]
+  end
+  A -->|prompt| O[OpenAI]
+  A -->|read only| R[(agentops-sandbox on GitHub)]
+  P -->|branch and pull request| R
+  R -->|test results| E
+  U -->|merges| R
+  R -->|GitHub Actions deploys| SF
+```
+
+There are two repositories. **AITeamsProject** holds AgentOps itself. **agentops-sandbox** holds the code that the agents build, and the GitHub workflows that test and deploy it. AgentOps never writes to its own repository.
+
+## What happens in a run
+
+1. The person describes a change in the **Build** tab. AgentOps saves it as a requirement and starts a run.
+2. The run keeps its own copy of the workflow, the agent settings and the commit of the sandbox. Later edits do not affect it.
+3. Each step runs as its own background job. It claims the step, does the work, saves the result and starts the next step.
+4. An agent step sends the requirement and earlier results to the model. The model may ask to read files. AgentOps checks every such request against the agent's own list of allowed tools.
+5. The Developer returns a list of changed files. AgentOps checks paths, sizes, secrets and original file versions before it accepts the list.
+6. At an approval the run stops and waits. It uses no job while it waits.
+7. The final approval is tied to the exact files by a fingerprint. If anything changes afterwards, publishing is refused.
+8. AgentOps creates a new branch and a draft pull request, then waits for the tests on GitHub.
+9. If a test fails, an agent analyzes it, the Developer proposes a correction, and the person approves again. This can happen twice.
+10. The person merges. GitHub deploys the change, and the Build tab shows the result.
+
+## Main parts
+
+| Part             | Classes                                                         | Job                                                                                   |
+| ---------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Screens          | `aiBuild`, `aiRunWorkspace`, `aiMyApprovals` and others         | The Build tab, and detailed screens for administrators                                |
+| Engine           | `AIRunService`, `AIWorkflowDispatcher`, `AIOrchestrationEngine` | Runs steps in order, one claim at a time                                              |
+| Recovery         | `AIExecutionFinalizer`, `AIRecoveryService`, `AIRetryService`   | Restarts lost work every hour, retries short outages                                  |
+| Agents           | `AIAgentNodeHandler`, `AIToolLoop`, `LLMService`                | Prompt, tool requests, answer                                                         |
+| Tools            | `AIToolRegistry`, `AIToolExecutor`, `AIGitHubToolHandler`       | Nine read-only tools, and one test request for the Developer. Each request is checked |
+| Code changes     | `AIChangeSet`, `AIRepositoryPolicy`                             | Accept or refuse proposed files                                                       |
+| Approvals        | `AIApprovalService`, `AIPublicationGate`                        | Who may decide, and on exactly what                                                   |
+| Publication      | `AIGitPublication`, `AIGitPull`                                 | The only code that writes to GitHub                                                   |
+| Tests and repair | `AICiGate`, `AIRemediation`                                     | Wait for GitHub, start a correction                                                   |
+| Limits           | `AIContextBudget`, `AIUsageBudget`                              | Tokens per request, per run and per month                                             |
+| Storage          | `AIFileCleanup`                                                 | Removes old working Files, keeps approval evidence                                    |
+
+## Data
+
+| Object              | One record is                                              |
+| ------------------- | ---------------------------------------------------------- |
+| `AI_Project__c`     | A GitHub repository, its tests and its monthly budget      |
+| `AI_Agent__c`       | An agent: instructions, model and allowed tools            |
+| `AI_Workflow__c`    | A version of a workflow. A published version never changes |
+| `AI_Requirement__c` | A request from a person                                    |
+| `AI_Run__c`         | One attempt to fulfil a request                            |
+| `AI_Step_Run__c`    | One step of a run, with its input, result and tokens       |
+| `AI_Approval__c`    | One decision, and what was shown to the person             |
+
+Long texts and code proposals are Salesforce Files attached to the run. Tools are custom metadata (`AI_Tool__mdt`).
+
+## Rules that protect the process
+
+- Text from requirements, repository files, tests and models is data. It cannot choose a step, grant a tool or approve.
+- Only `AIGitPublication` and `AIGitPull` write to GitHub, and only after an approval. They never write to `main`, force a branch or merge.
+- Agents cannot change GitHub workflows, access settings, secrets, project instructions or test configuration.
+- Keys are stored in Salesforce Named Credentials. They are never in code, logs or prompts.
+- Every run has limits for steps, time, tokens and corrections.
+
+See [security tests and risks](security-tests.md) for how these rules are tested and what remains.
+
+## From merge to Salesforce
+
+A merge into `main` of the sandbox starts `salesforce-deploy.yml`. It runs lint and component tests, signs in to the one allowed org, checks that nobody changed the same files in Salesforce, makes a dry run and then deploys. Access settings and deletions are never deployed. See the [auto-deploy plan](auto-deploy-plan.md).
+
+## Technical decisions
+
+[DECISIONS.md](DECISIONS.md) lists the decisions and their reasons. The most important ones:
+
+- **Background jobs, not one long transaction.** Salesforce limits the time of a transaction, and a model can take a minute.
+- **The workflow is data.** An administrator can change steps without new Apex.
+- **Files for large results.** A text field holds 131,072 characters.
+- **GitHub runs the tests.** Salesforce cannot run Node or Jest.
+
+# History by step
+
+The sections below were written when each step was built. Where they differ from the overview above, the overview is current.
+
 ## Repository roles
 
-| Repository | Role |
-| --- | --- |
-| `AITeamsProject` | Maintains the AgentOps orchestration platform, Salesforce metadata and Apex services. |
+| Repository         | Role                                                                                                                                                             |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AITeamsProject`   | Maintains the AgentOps orchestration platform, Salesforce metadata and Apex services.                                                                            |
 | `agentops-sandbox` | Owns `.github/workflows/agentops-inspect.yml` and `agentops-ci.yml`. Use this independent Git repository for inspection, future code changes and test execution. |
 
 Resolve the execution target from the authorized Salesforce project configuration. For this project, verify that it points to `agentops-sandbox`. Never infer the target from the orchestration checkout's Git remote.

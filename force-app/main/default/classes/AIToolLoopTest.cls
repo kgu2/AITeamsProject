@@ -797,29 +797,40 @@ private class AIToolLoopTest {
     );
     Assert.isFalse(cached.output.contains('sample text'));
     expectPause(c);
+    // The first repeats only remind the model. The fourth one stops the run.
+    c.conversation.repeats = 2;
+    expectPause(c);
+    LLMRequest.ToolOutput reminder = c.conversation.history[2].results[0];
+    Assert.isTrue(reminder.output.contains('You already have this result'));
+    Assert.areEqual(before + 1, Limits.getCallouts(), 'GitHub was not asked');
+    expectPause(c);
     Assert.areEqual('REPEATED_TOOL_CALL', next(c).metadata.get('errorCode'));
     Test.stopTest();
   }
-  @IsTest
-  static void errors() {
+  // One case per test, because each round is a transaction of its own in use.
+  private static void refused(String mode, String code) {
     Test.startTest();
-    for (String mode : new List<String>{ 'denied', 'invalid', 'secret' }) {
-      AIExecutionContext c = context(mode);
-      expectPause(c);
-      expectPause(c);
-      expectPause(c);
-      String output = c.conversation.history[0].results[0].output;
-      Assert.isTrue(
-        output.contains(
-          mode == 'denied'
-            ? 'NOT_AUTHORIZED'
-            : mode == 'secret' ? 'SENSITIVE_FILE' : 'INVALID_ARGUMENTS'
-        ),
-        output
-      );
-      Assert.areEqual('See README.md', next(c).output.text);
-    }
+    AIExecutionContext c = context(mode);
+    expectPause(c);
+    expectPause(c);
+    expectPause(c);
+    String output = c.conversation.history[0].results[0].output;
+    Assert.isTrue(output.contains(code), output);
+    AINodeResult r = next(c);
+    Assert.areEqual('See README.md', r.output.text, r.metadata.toString());
     Test.stopTest();
+  }
+  @IsTest
+  static void deniedTool() {
+    refused('denied', 'NOT_AUTHORIZED');
+  }
+  @IsTest
+  static void invalidArguments() {
+    refused('invalid', 'INVALID_ARGUMENTS');
+  }
+  @IsTest
+  static void sensitiveFile() {
+    refused('secret', 'SENSITIVE_FILE');
   }
   @IsTest
   static void sixReadsAfterFourCalls() {
@@ -1018,6 +1029,22 @@ private class AIToolLoopTest {
     Assert.isTrue(c.conversation.trace().contains('Avoided reads 1'));
     Assert.areEqual(events, c.conversation.events.size());
     Test.stopTest();
+  }
+  @IsTest
+  static void monthlyBudget() {
+    update as system new AI_Project__c(
+      Id = [SELECT Id FROM AI_Project__c LIMIT 1]
+      .Id,
+      Monthly_Token_Budget__c = 1
+    );
+    Test.startTest();
+    AIExecutionContext c = context('one');
+    AINodeResult r = next(c);
+    for (Integer i = 0; i < 3 && r.checkpoint; i++)
+      r = next(c);
+    Test.stopTest();
+    Assert.areEqual(AIUsageBudget.CODE, r.metadata.get('errorCode'));
+    Assert.areEqual(0, c.conversation.total, 'No model request was sent.');
   }
   @IsTest
   static void requiredContext() {

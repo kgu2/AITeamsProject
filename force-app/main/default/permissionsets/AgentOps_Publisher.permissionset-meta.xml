@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <customPermissions>
+        <enabled>true</enabled>
+        <name>AgentOps_Separate_Publishing</name>
+    </customPermissions>
+    <description>Publishes to GitHub with a credential of its own. Assign it only after the token of AgentOps GitHub Publish is set. Then make the token of AgentOps GitHub read-only.</description>
+    <externalCredentialPrincipalAccesses>
+        <enabled>true</enabled>
+        <externalCredentialPrincipal>AgentOps_GitHub_Publish_External-GitHub_Principal</externalCredentialPrincipal>
+    </externalCredentialPrincipalAccesses>
+    <hasActivationRequired>false</hasActivationRequired>
+    <label>AgentOps Publisher</label>
+</PermissionSet>

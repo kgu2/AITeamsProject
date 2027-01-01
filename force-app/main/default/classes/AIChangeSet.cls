@@ -39,7 +39,16 @@ public with sharing class AIChangeSet {
     );
     return value;
   }
+  // These files control the checks, or instruct later agents. A change to one
+  // could hide a defect, so a person makes it outside AgentOps.
+  private static final Pattern GUARDED = Pattern.compile(
+    '(?i)(^|.*/)(agents\\.md|claude\\.md|package(-lock)?\\.json|sfdx-project\\.json|(jest|eslint|prettier|babel)\\.config\\.[a-z]+|code-analyzer\\.ya?ml)'
+  );
   private static void path(String value) {
+    check(
+      value == null || !GUARDED.matcher(value).matches(),
+      'RESTRICTED_PATH'
+    );
     check(
       value != null &&
         value.length() <= 200 &&

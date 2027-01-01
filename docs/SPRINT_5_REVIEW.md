@@ -166,16 +166,16 @@ Run Monitoring and the approval review show every item on the visibility checkli
 
 ## Performance and platform limits
 
-| Area             | Observation                                                                                                |
-| ---------------- | ---------------------------------------------------------------------------------------------------------- |
-| Tokens           | RUN-000026 used 22,337 of a 500,000 budget                                                                 |
-| Duration         | About 8 minutes including human approvals. The execution deadline is 2 hours and restarts at each approval |
-| Callouts and CPU | Each worker performs one bounded phase. A probe with several GitHub reads used 169 ms of CPU               |
-| GitHub quota     | 4,994 requests remained after the probe                                                                    |
-| CI polling       | At most 32 polls and 30 minutes                                                                            |
-| Queueable chain  | Depth 64 for CI workflows, 16 otherwise. When exhausted, the hourly job resumes the run                    |
-| Artifacts        | 5 files, 20 KB each, 50 KB in total. Larger outputs are stored as Files. There is no retention policy      |
-| Recovery         | 10 runs per hourly sweep                                                                                   |
+| Area             | Observation                                                                                                            |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Tokens           | RUN-000026 used 22,337 of a 500,000 budget                                                                             |
+| Duration         | About 8 minutes including human approvals. The execution deadline is 2 hours and restarts at each approval             |
+| Callouts and CPU | Each worker performs one bounded phase. A probe with several GitHub reads used 169 ms of CPU                           |
+| GitHub quota     | 4,994 requests remained after the probe                                                                                |
+| CI polling       | At most 32 polls and 30 minutes                                                                                        |
+| Queueable chain  | Depth 1,000 for all workflows since Sprint 9. When exhausted, the hourly job resumes the run                           |
+| Artifacts        | 5 files, 20 KB each, 50 KB in total. Larger outputs are stored as Files. Since Sprint 9 a monthly job removes old ones |
+| Recovery         | 10 runs per hourly sweep                                                                                               |
 
 Heap use and high-volume behavior were not measured live. No optimization was made because no limit problem was demonstrated.
 

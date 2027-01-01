@@ -19,6 +19,7 @@ public with sharing class AIToolLoop {
       compactions = 0,
       avoidedReads = 0;
     public Set<String> reused = new Set<String>();
+    public Integer repeats = 0;
     // Why the first proposal was refused. One correction is allowed for each step.
     public String refusal, refused;
     public Boolean inspected = false;
@@ -499,9 +500,10 @@ public with sharing class AIToolLoop {
           c.repository.commitSha
         }
       );
+    Integer available = AIUsageBudget.available(c);
     require(
-      AIContextBudget.fit(request, s, c.maxTokens - c.totalTokens),
-      'CONTEXT_BUDGET'
+      AIContextBudget.fit(request, s, available),
+      AIUsageBudget.limits(c, available) ? AIUsageBudget.CODE : 'CONTEXT_BUDGET'
     );
     require(AIContextBudget.resources(), 'TOOL_RESOURCE_LIMIT');
     s.rounds++;
@@ -684,10 +686,13 @@ public with sharing class AIToolLoop {
     Boolean hit = notes || source != null;
     if (s.reused == null)
       s.reused = new Set<String>();
-    if (hit)
-      require(s.reused.add(fileKey), 'REPEATED_TOOL_CALL');
-    else
-      require(!s.seen.contains(fingerprint), 'REPEATED_TOOL_CALL');
+    // One slip should not end a long run. A model that keeps repeating is stopped.
+    Boolean again = hit ? !s.reused.add(fileKey) : s.seen.contains(fingerprint);
+    if (again) {
+      s.repeats = (s.repeats ?? 0) + 1;
+      require(s.repeats <= 3, 'REPEATED_TOOL_CALL');
+      hit = false;
+    }
     AIToolTypes.Context ctx = new AIToolTypes.Context(
       agent.Id,
       c.repository.projectId
@@ -699,6 +704,12 @@ public with sharing class AIToolLoop {
     if (!grants.contains(call.name))
       result = new AIToolTypes.Result()
         .fail('NOT_AUTHORIZED', 'Choose an offered function.');
+    else if (again)
+      result = new AIToolTypes.Result()
+        .fail(
+          'REPEATED_TOOL_CALL',
+          'You already have this result. Use the earlier output, or give your final answer.'
+        );
     else if (hit) {
       result = new AIToolTypes.Result();
       result.success = true;

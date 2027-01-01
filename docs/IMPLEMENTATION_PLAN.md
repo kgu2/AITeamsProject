@@ -6,22 +6,22 @@ The [root master plan](../AgentOps%20%E2%80%94%20Master%20Implementation%20Plan.
 
 - [x] Verify the five current objects, immutable workflow versions, agent snapshots, sequential dispatch, failure routing, retries, cancellation and recovery in repository tests.
 - [x] Submit a bounded synthetic requirement in Creative, verify both agent outputs, historical access, token totals and scheduler restoration.
-- [ ] Complete the [Lightning acceptance checks](SPRINT_3_REVIEW.md#manual-verification) and reconcile the existing manager permission set with the requested baseline.
+- [x] Complete the [Lightning acceptance checks](SPRINT_3_REVIEW.md#manual-verification). Accepted with [limits](SPRINT_9_REVIEW.md#accepted-limits).
 
 ## Sprint 4 exit
 
 - [x] Implement Steps 4.1–4.7 including the builder, bounded revisions and inbox.
 - [x] Review source, deploy the Run Monitoring fix and run the [Step 4.8 regressions](SPRINT_4_REVIEW.md).
-- [ ] Record scenarios A–I including delivery, reviewer access and scheduler pickup.
-- [ ] Resolve architecture exceptions and obtain Sprint 4 acceptance.
+- [x] Record scenarios A–I. See the [evidence](SPRINT_9_REVIEW.md#sprints-3-to-5).
+- [x] Sprint 4 acceptance, with [limits](SPRINT_9_REVIEW.md#accepted-limits).
 
 ## Sprint 5 exit
 
 - [x] Implement Steps 5.1–5.9.1 and deploy them to Creative.
 - [x] Complete one live run through publication, draft pull request and passing CI (RUN-000026).
 - [x] Run the [Step 5.10 regression and defect review](SPRINT_5_REVIEW.md) with no open Critical or High defects.
-- [ ] Pass manual tests [T1–T5](SPRINT_5_REVIEW.md#manual-test-script), including Final Approval revision, rejection and remediation.
-- [ ] Obtain Sprint 5 acceptance. The separately authorized Step 6.1 leaves these checks open.
+- [x] Final Approval revision, rejection, cancellation and remediation shown [live](SPRINT_9_REVIEW.md#sprints-3-to-5). The scripted tests T1–T5 were not repeated word for word.
+- [x] Sprint 5 acceptance, with [limits](SPRINT_9_REVIEW.md#accepted-limits).
 
 ## Sprint 6
 
@@ -52,24 +52,24 @@ See the [Sprint 7 review](SPRINT_7_REVIEW.md) for evidence, limits and open item
 
 ## Sprint 8
 
-Closed on December 31, 2026 with open live checks. See the [Sprint 8 review](SPRINT_8_REVIEW.md) and the [roadmap](roadmap-sprint-8-9.md).
+Closed on December 31, 2026. The live checks were completed in step 9.5. See the [Sprint 8 review](SPRINT_8_REVIEW.md) and the [roadmap](roadmap-sprint-8-9.md).
 
 - [x] 8.1 Correct checks on pull requests. RUN-000047 waited for Component checks and passed.
 - [x] 8.2 Simple app for end users. RUN-000047 went from the **Build** tab to a pull request. Reviewer warnings are shown before the final approval. AI Playground no longer offers the retired model.
-- [ ] 8.3 [Repair and recovery](remediation.md). Deployed as `0Afaj00000wzm7xCAA` with 156/156 related tests and active in workflow v6. Not yet verified in a live run.
-- [ ] 8.4 Deployment status in the Build tab. Shows **Deployed** for two real merges. A failed deployment is covered by tests only.
-- [x] 8.5 Closure. Regression: 316 AgentOps Apex tests and 27 setup methods passed in `707aj00001eb0lG`, 148/148 Lightning tests, ESLint clean. The same org run has five failures in old sample classes that are not part of this repository. The missing live runs moved to 9.5.
+- [x] 8.3 [Repair and recovery](remediation.md). Deployed as `0Afaj00000wzm7xCAA` with 156/156 related tests and active in workflow v6. Two live runs repaired a failed check, and one of them reached Salesforce.
+- [x] 8.4 Deployment status in the Build tab. Shows **Deployed** and **Deployment failed** for real merges.
+- [x] 8.5 Closure. Regression: 316 AgentOps Apex tests and 27 setup methods passed in `707aj00001eb0lG`, 148/148 Lightning tests, ESLint clean. The same org run has five failures in old sample classes that are not part of this repository. The missing live runs were done in 9.5.
 
 ## Sprint 9
 
-See [progress](roadmap-sprint-8-9.md#sprint-9-progress).
+Closed on December 31, 2026 with accepted limits. See the [Sprint 9 review](SPRINT_9_REVIEW.md).
 
-- [ ] 9.1 Project upkeep. Checks, lock file and scan fixes are built. They still need a push to GitHub and a deployment.
-- [ ] 9.2 Quality measurement.
-- [ ] 9.3 Cost and storage.
-- [ ] 9.4 Security tests.
-- [ ] 9.5 Acceptance and demo, including the live runs left from Sprint 8.
-- [ ] 9.6 Apex delivery. Optional.
+- [x] 9.1 Project upkeep. The checks pass on GitHub and the changes are deployed.
+- [x] 9.2 [Quality measurement](quality-measurement.md).
+- [x] 9.3 Cost and storage. Monthly token budget, cleanup of old Files, related tests only.
+- [x] 9.4 [Security tests](security-tests.md). Separate GitHub credentials are built and wait for the owner's second token.
+- [x] 9.5 Acceptance and demo, including the live runs left from Sprint 8.
+- [x] 9.6 Apex delivery. `WorkingDays` and its test reached Salesforce through a merge. See [how it went](SPRINT_9_REVIEW.md#apex-delivery).
 
 ## Sprint 5 step 5.9.1
 

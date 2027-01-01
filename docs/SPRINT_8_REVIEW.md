@@ -1,18 +1,18 @@
 # Sprint 8 review and closeout
 
-December 31, 2026 · myOrg (`agentops-dev`) · **Closed with open live checks**
+December 31, 2026 · myOrg (`agentops-dev`) · **Closed. All exit criteria met**
 
-Steps 8.1 to 8.4 are built, deployed and covered by passing automated tests. Two of the exit criteria were not shown live. They move to step 9.5 and are not counted as passed.
+Steps 8.1 to 8.4 are built, deployed and covered by passing automated tests. When the sprint was closed, three exit criteria had not been shown live. Step 9.5 showed them later the same day, and the table below includes them.
 
 ## Exit criteria
 
-| Criterion                                                 | Result                                                                                                                            |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| A change to an existing component reaches Salesforce      | Met by RUN-000047, started and approved in the Build tab. Its page change arrived separately, through pull request 8 made by hand |
-| A new component reaches Salesforce                        | **Open.** No run yet                                                                                                              |
-| A staged test failure is repaired and reaches Salesforce  | **Open.** Repair is active in workflow v6 and has only run in automated tests. RUN-000047 is the latest run and predates v6       |
-| Nobody edits the agent's branch by hand                   | Met by RUN-000047. Open for the two missing runs                                                                                  |
-| An administrator builds and runs a new workflow on screen | **Open.** Not recorded                                                                                                            |
+| Criterion                                                 | Result                                                                                                                                                    |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A change to an existing component reaches Salesforce      | Met by RUN-000047, started and approved in the Build tab. Its page change arrived separately, through pull request 8 made by hand                         |
+| A new component reaches Salesforce                        | Met in 9.5 by RUN-000053 (`confirmButton`), pull request 10. The Build tab shows **Deployed**                                                             |
+| A staged test failure is repaired and reaches Salesforce  | Met in 9.5 by RUN-000059 (`discountCalculator`), pull request 20. The failure was not staged: the agent's own test was wrong, and the repair corrected it |
+| Nobody edits the agent's branch by hand                   | Met by all three runs                                                                                                                                     |
+| An administrator builds and runs a new workflow on screen | Met in 9.5. **Requirements review only** was built, published, run and approved on screen in RUN-000061                                                   |
 
 ## What was checked at closure
 
@@ -35,10 +35,9 @@ The earlier figure of 343 Apex tests counted the 27 setup methods.
 4. Build and run a new workflow on screen.
 5. Run tests 2 to 7 of the [auto-deploy plan](auto-deploy-plan.md#tests-before-relying-on-it).
 
-Each of these needs a person to approve and merge.
+**All five are done.** See the [Sprint 9 review](SPRINT_9_REVIEW.md#live-checks-left-from-sprint-8).
 
 ## Open for the owner
 
 - Let only `main` use the `salesforce-dev` environment.
-- Cancel RUN-000020, RUN-000029, RUN-000030 and RUN-000036. They are still waiting for approval.
 - Decide whether this repository should stay public.

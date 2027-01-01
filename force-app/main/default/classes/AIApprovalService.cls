@@ -375,8 +375,8 @@ public with sharing class AIApprovalService {
             new Map<String, Id>{
               'contentVersionId' => attach(
                 run,
-                'Workflow artifact',
-                'workflow.txt',
+                AIExecutionContext.STATE_TITLE,
+                'run-state.txt',
                 encoded
               )
             }

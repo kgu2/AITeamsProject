@@ -1,8 +1,16 @@
 # AgentOps implementation status
 
+## Steps 9.2 to 9.6
+
+[Sprint 9 review](SPRINT_9_REVIEW.md) · **Closed with accepted limits**
+
+Deployments to myOrg: `0Afaj00000x00ioCAA` (28 components), `0Afaj00000x0CVSCA2` (5 components), `0Afaj00000x0GlxCAE` (cleanup fix), `0Afaj00000x0DJSCA2` (job chain) and `0Afaj00000x0Mg5CAE` (repeated reads, 35/35 tests). New in the org: the field **Monthly Token Budget**, a second GitHub credential without a token, the custom permission and permission set for it, and the monthly cleanup job.
+
+The full regression was not run on the final code, because the daily file limit had about 40 of 2,500 left. The related tests passed.
+
 ## Step 9.1 project upkeep
 
-**Built, not yet deployed or pushed.** Validation `0Afaj00000x00akCAA` in myOrg passed 170/170 tests in 16 classes and saved nothing. The full regression was not repeated, because the daily file limit had 380 of 2,500 left.
+**Deployed and pushed.** Validation `0Afaj00000x00akCAA` in myOrg passed 170/170 tests in 16 classes.
 
 - `.github/workflows/checks.yml` runs lint, Lightning tests, an XML check and a static scan on every push. It has no Salesforce access, so Apex tests still run in the org.
 - `package-lock.json` pins all packages. `npm ci` works in a clean copy.
@@ -11,7 +19,7 @@
 
 ## Sprint 8 closure
 
-[Sprint 8 review](SPRINT_8_REVIEW.md) · **Closed with open live checks**
+[Sprint 8 review](SPRINT_8_REVIEW.md) · **Closed. The live checks were completed in step 9.5**
 
 ## Step 7.8 end-to-end testing and closure
 
@@ -328,13 +336,13 @@ Initial regression `707aj00001eJpvSAAS` exposed six failures in the simulated re
 
 The authorized live check used an isolated text-only Code Reviewer with the three exploration grants. RUN-000027 completed on project `a1Gaj0000GcIFk5EQG` at commit `9c73a06e58c7d0b2f117763e2371b567bb0257c1`. The requirement asked how CI works without specifying a directory, file or tool. Root AGENTS.md loaded in 159 ms. The model chose four reads and returned a final answer in round five, using 5,801 reported tokens and no retries.
 
-| Round | Selected operation | Result |
-| --- | --- | --- |
-| 1 | list_files at root | OK, 264 ms |
-| 2 | list_files at .github | OK, 306 ms |
-| 3 | list_files at .github/workflows | OK, 274 ms |
-| 4 | read_file at .github/workflows/agentops-ci.yml | OK, 252 ms |
-| 5 | Final analysis | Saved and transitioned to Completed |
+| Round | Selected operation                             | Result                              |
+| ----- | ---------------------------------------------- | ----------------------------------- |
+| 1     | list_files at root                             | OK, 264 ms                          |
+| 2     | list_files at .github                          | OK, 306 ms                          |
+| 3     | list_files at .github/workflows                | OK, 274 ms                          |
+| 4     | read_file at .github/workflows/agentops-ci.yml | OK, 252 ms                          |
+| 5     | Final analysis                                 | Saved and transitioned to Completed |
 
 The saved output identified the automated-tests job, ubuntu-latest runner, PR and manual triggers, documentation checks and git integrity check. Comparison with the pinned YAML confirmed those details. The agent did not need search_code. Mocked sequential calls covered all three tools. The test workflow is archived and its reader inactive with empty grants. The requirement, run and test configuration remain in Creative. No target repository changes or CI dispatch occurred.
 

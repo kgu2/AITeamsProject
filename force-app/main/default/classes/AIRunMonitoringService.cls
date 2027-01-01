@@ -263,6 +263,11 @@ public with sharing class AIRunMonitoringService {
     )
       AICancellationService.cancel(runId);
   }
+  // Salesforce sends an Apex class without annotated fields to the browser as
+  // an empty object, and reports no error. Maps and lists arrive complete.
+  private static Object plain(Object state) {
+    return JSON.deserializeUntyped(JSON.serialize(state));
+  }
   public static Map<String, Object> detail(Id runId, Boolean includePlan) {
     AI_Run__c r = [
       SELECT
@@ -332,11 +337,11 @@ public with sharing class AIRunMonitoringService {
       );
       result.put('baseline', AIContextTrace.baseline(c));
       if (c.debugging != null)
-        result.put('debugging', c.debugging);
+        result.put('debugging', plain(c.debugging));
       if (c.qa != null)
-        result.put('qa', c.qa);
+        result.put('qa', plain(c.qa));
       if (c.feedback != null)
-        result.put('feedback', AIFeedback.view(c));
+        result.put('feedback', plain(AIFeedback.view(c)));
       List<Object> nodes = new List<Object>();
       for (AIWorkflowDefinition.Node n : plan.nodes)
         nodes.add(

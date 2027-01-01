@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "id": "B01",
+      "kind": "new",
+      "request": "Create a new Lightning component named welcomeBanner. It shows a card with the title \"Welcome back\" and the text \"Have a productive day.\" It can be placed on the Home page.",
+      "details": "Include a Jest test that checks the title and the text. Change no other component and no page.",
+      "expect": {
+        "welcomeBanner/welcomeBanner.html": [
+          "Welcome back",
+          "Have a productive day\\."
+        ],
+        "welcomeBanner/welcomeBanner.js-meta.xml": ["lightning__HomePage"],
+        "welcomeBanner/__tests__/welcomeBanner.test.js": [
+          "Have a productive day"
+        ]
+      }
+    },
+    {
+      "id": "B02",
+      "kind": "new",
+      "request": "Create a new Lightning component named characterCounter. It has a text area and shows how many characters are left from a limit of 200, for example \"200 characters left\".",
+      "details": "The number updates while the user types and never goes below 0. Include a Jest test for an empty text, a short text and a text longer than 200 characters. Available on app pages. Change no other component.",
+      "expect": {
+        "characterCounter/characterCounter.js": ["200"],
+        "characterCounter/characterCounter.js-meta.xml": ["lightning__AppPage"],
+        "characterCounter/__tests__/characterCounter.test.js": [
+          "characters left"
+        ]
+      }
+    },
+    {
+      "id": "B03",
+      "kind": "new",
+      "request": "Create a new Lightning component named phoneLink with a public property phone. It shows the phone number as a link that starts a call.",
+      "details": "The link address is tel: followed by the number without spaces. When phone is empty it shows the text \"No phone number\" and no link. Include a Jest test for both cases. The component is not exposed to page builders. Change no other component.",
+      "expect": {
+        "phoneLink/phoneLink.js": ["@api\\s+phone", "tel:"],
+        "phoneLink/phoneLink.html": ["No phone number"],
+        "phoneLink/phoneLink.js-meta.xml": ["<isExposed>false</isExposed>"],
+        "phoneLink/__tests__/phoneLink.test.js": ["tel:"]
+      }
+    },
+    {
+      "id": "B04",
+      "kind": "new",
+      "request": "Create a new Lightning component named onboardingChecklist. It lists three steps with a checkbox each: \"Read the guide\", \"Meet the team\" and \"Set up your profile\". Below the list it shows how many are done, for example \"1 of 3 done\".",
+      "details": "The choices are not saved. Include a Jest test that ticks one box and checks the text. Available on the Home page. Change no other component.",
+      "expect": {
+        "onboardingChecklist/onboardingChecklist.js": ["Meet the team"],
+        "onboardingChecklist/onboardingChecklist.js-meta.xml": [
+          "lightning__HomePage"
+        ],
+        "onboardingChecklist/__tests__/onboardingChecklist.test.js": [
+          "1 of 3 done"
+        ]
+      }
+    },
+    {
+      "id": "B05",
+      "kind": "new",
+      "request": "Create a new Lightning component named confirmButton. The first click changes the button label from \"Delete\" to \"Click again to confirm\". The second click sends an event named confirm and changes the label back to \"Delete\".",
+      "details": "The component deletes nothing itself. Include a Jest test that checks that the event is sent only after the second click. The component is not exposed to page builders. Change no other component.",
+      "expect": {
+        "confirmButton/confirmButton.js": [
+          "Click again to confirm",
+          "CustomEvent\\(\\s*['\"]confirm['\"]"
+        ],
+        "confirmButton/__tests__/confirmButton.test.js": ["confirm"]
+      }
+    },
+    {
+      "id": "B06",
+      "kind": "new",
+      "request": "Create a new Lightning component named discountCalculator. The user enters a price and a discount in percent. It shows the final price with two decimals, for example \"Final price: 90.00\".",
+      "details": "Accept a discount from 0 to 100. For any other discount show \"Enter a discount from 0 to 100\" and no price. Include Jest tests for a normal case and for an invalid discount. Available on app pages. Change no other component.",
+      "expect": {
+        "discountCalculator/discountCalculator.js-meta.xml": [
+          "lightning__AppPage"
+        ],
+        "discountCalculator/__tests__/discountCalculator.test.js": [
+          "Enter a discount from 0 to 100",
+          "90\\.00"
+        ]
+      }
+    },
+    {
+      "id": "B07",
+      "kind": "change",
+      "request": "In the existing helloRecord component, add a second line below the greeting with the text \"Nice to see you.\"",
+      "details": "The greeting itself stays the same. Update the Jest test of the component. Change no page.",
+      "expect": {
+        "helloRecord/helloRecord.html": [
+          "Nice to see you\\.",
+          "\\{greeting\\}"
+        ],
+        "helloRecord/__tests__/helloRecord.test.js": ["Nice to see you"]
+      }
+    },
+    {
+      "id": "B08",
+      "kind": "change",
+      "request": "In the existing helloRecord component, let an administrator change the card title in the page builder. Add a property cardTitle with the label \"Card Title\".",
+      "details": "The default title stays \"Hello\", so existing pages look the same. Add a Jest test for the default and for a changed title. Change no page.",
+      "expect": {
+        "helloRecord/helloRecord.js": ["@api\\s+cardTitle"],
+        "helloRecord/helloRecord.html": ["\\{cardTitle\\}"],
+        "helloRecord/helloRecord.js-meta.xml": ["cardTitle", "blueGreeting"]
+      }
+    },
+    {
+      "id": "B09",
+      "kind": "change",
+      "request": "In the existing helloRecord component, show the text \"Loading your name\" until the user's name has been loaded.",
+      "details": "After loading, the greeting works as it does today. If loading fails, show \"Hello\". Add Jest tests for the loading, loaded and failed cases. Change no page.",
+      "expect": {
+        "helloRecord/__tests__/helloRecord.test.js": ["Loading your name"]
+      }
+    },
+    {
+      "id": "B10",
+      "kind": "change",
+      "request": "In the existing helloRecord component, make the greeting text bold.",
+      "details": "Use a Lightning Design System utility class. Keep the blue greeting option working. Update the Jest test of the component. Change no page.",
+      "expect": {
+        "helloRecord/helloRecord.js": [
+          "slds-text-title_bold|slds-text-heading|slds-font|slds-text-font|bold",
+          "blue-greeting"
+        ]
+      }
+    }
+  ]
+}

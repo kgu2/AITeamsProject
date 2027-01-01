@@ -72,7 +72,7 @@ Create an environment named `salesforce-dev`:
 
 Add `salesforce-deploy.yml`. It starts on a push to `main` that changes `force-app`, and never on a pull request.
 
-1. List the changed files. Stop if there are none.
+1. List the files changed since the last successful deployment. Stop if there are none.
 2. Run lint and Jest, without access to the Salesforce key. Stop if they fail.
 3. Sign in and confirm that the org ID is the expected one.
 4. Run a dry run. Stop if it fails.
@@ -91,7 +91,7 @@ AgentOps only reads the result. Its agents already cannot edit files under `.git
 | 1     | Choose the deployment user                             | Owner chose their own user       | Closed                                   |
 | 2     | Add component checks. Protection on main skipped       | Done in pull request 3           | Both checks passed on GitHub             |
 | 3     | Create the app, the GitHub environment and the secrets | Done, except the rule for `main` | Only `main` can use the environment      |
-| 4     | Add the deploy workflow                                | Done in pull request 4           | The tests below pass                     |
+| 4     | Add the deploy workflow                                | Done in pull request 4           | The tests below pass. They do            |
 | 5     | Update the AgentOps documents and rules                | Part of Sprint 8                 | The new rule and its limits are recorded |
 
 Any change to `main` makes AgentOps refuse to publish work based on the older commit. RUN-000029, RUN-000030 and RUN-000036 can no longer publish.
@@ -100,15 +100,24 @@ The private key exists only as a GitHub secret. The local copy was deleted. To r
 
 ## Tests before relying on it
 
-Test 1 passed with pull requests 5, 7 and 8. Pull request 8 also deployed a Lightning page and passed the overwrite comparison, and a browser showed the blue greeting. The plan and comparison logic has 5/5 local tests. Tests 2 to 7 were not run on GitHub.
+All eight passed on GitHub on December 31, 2026. After each one the component was read back from the org.
 
-1. Change the text of one component. After the merge it appears in the org.
-2. Close a pull request without merging. The org does not change.
-3. Merge a component that fails the dry run. The org does not change.
-4. Merge a documentation change. No deployment starts.
-5. Merge a component with a failing test. Nothing is deployed.
-6. Set a wrong expected org ID. The workflow stops before the dry run.
-7. Revert test 1. The earlier text returns.
+| Test                                        | Expected                    | Result                                                                                                             |
+| ------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| 1. Change the text of a component           | It appears in the org       | Passed with pull requests 5, 7, 8 and 18                                                                           |
+| 2. Close a pull request without merging     | The org does not change     | Passed with eight pull requests                                                                                    |
+| 3. Merge a component that fails the dry run | The org does not change     | Passed, commit `56df43b`. Message: "The dry run failed. Salesforce was not changed."                               |
+| 4. Merge a documentation change             | No deployment starts        | Passed, commit `72e1c58`                                                                                           |
+| 5. Merge a component with a failing test    | Nothing is deployed         | Passed, commit `a159fa5`. The job with the Salesforce key did not start                                            |
+| 6. Set a wrong expected org ID              | It stops before the dry run | Passed with pull request 14. Message: "Signed in to an unexpected org". The Build tab showed **Deployment failed** |
+| 7. Revert test 1                            | The earlier text returns    | Passed, commit `e795242`                                                                                           |
+| 8. Merge Apex that fails its own test       | The org does not change     | Passed, commit `b3935fd`. The message names the two failed tests                                                   |
+
+**Apex.** Pull requests also check the syntax of Apex classes and triggers, without access to Salesforce. Everything else about Apex, including its tests, is checked by the dry run after the merge. If that fails, Salesforce stays as it was, and the message names the class and the line.
+
+**After a failure.** The next merge also delivers everything since the last successful deployment. So a merge with an error blocks later ones until the error is corrected or reverted.
+
+The changes made for tests 3, 5, 6 and 8 were undone afterwards. Pull request 8 also deployed a Lightning page. The plan and comparison logic has 6/6 local tests.
 
 ## Undoing a deployment
 

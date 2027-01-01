@@ -41,6 +41,9 @@
         <p lwc:if={project.problem} class="problem" role="alert">
           {project.problem}
         </p>
+        <p lwc:if={project.notice} class="muted" role="status">
+          {project.notice}
+        </p>
         <div class="actions">
           <lightning-button
             variant="brand"

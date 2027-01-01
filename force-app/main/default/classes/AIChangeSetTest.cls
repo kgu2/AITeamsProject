@@ -134,7 +134,14 @@ private class AIChangeSetTest {
         'new.png',
         'a\\b.md',
         'a./b.md',
-        'src/secret.txt'
+        'src/secret.txt',
+        'AGENTS.md',
+        'docs/agents.md',
+        'package.json',
+        'package-lock.json',
+        'sfdx-project.json',
+        'eslint.config.js',
+        'jest.config.js'
       }
     )
       invalid(proposal(file(path, 'new')));

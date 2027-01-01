@@ -126,6 +126,8 @@ public with sharing class AIExecutionContext {
       AIExecutionContext.class
     );
   }
+  // Working copies of run state. AIFileCleanup may remove superseded ones.
+  public static final String STATE_TITLE = 'Run state';
   public static Id saveVersion(Id parent, String content) {
     return saveVersion(parent, content, 'Workflow artifact', 'workflow.txt');
   }
@@ -159,7 +161,14 @@ public with sharing class AIExecutionContext {
     if (source == null || source.length() <= 120000)
       return source;
     return JSON.serialize(
-      new Map<String, Id>{ 'contentVersionId' => saveVersion(parent, source) }
+      new Map<String, Id>{
+        'contentVersionId' => saveVersion(
+          parent,
+          source,
+          STATE_TITLE,
+          'run-state.txt'
+        )
+      }
     );
   }
   public static String restore(String source) {

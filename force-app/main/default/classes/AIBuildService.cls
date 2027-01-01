@@ -36,12 +36,27 @@ public with sharing class AIBuildService {
       result.put(w.Workflow_Key__c.toLowerCase(), w.Id);
     return result;
   }
-  private static String problem(AI_Project__c p, Map<String, Id> workflows) {
+  private static String problem(
+    AI_Project__c p,
+    Map<String, Id> workflows,
+    AIUsageBudget.Usage month
+  ) {
     if (!workflows.containsKey(p.Build_Workflow_Key__c.toLowerCase()))
       return 'The workflow for this project is not available. Ask your administrator to check it.';
     if (p.GitHub_Enabled__c && p.GitHub_Connection_Status__c != 'Connected')
       return 'This project is not connected to GitHub. Ask your administrator to test the connection.';
+    if (AIUsageBudget.spent(month))
+      return AIUsageBudget.SPENT;
     return null;
+  }
+  private static String notice(AIUsageBudget.Usage month) {
+    return month == null ||
+      month.percent() < AIUsageBudget.WARN_PERCENT ||
+      AIUsageBudget.spent(month)
+      ? null
+      : 'This project has used ' +
+        month.percent() +
+        '% of its token budget for this month. New builds stop when it is used up.';
   }
   public static Map<String, Object> home() {
     List<AI_Project__c> projects = [
@@ -58,6 +73,9 @@ public with sharing class AIBuildService {
       LIMIT 50
     ];
     Map<String, Id> workflows = published(projects);
+    Map<Id, AIUsageBudget.Usage> budgets = AIUsageBudget.read(
+      new Map<Id, AI_Project__c>(projects).keySet()
+    );
     List<Object> choices = new List<Object>();
     Set<String> keys = new Set<String>();
     for (AI_Project__c p : projects) {
@@ -66,7 +84,8 @@ public with sharing class AIBuildService {
         new Map<String, Object>{
           'id' => p.Id,
           'name' => p.Name,
-          'problem' => problem(p, workflows)
+          'problem' => problem(p, workflows, budgets.get(p.Id)),
+          'notice' => notice(budgets.get(p.Id))
         }
       );
     }
@@ -122,7 +141,11 @@ public with sharing class AIBuildService {
     if (projects.isEmpty())
       throw new BuildException('Choose an available project.');
     Map<String, Id> workflows = published(projects);
-    String issue = problem(projects[0], workflows);
+    String issue = problem(
+      projects[0],
+      workflows,
+      AIUsageBudget.read(projectId)
+    );
     if (issue != null)
       throw new BuildException(issue);
     Map<String, Object> saved = AIRequirementService.saveDraft(
@@ -447,6 +470,11 @@ public with sharing class AIBuildService {
       return new List<String>{
         'A connected service refused access.',
         'Ask your administrator to check the connection.'
+      };
+    if (code == AIUsageBudget.CODE || detail == AIUsageBudget.SPENT)
+      return new List<String>{
+        'This project has used its token budget for this month.',
+        'Ask your administrator to raise it, or wait until next month.'
       };
     if (
       detail.containsIgnoreCase('token budget') ||

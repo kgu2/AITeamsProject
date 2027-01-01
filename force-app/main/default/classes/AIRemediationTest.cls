@@ -82,6 +82,11 @@ private class AIRemediationTest {
       }
       if (url.contains('/pulls'))
         return pulls.respond(req);
+      // A pending check must never be a reason to stop the repair.
+      if (mode == 'analysis' && url.startsWith('callout:OpenAI'))
+        Assert.isTrue(
+          req.getBody().contains('never a reason for HUMAN_REQUIRED')
+        );
       res = ci.respond(req);
       if (mode == 'developer') {
         if (url.contains('/git/trees/'))

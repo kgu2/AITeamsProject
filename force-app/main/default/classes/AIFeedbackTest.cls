@@ -341,6 +341,12 @@ public class AIFeedbackTest {
       )
       .get('feedback');
     Assert.areEqual(1, view.get('remaining'));
+    // A typed state would reach the browser without its fields.
+    Map<String, Object> state = (Map<String, Object>) view.get('state');
+    Assert.isNotNull(
+      ((Map<String, Object>) ((List<Object>) state.get('history'))[0])
+        .get('results')
+    );
     AIFeedback.assertCurrent(c);
     AI_Approval__c gate = pending(run);
     AIApprovalReview dto = AIApprovalController.review(gate.Step_Run__c);

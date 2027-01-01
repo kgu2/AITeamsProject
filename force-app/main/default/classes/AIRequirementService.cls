@@ -174,6 +174,8 @@ public with sharing class AIRequirementService {
         throw e;
       // Only relay fixed project validation messages, never raw DML or callout diagnostics.
       if (e instanceof AIExecutionContext.ExecutionException) {
+        if (e.getMessage() == AIUsageBudget.SPENT)
+          throw new InvalidRequestException(AIUsageBudget.SPENT);
         if (
           e.getMessage() ==
           'Select an AI Project for agents with repository tools.'

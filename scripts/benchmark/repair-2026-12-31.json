@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "measured": "2027-01-01T01:44:03.024Z",
+  "results": [
+    {
+      "id": "B04",
+      "kind": "new",
+      "run": "RUN-000058",
+      "status": "Completed",
+      "success": true,
+      "humanFixes": 0,
+      "missing": [],
+      "failedChecks": 1,
+      "secondAttempts": 0,
+      "tokens": 276791,
+      "minutes": 18,
+      "error": "CI_GATE_FAILED"
+    },
+    {
+      "id": "B06",
+      "kind": "new",
+      "run": "RUN-000059",
+      "status": "Completed",
+      "success": true,
+      "humanFixes": 0,
+      "missing": [],
+      "failedChecks": 1,
+      "secondAttempts": 0,
+      "tokens": 266181,
+      "minutes": 12.8,
+      "error": "CI_GATE_FAILED"
+    }
+  ]
+}

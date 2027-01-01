@@ -109,7 +109,8 @@ public with sharing class AIProjectGitHubService {
             new List<Object>{
               p.Id,
               config(p),
-              p.SystemModstamp,
+              // Only settings that affect a run. A new name or budget must not stop it.
+              AICiConfig.read(p.Id),
               p.GitHub_Connection_Status__c,
               p.GitHub_Last_Connection_Check__c,
               p.GitHub_Default_Branch__c
@@ -121,7 +122,7 @@ public with sharing class AIProjectGitHubService {
   }
   private static AI_Project__c read(Id recordId, Boolean lockRow) {
     String query =
-      'SELECT Id,SystemModstamp,GitHub_Owner__c,GitHub_Repository__c,GitHub_Enabled__c,GitHub_Target_Branch__c,GitHub_Default_Branch__c,GitHub_Repository_URL__c,GitHub_Last_Connection_Check__c,GitHub_Connection_Status__c FROM AI_Project__c WHERE Id=:recordId' +
+      'SELECT Id,GitHub_Owner__c,GitHub_Repository__c,GitHub_Enabled__c,GitHub_Target_Branch__c,GitHub_Default_Branch__c,GitHub_Repository_URL__c,GitHub_Last_Connection_Check__c,GitHub_Connection_Status__c FROM AI_Project__c WHERE Id=:recordId' +
       (lockRow ? ' FOR UPDATE' : '');
     List<AI_Project__c> rows = Database.queryWithBinds(
       query,
