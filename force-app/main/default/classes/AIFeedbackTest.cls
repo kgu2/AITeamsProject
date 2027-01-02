@@ -7,9 +7,8 @@ public class AIFeedbackTest {
     '{"id":"design","type":"agent","agentKey":"solution_architect","transitions":{"success":"designReview","failure":"failed"}},' +
     '{"id":"designReview","type":"approval","label":"Design review","config":{"assignment":"runInitiator","instructions":"Check design","feedbackTargets":{"design":"design","requirement":"ba"}},"transitions":{"approved":"dev"}},' +
     '{"id":"dev","type":"agent","agentKey":"developer","config":{"feedbackTargets":{"design":"design"}},"transitions":{"success":"inspect","failure":"failed"}},' +
-    '{"id":"inspect","type":"runAutomatedTests","config":{"inspect":true,"changeSetSourceNodeId":"dev","mode":"DISPATCH_WORKFLOW","correlation":true,"validation":"syntax,unit","autoDebug":true},"transitions":{"success":"qa"}},' +
-    '{"id":"qa","type":"agent","agentKey":"qa_engineer","transitions":{"success":"verify","failure":"failed"}},' +
-    '{"id":"verify","type":"runAutomatedTests","config":{"qaSourceNodeId":"qa","inspect":true,"mode":"DISPATCH_WORKFLOW","correlation":true,"validation":"syntax","feedbackTargets":{"implementation":"dev"}},"transitions":{"success":"review"}},' +
+    '{"id":"inspect","type":"runAutomatedTests","config":{"inspect":true,"changeSetSourceNodeId":"dev","mode":"DISPATCH_WORKFLOW","correlation":true,"validation":"syntax,unit","repairs":1},"transitions":{"success":"qa"}},' +
+    '{"id":"qa","type":"agent","agentKey":"qa_engineer","transitions":{"success":"review","failure":"failed"}},' +
     '{"id":"review","type":"agent","agentKey":"code_reviewer","config":{"feedbackTargets":{"implementation":"dev","design":"design"}},"transitions":{"success":"approve","failure":"failed"}},' +
     '{"id":"approve","type":"approval","label":"Final review","config":{"assignment":"runInitiator","instructions":"Check evidence","changeSetSourceNodeId":"dev","maxRevisions":2,"feedbackTargets":{"implementation":"dev","design":"design","requirement":"ba"}},"transitions":{"approved":"done"}},' +
     '{"id":"done","type":"end","outcome":"Completed"},{"id":"failed","type":"end","outcome":"Failed"}]}';
@@ -33,8 +32,8 @@ public class AIFeedbackTest {
         .substringBefore('\n');
       if (revising) {
         Assert.isTrue(raw.contains('Revision cycle data (untrusted)'), role);
-        if (role == 'DEV' && !correcting)
-          Assert.isTrue(raw.contains('previousImplementation'));
+        if (role == 'DEV')
+          Assert.areEqual(!correcting, raw.contains('previousImplementation'));
       }
       if (clarified)
         Assert.isTrue(raw.contains('Keep the export numeric'));
@@ -50,9 +49,7 @@ public class AIFeedbackTest {
       if (role == 'REVIEW') {
         Assert.isTrue(raw.contains('agentops_review_v1'));
         text = review(mode);
-      } else if (role == 'QA')
-        text = AIQualityGateTest.plan();
-      else if (role == 'DEV')
+      } else if (role == 'DEV')
         text = mode == 'scope' ||
           mode == 'details'
           ? '{"schemaVersion":"1","changeSetId":"demo","summary":"Which module owns this?","tests":"None","limitations":"' +
@@ -94,8 +91,10 @@ public class AIFeedbackTest {
     // Blocking findings must win over an approving recommendation.
     r.recommendation = mode == 'conflict' ? 'REQUEST_CHANGES' : 'APPROVE';
     r.findings = new List<AIFeedback.Item>();
-    if (mode == 'block')
+    if (mode == 'block' || mode == 'other')
       r.findings.add(finding('implementation', true));
+    if (mode == 'other')
+      r.findings[0].issue = 'Export has no name';
     if (mode == 'design' || mode == 'requirement')
       r.findings.add(finding(mode, true));
     if (mode == 'minor' || mode == 'block')
@@ -111,6 +110,14 @@ public class AIFeedbackTest {
   }
   private static AIExecutionContext load(Id run) {
     return AIExecutionContext.load(AIRunService.state(run));
+  }
+  // Completed implementations, including the replaced ones.
+  private static Integer versions(Id run) {
+    return [
+      SELECT COUNT()
+      FROM AI_Step_Run__c
+      WHERE Run__c = :run AND Node_Key__c = 'dev' AND Status__c = 'Completed'
+    ];
   }
   private static Id onlyRun() {
     return [SELECT Id FROM AI_Run__c LIMIT 1].Id;
@@ -136,22 +143,22 @@ public class AIFeedbackTest {
       AIExecutionContext c = load(run);
       Mock api = new Mock();
       api.report = c.ci;
-      if (c.debugging?.latest()?.responseId != null)
-        api.candidate = AIRemediation.file(c.debugging.latest().responseId);
-      List<String> parts = action.split('=');
-      api.mode = parts[0];
-      if (parts.size() > 1)
-        api.observed = parts[1];
-      api.attempt =
-        (c.debugging?.history.size() ?? 0) +
-        (c.feedback?.history.size() ?? 0) +
-        1;
+      if (c.outputs.containsKey('dev'))
+        api.candidate = JSON.serialize(
+          ((AIChangeSet.Artifact) JSON.deserialize(
+              c.getOutput('dev'),
+              AIChangeSet.Artifact.class
+            ))
+            .proposal
+        );
+      api.mode = action;
+      api.attempt = versions(run) + (c.feedback?.history.size() ?? 0) + 1;
       AIFeedback.Cycle open = c.feedback?.open();
       api.revising =
         open != null &&
         (c.currentNode == open.target ||
         c.currentNode == c.feedback.producer);
-      api.correcting = c.debugging?.latest()?.status == 'Failed';
+      api.correcting = c.revision != null;
       api.clarified =
         open?.clarification != null &&
         c.workflow.getNode(c.currentNode).type == 'agent';
@@ -182,29 +189,26 @@ public class AIFeedbackTest {
       turn(run, action, clock);
     }
   }
-  public static List<String> build(String last) {
+  // The Developer writes the change, then GitHub applies and tests it.
+  public static List<String> build(String tests) {
     return new List<String>{
       'success',
       'success',
       'success',
-      last,
+      'success',
       'prepare',
       'dispatch',
       'success',
       'prepare',
       'dispatch',
-      'success'
+      tests
     };
   }
-  public static List<String> quality() {
-    return new List<String>{
-      'success',
-      'success',
-      'success',
-      'success',
-      'prepare',
-      'dispatch'
-    };
+  // The same, followed by the QA Engineer. The Code Reviewer is next.
+  public static List<String> tested() {
+    List<String> steps = build('success');
+    steps.add('success');
+    return steps;
   }
   private static void agent(String key, String role, String prompt) {
     Boolean dev = key == 'developer';
@@ -216,12 +220,12 @@ public class AIFeedbackTest {
       Is_Active__c = true,
       System_Prompt__c = prompt,
       Output_Format__c = dev ? 'GitHub Change Set' : null,
-      Tool_Configuration__c = dev || key == 'qa_engineer'
+      Tool_Configuration__c = dev
         ? '["github_read_file","github_get_repository_tree"]'
         : null
     );
   }
-  // Every test starts with a validated implementation and a dispatched QA run.
+  // Every test starts with a tested implementation that waits for its review.
   @TestSetup
   static void setup() {
     seed(GRAPH, null);
@@ -237,13 +241,12 @@ public class AIFeedbackTest {
       AI_Workflow__c w = AIWorkflowTest.draft();
       w.Definition_JSON__c = graph;
       w.Max_Steps__c = 150;
-      AIWorkspaceInspectionTest.begin(w, 'Return one | probe.js | [] | 1');
+      AIWorkspaceInspectionTest.begin(w, 'Return one');
       clock = 0;
       play(
         new List<String>{ 'success', 'success', 'decide:approve::Approved' }
       );
-      play(build('success'));
-      play(quality());
+      play(tested());
       if (remaining != null)
         play(remaining);
       Test.stopTest();
@@ -264,19 +267,17 @@ public class AIFeedbackTest {
     ];
   }
 
-  // Developer passes, QA fails, Developer revises, QA passes, the reviewer
-  // blocks, Developer revises again and every dependent check runs again.
+  // The reviewer blocks twice. Each time the Developer revises and every
+  // dependent check runs again.
   @IsTest
   static void completeLoop() {
     Id run = onlyRun();
     Test.startTest();
-    play(new List<String>{ 'failure' });
-    play(build('success'));
-    play(quality());
-    play(new List<String>{ 'success', 'block' });
-    play(build('success'));
-    play(quality());
-    play(new List<String>{ 'success', 'minor' });
+    play(new List<String>{ 'block' });
+    play(tested());
+    play(new List<String>{ 'other' });
+    play(tested());
+    play(new List<String>{ 'minor' });
     Test.stopTest();
     AIExecutionContext c = load(run);
     AIFeedback.State s = c.feedback;
@@ -286,31 +287,38 @@ public class AIFeedbackTest {
       JSON.serialize(s)
     );
     Assert.areEqual(2, s.revisions);
-    Assert.areEqual(0, c.debugging.revisions);
-    Assert.areEqual(3, c.debugging.history.size());
-    AIFeedback.Cycle qa = s.history[0], review = s.history[1];
-    Assert.areEqual(qa.firstSequence, sequence(qa.results[0].stepId));
-    Assert.areEqual(review.firstSequence, sequence(review.results[0].stepId));
-    Assert.areEqual('QA', qa.kind);
-    Assert.areEqual('Review', review.kind);
-    Assert.areEqual('Resolved', qa.outcome);
-    Assert.areEqual('Resolved', review.outcome);
-    Assert.areEqual('dev', review.target);
-    Assert.areEqual(1, review.defects.size());
-    Assert.areEqual(qa.revised.patchVersion, review.previous.patchVersion);
-    Assert.areNotEqual(qa.previous.patchVersion, qa.revised.patchVersion);
-    Assert.areEqual(c.debugging.verifiedVersion, review.revised.patchVersion);
-    Assert.areEqual('Return 5', review.explanation);
+    Assert.areEqual(3, versions(run));
+    AIFeedback.Cycle first = s.history[0], second = s.history[1];
+    Assert.areEqual(first.firstSequence, sequence(first.results[0].stepId));
+    Assert.areEqual(second.firstSequence, sequence(second.results[0].stepId));
+    Assert.areEqual('Review', first.kind);
+    Assert.areEqual('Unresolved', first.outcome);
+    Assert.areEqual('Resolved', second.outcome);
+    Assert.areEqual('dev', second.target);
+    Assert.areEqual(1, second.defects.size());
+    Assert.areEqual(
+      first.revised.proposalVersion,
+      second.previous.proposalVersion
+    );
+    Assert.areNotEqual(
+      first.previous.proposalVersion,
+      first.revised.proposalVersion
+    );
+    Assert.areEqual(
+      c.outputs.get('dev').versionId,
+      second.revised.proposalVersion
+    );
+    Assert.areEqual('Return 5', second.explanation);
     for (AIFeedback.Cycle y : s.history)
       Assert.isTrue(
-        y.invalidated.containsKey('verify') &&
+        y.invalidated.containsKey('review') &&
           y.invalidated.containsKey('inspect') &&
           !y.invalidated.containsKey('designReview'),
         JSON.serialize(y)
       );
-    Assert.isTrue(review.invalidated.containsKey('review'));
     Assert.isTrue(
-      AIDebugCycle.read(qa.feedbackVersion, qa.feedbackHash).contains('TC1')
+      AIRemediation.file(first.feedbackVersion, first.feedbackHash)
+        .contains('Export is mutable')
     );
     // History keeps every run, report and decision.
     Assert.areEqual(
@@ -318,21 +326,21 @@ public class AIFeedbackTest {
       [
         SELECT COUNT()
         FROM AI_Step_Run__c
-        WHERE Run__c = :run AND Node_Key__c = 'verify'
+        WHERE Run__c = :run AND Node_Key__c = 'inspect'
       ]
     );
-    AI_Step_Run__c failed = stepFor(run, 'verify', 0);
-    Assert.areEqual('Failed', failed.Status__c);
-    Assert.areEqual(failed.Id, qa.sourceStep);
     Assert.isTrue(
-      AICiGate.view(run, failed.Id, false).contains('unexpected value')
+      AICiGate.view(run, stepFor(run, 'inspect', 0).Id, false)
+        .contains('"validation"')
     );
+    AI_Step_Run__c replaced = stepFor(run, 'review', 0);
+    Assert.areEqual(replaced.Id, first.sourceStep);
     Assert.areEqual(
       true,
-      AIRunMonitoringService.inspect(run, failed.Id).get('superseded')
+      AIRunMonitoringService.inspect(run, replaced.Id).get('superseded')
     );
     Assert.isNull(
-      AIRunMonitoringService.inspect(run, c.outputs.get('verify').stepId)
+      AIRunMonitoringService.inspect(run, c.outputs.get('review').stepId)
         .get('superseded')
     );
     Map<String, Object> view = (Map<String, Object>) AIRunMonitoringService.detail(
@@ -367,9 +375,10 @@ public class AIFeedbackTest {
     );
     Assert.areEqual(1, bound.reviews.size());
     AIFeedback.verifyApproval(bound);
-    bound.verifiedPatch = qa.previous.patchVersion;
+    String digest = bound.digest;
+    bound.digest = first.previous.proposalHash;
     rejects(bound, 'STALE_REVIEW');
-    bound.verifiedPatch = null;
+    bound.digest = digest;
     AIExecutionContext.NodeOutput stale = (AIExecutionContext.NodeOutput) JSON.deserialize(
       JSON.serialize(
         ((Map<String, Object>) JSON.deserializeUntyped(
@@ -383,7 +392,7 @@ public class AIFeedbackTest {
       String.valueOf(stale.versionId) => stale.digest
     };
     rejects(bound, 'STALE_REVIEW');
-    c.outputs.get('dev').stepId = failed.Id;
+    c.outputs.get('dev').stepId = replaced.Id;
     try {
       AIFeedback.assertCurrent(c);
       Assert.fail();
@@ -414,7 +423,7 @@ public class AIFeedbackTest {
   static void humanChanges() {
     Id run = onlyRun();
     Test.startTest();
-    play(new List<String>{ 'success', 'minor' });
+    play(new List<String>{ 'minor' });
     Test.stopTest();
     AIWorkflowDispatcher.simulate = true;
     AI_Approval__c gate = pending(run);
@@ -460,10 +469,9 @@ public class AIFeedbackTest {
     Assert.areEqual(gate.Id, y.approvalId);
     Assert.areEqual(reviewed, y.invalidated.get('dev'));
     Assert.isTrue(c.outputs.containsKey('designReview'));
-    Assert.isNull(c.qa.outcome);
-    Assert.isNull(c.debugging.verifiedVersion);
+    Assert.isFalse(c.outputs.containsKey('inspect'));
     Assert.isTrue(
-      AIDebugCycle.read(y.feedbackVersion, y.feedbackHash)
+      AIRemediation.file(y.feedbackVersion, y.feedbackHash)
         .contains('Freeze export')
     );
     AIApprovalReview dto = AIApprovalController.review(gate.Step_Run__c);
@@ -480,7 +488,6 @@ public class AIFeedbackTest {
     play(
       new List<String>{
         'success',
-        'success',
         'decide:requestChanges:design:Use a frozen export',
         'success',
         'decide:approve::Approved again'
@@ -495,8 +502,8 @@ public class AIFeedbackTest {
     Assert.areNotEqual(y.prior.stepId, y.deliverable.stepId);
     Assert.isTrue(y.invalidated.containsKey('designReview'));
     Assert.isFalse(y.invalidated.containsKey('ba'));
-    Assert.areEqual('Verified', c.debugging.latest().status);
-    Assert.areEqual(1, c.debugging.baseline);
+    Assert.areEqual(AIPrecheck.PASSED, c.precheck.status);
+    Assert.areEqual(2, versions(run));
     // Monitoring labels start with the revised step, not the deciding gate.
     Assert.areEqual(y.firstSequence, sequence(y.deliverable.stepId));
     Assert.areEqual(
@@ -512,7 +519,7 @@ public class AIFeedbackTest {
   static void designEscalation() {
     Id run = onlyRun();
     Test.startTest();
-    play(new List<String>{ 'success', 'design', 'success' });
+    play(new List<String>{ 'design', 'success' });
     Test.stopTest();
     AIExecutionContext c = load(run);
     // The earlier approval cannot authorize the revised design.
@@ -537,9 +544,7 @@ public class AIFeedbackTest {
   static void developerEscalation() {
     Id run = onlyRun();
     Test.startTest();
-    play(
-      new List<String>{ 'failure', 'success', 'success', 'success', 'scope' }
-    );
+    play(new List<String>{ 'block', 'success', 'success', 'success', 'scope' });
     Test.stopTest();
     AIExecutionContext c = load(run);
     Assert.areEqual('design', c.currentNode, JSON.serialize(c.feedback));
@@ -556,7 +561,7 @@ public class AIFeedbackTest {
   static void clarification() {
     Id run = onlyRun();
     Test.startTest();
-    play(new List<String>{ 'success', 'requirement' });
+    play(new List<String>{ 'requirement' });
     Test.stopTest();
     AI_Approval__c gate = pending(run);
     Assert.areEqual('designReview', gate.Step_Run__r.Node_Key__c);
@@ -582,13 +587,12 @@ public class AIFeedbackTest {
     request.instructions = '';
     AIFeedback.prompt(c, c.workflow.getNode('dev'), request);
     Assert.isTrue(request.prompt.contains('Keep the export numeric'));
-    Assert.isTrue(request.prompt.contains('qaEvidence'));
-    Assert.isTrue(request.prompt.contains('validationEvidence'));
+    Assert.isTrue(request.prompt.contains('previousImplementation'));
   }
   @IsTest
   static void conflict() {
     Test.startTest();
-    play(new List<String>{ 'success', 'conflict' });
+    play(new List<String>{ 'conflict' });
     Test.stopTest();
     AI_Approval__c gate = pending(onlyRun());
     Assert.areEqual('designReview', gate.Step_Run__r.Node_Key__c);
@@ -601,13 +605,11 @@ public class AIFeedbackTest {
   static void repeatedDefect() {
     Id run = onlyRun();
     Test.startTest();
-    play(new List<String>{ 'failure' });
-    play(build('success'));
-    play(quality());
-    play(new List<String>{ 'failure=3' });
-    play(build('success'));
-    play(quality());
-    play(new List<String>{ 'failure=3' });
+    play(new List<String>{ 'block' });
+    play(tested());
+    play(new List<String>{ 'other' });
+    play(tested());
+    play(new List<String>{ 'other' });
     Test.stopTest();
     AIExecutionContext c = load(run);
     Assert.areEqual('Failed', AIRunService.state(run).Status__c);
@@ -625,42 +627,37 @@ public class AIFeedbackTest {
   static void identicalImplementation() {
     Id run = onlyRun();
     Test.startTest();
-    play(
-      new List<String>{ 'failure', 'success', 'success', 'success', 'same' }
-    );
+    play(new List<String>{ 'block', 'success', 'success', 'success', 'same' });
     Test.stopTest();
     AIExecutionContext c = load(run);
     Assert.areEqual('Failed', AIRunService.state(run).Status__c);
-    Assert.areEqual('REPEATED_CORRECTION', c.feedback.reason);
+    Assert.areEqual('IDENTICAL_REVISION', c.feedback.reason);
     Assert.areEqual('Stopped', c.feedback.latest().outcome);
   }
-  // Self-correction inside a feedback cycle keeps its own allowance.
+  // Failed tests inside a feedback cycle use the allowance of the tests.
   @IsTest
-  static void nestedCorrection() {
+  static void failedTestsInsideACycle() {
     Id run = onlyRun();
-    List<String> first = build('success');
-    first.set(9, 'failure');
     Test.startTest();
-    play(new List<String>{ 'failure' });
-    play(first);
+    play(new List<String>{ 'block' });
+    play(build('failure'));
     play(build('success'));
     Test.stopTest();
     AIExecutionContext c = load(run);
-    Assert.areEqual('qa', c.currentNode, JSON.serialize(c.debugging));
-    Assert.areEqual(1, c.debugging.revisions);
-    Assert.areEqual(1, c.debugging.reopened);
+    Assert.areEqual('qa', c.currentNode, JSON.serialize(c.feedback));
     Assert.areEqual(1, c.feedback.revisions);
-    Assert.areEqual(3, c.debugging.history.size());
+    Assert.areEqual(3, versions(run));
+    Assert.areEqual(AIPrecheck.PASSED, c.precheck.status);
     Assert.areEqual(
-      c.debugging.verifiedVersion,
-      c.feedback.latest().revised.patchVersion
+      c.outputs.get('dev').versionId,
+      c.feedback.latest().revised.proposalVersion
     );
   }
   @IsTest
   static void recoveryAndCancellation() {
     Id run = onlyRun();
     Test.startTest();
-    play(new List<String>{ 'failure' });
+    play(new List<String>{ 'block' });
     Test.stopTest();
     AIExecutionContext before = load(run);
     AIWorkflowDispatcher.simulate = true;
@@ -685,25 +682,11 @@ public class AIFeedbackTest {
     Assert.areEqual(1, load(run).feedback.history.size());
   }
 
-  private static AINodeResult observe(AIExecutionContext c, String status) {
-    c.currentNode = 'verify';
-    c.ci.execution = new AIWorkspaceInspection.Result();
-    c.ci.execution.errorCode = 'VALIDATION_FAILED';
-    c.ci.execution.validation = new AIWorkspaceValidation.Evidence();
-    AIWorkspaceValidation.Operation op = new AIWorkspaceValidation.Operation();
-    op.operation = 'qa1';
-    op.status = status;
-    op.exitCode = status == 'failed' ? 1 : null;
-    op.stdout = '2';
-    op.stderr = '';
-    op.truncated = false;
-    c.ci.execution.validation.operations = new List<AIWorkspaceValidation.Operation>{
-      op
-    };
-    c.qa.outcome = 'Failed';
-    c.qa.assessment.cases[0].defect = 'Wrong value';
-    c.qa.assessment.cases[0].actual = '2';
-    AINodeResult r = AINodeResult.failure('Independent QA Failed.', true);
+  // The reviewer reports a blocking finding.
+  private static AINodeResult blocked(AIExecutionContext c) {
+    c.currentNode = 'review';
+    c.feedback.review = AIFeedback.parse(review('block'));
+    AINodeResult r = new AINodeResult('success');
     r.output.stepId = c.outputs.get('dev').stepId;
     return r;
   }
@@ -722,62 +705,42 @@ public class AIFeedbackTest {
   @IsTest
   static void limits() {
     Id run = onlyRun();
-    // Infrastructure and unsupported results are never implementation defects.
-    for (
-      String status : new List<String>{
-        'timeout',
-        'unsupported',
-        'skipped',
-        'infrastructure'
-      }
-    ) {
-      AIExecutionContext c = load(run);
-      stops(c, observe(c, status), 'QA_NOT_ROUTABLE_' + status.toUpperCase());
-    }
     AIExecutionContext c = load(run);
-    AINodeResult r = observe(c, 'failed');
-    c.ci.execution.validation.operations[0].stderr = 'Cannot find module x';
-    stops(c, r, 'QA_NOT_ROUTABLE_MISSING_DEPENDENCY_OR_CONFIGURATION');
-    c = load(run);
-    r = observe(c, 'failed');
-    c.qa.outcome = 'Blocked';
-    stops(c, r, 'QA_BLOCKED');
-    c = load(run);
-    r = observe(c, 'failed');
+    AINodeResult r = blocked(c);
     c.feedback.revisions = 3;
     stops(c, r, 'REVISION_LIMIT');
     c = load(run);
-    r = observe(c, 'failed');
-    c.feedback.agentRuns = 23;
+    r = blocked(c);
+    c.feedback.agentRuns = 22;
     stops(c, r, 'EXECUTION_BUDGET');
     c = load(run);
-    r = observe(c, 'failed');
-    c.feedback.externalRuns = 18;
+    r = blocked(c);
+    c.feedback.externalRuns = 19;
     stops(c, r, 'EXECUTION_BUDGET');
     c = load(run);
-    r = observe(c, 'failed');
+    r = blocked(c);
     c.totalTokens = c.maxTokens;
     stops(c, r, 'EXECUTION_BUDGET');
     c = load(run);
-    r = observe(c, 'failed');
+    r = blocked(c);
     c.sequence = 146;
     stops(c, r, 'STEP_LIMIT');
     // A cancelled run records the reason and never routes.
     c = load(run);
-    r = observe(c, 'failed');
+    r = blocked(c);
     AIFeedback.record(c, r, true);
     Assert.areEqual('CANCELLED', c.feedback.reason);
     Assert.areEqual(0, c.feedback.history.size());
     // An unavailable target pauses at the nearest completed approval.
     c = load(run);
-    r = observe(c, 'failed');
+    r = blocked(c);
     c.outputs.get('dev').outcome = 'failure';
     AIFeedback.record(c, r, false);
     Assert.areEqual('INVALID_TARGET', c.feedback.latest().reason);
     Assert.areEqual('designReview', r.nextNode);
     Assert.isFalse(r.fatal);
     c = load(run);
-    r = observe(c, 'failed');
+    r = blocked(c);
     c.outputs.get('dev').outcome = 'failure';
     c.outputs.get('designReview').outcome = 'pending';
     stops(c, r, 'INVALID_TARGET');
@@ -796,32 +759,7 @@ public class AIFeedbackTest {
     } catch (AIChangeSet.InvalidException e) {
       Assert.areEqual('EXECUTION_BUDGET', e.getMessage());
     }
-    Assert.areEqual(3, load(run).feedback.externalRuns);
-  }
-  @IsTest
-  static void requiredCheckAndRetest() {
-    AIExecutionContext c = load(onlyRun());
-    AINodeResult r = observe(c, 'failed');
-    AIWorkspaceValidation.Operation op = new AIWorkspaceValidation.Operation();
-    op.operation = 'syntax';
-    op.status = 'failed';
-    op.exitCode = 1;
-    op.stdout = '';
-    op.stderr = 'probe.js: unexpected token';
-    op.truncated = false;
-    c.ci.execution.validation.operations.add(op);
-    c.qa.assessment.cases[0].supplemental = true;
-    c.qa.assessment.cases[0].inputJson = '[-1]';
-    AIFeedback.record(c, r, false);
-    Assert.areEqual('dev', r.nextNode);
-    Assert.areEqual(2, c.feedback.latest().defects.size());
-    // Failed additional cases are added to the next plan if QA drops them.
-    c.outputs.put('dev', load(c.runId).outputs.get('dev'));
-    AIQualityGate.Assessment a = new AIQualityGate.Assessment();
-    AIQualityGate.generate(c, a, AIQualityGateTest.plan());
-    Assert.areEqual(2, a.cases.size());
-    Assert.areEqual('[-1]', a.cases[1].inputJson);
-    Assert.areEqual('TC2', a.cases[1].caseId);
+    Assert.areEqual(2, load(run).feedback.externalRuns);
   }
   @IsTest
   static void reviewContract() {
@@ -896,18 +834,22 @@ public class AIFeedbackTest {
       AIWorkflowValidator.validate(w).isValid,
       JSON.serialize(AIWorkflowValidator.validate(w).errors)
     );
-    String verify = '"validation":"syntax","feedbackTargets":{"implementation":"dev"}';
+    String routes = '{"implementation":"dev","design":"design"}},"transitions":{"success":"approve"';
     for (
       String bad : new List<String>{
         GRAPH.replace('"maxFeedbackCycles":3', '"maxFeedbackCycles":0'),
         GRAPH.replace('"maxFeedbackCycles":3', '"maxAgentRuns":"many"'),
         GRAPH.replace('"maxRevisions":2', '"maxRevisions":11'),
         GRAPH.replace('"maxRevisions":2', '"allowRevision":true'),
-        GRAPH.replace(verify, '"validation":"syntax","feedbackTargets":{}'),
-        GRAPH.replace(verify, verify.replace('"dev"', '"missing"')),
-        GRAPH.replace(verify, verify.replace('"dev"', '"design"')),
-        GRAPH.replace(verify, verify.replace('implementation', 'design')),
-        GRAPH.replace(verify, verify.replace('implementation', 'deploy')),
+        GRAPH.replace(routes, routes.substringAfter('}').replace('}', '{}}')),
+        GRAPH.replace(routes, routes.replace('"dev"', '"missing"')),
+        GRAPH.replace(routes, routes.replace('"dev"', '"design"')),
+        GRAPH.replace(routes, routes.replace('implementation', 'deploy')),
+        // Only people and agents send work back, never the tests.
+        GRAPH.replace(
+          '"repairs":1',
+          '"repairs":1,"feedbackTargets":{"implementation":"dev"}'
+        ),
         GRAPH.replace(
           '"config":{"feedbackTargets":{"design":"design"}}',
           '"config":{"feedbackTargets":{"design":"review"}}'

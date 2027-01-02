@@ -31,9 +31,6 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       repositoryId,
       stamp;
     public String workflowNotice;
-    public Id verifiedPatch, validationReport;
-    public Id qaReport;
-    public String qaHash;
     // Feedback runs. Reviewed File versions and the approved upstream lineage.
     public Map<String, String> reviews;
     public String basis;
@@ -42,7 +39,6 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       producer,
       workflow,
       workflowHash,
-      expectedTree,
       requirementText,
       design;
     public Integer attempt;
@@ -51,7 +47,6 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     // The branch was confirmed absent before this publication first created it.
     public Boolean reserved;
     public Id resultVersion;
-    public String patchHash, validationHash;
     public AIToolLoop.Snapshot targetSnapshot;
     public Id previousApproval;
     public Integer correctionAttempt;
@@ -148,26 +143,6 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     a.proposal.validate();
     if (s.gates != null)
       AIPublicationGate.verify(s);
-    else if (s.verifiedPatch != null) {
-      AIDebugCycle.read(s.verifiedPatch, s.patchHash);
-      AICiGate.Report proof = (AICiGate.Report) JSON.deserialize(
-        AIDebugCycle.read(s.validationReport, s.validationHash),
-        AICiGate.Report.class
-      );
-      check(
-        proof.phase == 'COMPLETED' &&
-          proof.runId == s.run &&
-          proof.artifactVersion == s.version &&
-          proof.sourceStep == s.source &&
-          proof.sourceHash == s.digest &&
-          proof.plan.versionId == s.verifiedPatch &&
-          proof.execution.validation.implementationHash == s.patchHash &&
-          proof.plan.baseCommit == s.snap.commitSha,
-        'STALE_VALIDATION'
-      );
-    }
-    if (s.qaReport != null)
-      AIQualityGate.verifyApproval(s);
     if (s.reviews != null)
       AIFeedback.verifyApproval(s);
     if (s.previousApproval != null || a.correction != null)
@@ -286,25 +261,6 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
         h.analysisVersion +
         ' and review Files. Reject any design or test weakening. ' +
         s.workflowNotice;
-    }
-    if (c.debugging != null) {
-      AIDebugCycle.Attempt a = c.debugging.latest();
-      check(
-        c.debugging.verifiedVersion != null &&
-          a.patchId == c.debugging.verifiedVersion &&
-          a.sourceId == s.version &&
-          a.sourceHash == s.digest,
-        'STALE_VALIDATION'
-      );
-      s.verifiedPatch = a.patchId;
-      s.patchHash = a.patchHash;
-      s.validationReport = a.reportId;
-      s.validationHash = a.reportHash;
-    }
-    if (c.qa != null) {
-      check(c.qa.outcome == 'Passed' && c.qa.reportId != null, 'QA_REQUIRED');
-      s.qaReport = c.qa.reportId;
-      s.qaHash = c.qa.reportHash;
     }
     if (c.feedback != null) {
       AIFeedback.assertCurrent(c);
@@ -865,8 +821,6 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
     check(
       objectSha(data) == work.revision &&
         objectSha(data.get('tree')) == work.tree &&
-        (work.expectedTree == null ||
-        work.tree == work.expectedTree) &&
         parents.size() == 1 &&
         objectSha(parents[0]) == work.snap.commitSha,
       'COMMIT_MISMATCH'
@@ -898,10 +852,6 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
         'One commit on the approved base',
         'Published file contents match the approved change set'
       };
-      if (work.expectedTree != null)
-        work.integrity.add(
-          'Published tree equals the tree that Developer validation and QA tested'
-        );
       work.phase = 'Verified';
       return;
     }
@@ -979,11 +929,6 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
         )
       );
       check(work.tree != work.snap.treeSha, 'EMPTY_COMMIT');
-      // Compare with the validated tree before any commit or branch update.
-      check(
-        work.expectedTree == null || work.tree == work.expectedTree,
-        'CONTENT_MISMATCH'
-      );
       Map<String, String> actor = new Map<String, String>{
         'name' => 'AgentOps',
         'email' => 'agentops@users.noreply.github.com',

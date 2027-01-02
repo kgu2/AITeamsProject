@@ -239,12 +239,6 @@ public with sharing class AIApprovalNodeHandler implements AINodeHandler {
           'The configured Developer proposal is missing or invalid.'
         );
       targetVersion = proposal.versionId;
-      if (c.qa != null)
-        versions.add(c.qa.reportId);
-      if (c.debugging != null) {
-        versions.add(c.debugging.verifiedVersion);
-        versions.add(c.debugging.latest().reportId);
-      }
     } else if (cap > 0) {
       // Compatibility for prompt-marker workflows from Step 5.6 only.
       AIWorkflowDefinition.Node prior = revisionTarget(c.workflow, node);

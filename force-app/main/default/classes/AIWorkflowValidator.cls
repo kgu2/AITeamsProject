@@ -156,7 +156,6 @@ public with sharing class AIWorkflowValidator {
     if (ends.isEmpty())
       r.fail(null, 'At least one end node is required.');
     Set<String> producers = new Set<String>();
-    Set<String> testers = new Set<String>();
     Set<String> active = new Set<String>();
     if (!agents.isEmpty()) {
       for (AI_Agent__c a : [
@@ -176,12 +175,6 @@ public with sharing class AIWorkflowValidator {
       ]) {
         active.add(a.Agent_Key__c);
         try {
-          if (
-            a.Agent_Role__c == 'QA Engineer' &&
-            a.Output_Format__c != 'GitHub Change Set' &&
-            !AIToolRegistry.parse(a.Tool_Configuration__c).isEmpty()
-          )
-            testers.add(a.Agent_Key__c);
           AgentExecutionService.validateConfiguration(a);
           if (a.Output_Format__c == 'GitHub Change Set')
             producers.add(a.Agent_Key__c);
@@ -209,11 +202,7 @@ public with sharing class AIWorkflowValidator {
     for (AIWorkflowDefinition.Node node : d.nodes) {
       if (
         AIGitAction.supports(node.type) &&
-        !gitKinds.add(
-          AIQualityGate.enabled(node)
-            ? 'qaGate'
-            : AIPrecheck.enabled(node) ? 'precheck' : node.type
-        )
+        !gitKinds.add(AIPrecheck.enabled(node) ? 'precheck' : node.type)
       )
         r.fail(
           node.id,
@@ -234,9 +223,6 @@ public with sharing class AIWorkflowValidator {
             );
           if (node.type == 'runAutomatedTests') {
             Integer extra = AIRemediation.validate(d, node, producers);
-            AIDebugCycle.State debug = AIDebugCycle.configure(d, node);
-            if (debug != null)
-              extra += 2 * debug.cap;
             if (AIPrecheck.enabled(node)) {
               AIPrecheck.configure(d, node);
               extra += AIPrecheck.cost(d, node);
@@ -253,13 +239,7 @@ public with sharing class AIWorkflowValidator {
               node.type == 'runAutomatedTests' &&
               node.config.get('inspect') == true
             ) {
-              if (AIQualityGate.enabled(node)) {
-                if (!testers.contains(src.agentKey))
-                  r.fail(
-                    node.id,
-                    'Choose a QA Engineer with repository tools.'
-                  );
-              } else if (!producers.contains(src.agentKey))
+              if (!producers.contains(src.agentKey))
                 r.fail(
                   node.id,
                   'Select a Developer producing a GitHub Change Set.'
@@ -291,16 +271,11 @@ public with sharing class AIWorkflowValidator {
           r.fail(
             node.id,
             node.type == 'runAutomatedTests'
-              ? AIQualityGate.enabled(node)
-                  ? 'Connect validated Developer output directly to a QA Engineer and then a required QA execution gate.'
-                  : AIPrecheck.enabled(node)
-                      ? 'Place the check directly after the Developer, with a list of checks and 0 to 3 corrections.'
-                      : node.config.containsKey('autoDebug') ||
-                          node.config.containsKey('revisionLimit')
-                          ? 'Automatic correction requires direct Developer success, required validation only, and one to three revisions.'
-                          : AIRemediation.enabled(node)
-                              ? 'Remediation requires a named failed step, 1-3 attempts, a reviewer as analyst, and a revisable Run Initiator approval targeting the change-set producer followed by publication, PR and tests.'
-                              : 'Choose a publication and matching optional PR, mode and timeout. Failure analysis must route both agent outcomes to Failed.'
+              ? node.config.get('inspect') == true
+                  ? 'Place the check directly after the Developer, with a list of checks and 0 to 3 corrections.'
+                  : AIRemediation.enabled(node)
+                      ? 'Remediation requires a named failed step, 1-3 attempts, a reviewer as analyst, and a revisable Run Initiator approval targeting the change-set producer followed by publication, PR and tests.'
+                      : 'Choose a publication and matching optional PR, mode and timeout. Failure analysis must route both agent outcomes to Failed.'
               : node.type == 'publishChanges'
                   ? 'Select an upstream human approval with a GitHub Change Set source.'
                   : 'Select an upstream Publish Approved Changes step, up to six distinct agent summaries, valid templates and a Boolean draft setting.'
@@ -354,7 +329,7 @@ public with sharing class AIWorkflowValidator {
     } catch (Exception e) {
       r.fail(
         null,
-        'Publication must follow a final approval that every required validation, QA and code review step reaches successfully.'
+        'Publication must follow a final approval that every required code review reaches successfully.'
       );
     }
     try {

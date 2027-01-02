@@ -1,10 +1,8 @@
 @IsTest
 private class AIPrecheckTest {
-  private static final String CHECKS = '"validation":"syntax,unit","repairs":1';
   @TestSetup
   static void setup() {
-    AIWorkspaceInspectionTest.checks = CHECKS;
-    AIWorkspaceInspectionTest.seed(true, true);
+    AIWorkspaceInspectionTest.seed('"validation":"syntax,unit","repairs":1');
   }
   private static Id runId() {
     return [SELECT Id FROM AI_Run__c LIMIT 1].Id;

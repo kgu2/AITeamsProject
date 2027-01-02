@@ -16,7 +16,7 @@ public class AIPublicationGateTest {
   // Every test starts with a complete run waiting for final approval.
   @TestSetup
   static void setup() {
-    AIFeedbackTest.seed(graph(), new List<String>{ 'success', 'minor' });
+    AIFeedbackTest.seed(graph(), new List<String>{ 'minor' });
   }
   private static AIGitPublication.State saved() {
     return AIGitPublicationTest.saved();
@@ -57,8 +57,6 @@ public class AIPublicationGateTest {
       mock.current = BASE;
     if (scenario == 'foreign')
       mock.current = REV;
-    if (scenario == 'tree')
-      mock.newTree = 'f'.repeat(40);
     Test.setMock(HttpCalloutMock.class, mock);
     String actual = AIGitPublicationTest.step(run);
     AI_Run__c row = AIRunService.state(run);
@@ -70,7 +68,7 @@ public class AIPublicationGateTest {
     );
     if (parts.size() > 1)
       Assert.areEqual(parts[1], row.Error_Details__c);
-    if (new Set<String>{ 'tree', 'blob' }.contains(scenario))
+    if (scenario == 'blob')
       Assert.isFalse(mock.log.contains('commits'), 'Commit after a mismatch');
     if (new Set<String>{ 'advanced', 'foreign' }.contains(scenario))
       Assert.isTrue(mock.log.isEmpty(), String.join(mock.log, ','));
@@ -104,16 +102,13 @@ public class AIPublicationGateTest {
     AIGitPublication.State s = saved();
     for (
       String wanted : new List<String>{
-        'Developer validation · unit · passed',
-        'Independent QA · syntax · passed',
-        '- AC1 (TC1) · Passed',
+        'Checks before approval · unit · passed',
         '- APPROVE · 0 blocking · 1 other findings',
         'No checks ran on this pull request branch.',
         'Not executed: lint, build, static analysis, Apex tests, Salesforce org validation.',
         'Base commit ' + BASE,
         s.identity,
         s.digest,
-        s.patchHash,
         'Approval reference ' + s.approval,
         '- CREATE probe.js'
       }
@@ -138,33 +133,30 @@ public class AIPublicationGateTest {
   @IsTest
   static void publishesApprovedImplementation() {
     AIGitPublication.State bound = saved();
-    AIExecutionContext c = load();
     Map<String, String> states = new Map<String, String>();
     for (AIPublicationGate.Gate g : bound.gates)
       states.put(g.kind, g.status);
     Assert.areEqual(
       new Map<String, String>{
         'design' => 'Passed',
-        'validation' => 'Passed',
-        'qa' => 'Passed',
+        'checks' => 'Tests passed',
+        'advisory' => 'Read by approver',
         'review' => 'Passed'
       },
       states
     );
-    Assert.areEqual('c'.repeat(40), bound.expectedTree);
-    Assert.areEqual(c.debugging.verifiedVersion, bound.verifiedPatch);
     Assert.areEqual(BASE, bound.snap.commitSha);
-    Assert.isTrue(bound.requirementText.contains('probe.js'));
+    Assert.isTrue(bound.requirementText.contains('Return one'));
     Assert.isTrue(bound.design.startsWith('DESIGN result'));
-    Assert.areEqual(1, bound.revisions.size());
+    Assert.isTrue(bound.revisions.isEmpty());
     // The screen receives trusted evidence, not a client-side conclusion.
     Map<String, Object> screen = (Map<String, Object>) JSON.deserializeUntyped(
       AIApprovalController.publication(gate().Id)
     );
     Map<String, Object> evidence = (Map<String, Object>) screen.get('evidence');
     Assert.areEqual(true, evidence.get('ready'));
-    Assert.isTrue(((String) evidence.get('diff')).contains('probe.js'));
-    Assert.areEqual(1, ((List<Object>) evidence.get('cases')).size());
+    Assert.areEqual(2, ((List<Object>) evidence.get('checks')).size());
+    Assert.areEqual(1, ((List<Object>) evidence.get('reviews')).size());
     Assert.isNull(screen.get('problem'));
 
     approve(bound.identity);
@@ -179,8 +171,7 @@ public class AIPublicationGateTest {
     Test.stopTest();
     AIGitPublication.State done = saved();
     Assert.areEqual('Verified', done.phase);
-    Assert.areEqual(done.expectedTree, done.tree);
-    Assert.areEqual(4, done.integrity.size());
+    Assert.areEqual(3, done.integrity.size());
     Assert.areEqual(bound.identity, done.identity);
     Assert.areEqual(bound.version, done.version);
     List<AIPublicationGate.Outcome> results = results();
@@ -192,8 +183,7 @@ public class AIPublicationGateTest {
     Assert.areEqual(7, last.pullNumber);
     Assert.areEqual(done.revision, last.commitSha);
     Assert.areEqual(done.approval, last.approvalId);
-    Assert.areEqual(done.patchHash, last.implementationHash);
-    Assert.areEqual(6, last.integrity.size());
+    Assert.areEqual(5, last.integrity.size());
     AI_Step_Run__c pull = [
       SELECT Id
       FROM AI_Step_Run__c
@@ -246,8 +236,6 @@ public class AIPublicationGateTest {
   static void missingEvidence() {
     Map<String, String> cases = new Map<String, String>{
       'designReview' => 'MISSING_DESIGN_APPROVAL',
-      'inspect' => 'MISSING_VALIDATION',
-      'verify' => 'MISSING_QA',
       'review' => 'MISSING_REVIEW'
     };
     for (String node : cases.keySet()) {
@@ -265,14 +253,30 @@ public class AIPublicationGateTest {
     }
     AIExecutionContext c = load();
     AIGitPublication.State s = saved();
-    c.qa.outcome = 'Failed';
+    c.outputs.remove('review');
     AIPublicationGate.bind(c, 'approve', s);
-    blocked(s, 'MISSING_QA');
     try {
       AIPublicationGate.publishable(s, c.workflow, 'approve');
       Assert.fail();
     } catch (AIChangeSet.InvalidException e) {
-      Assert.areEqual('MISSING_QA', e.getMessage());
+      Assert.areEqual('MISSING_REVIEW', e.getMessage());
+    }
+  }
+  // The approver sees the early tests. They never decide.
+  @IsTest
+  static void testsDoNotBlock() {
+    for (
+      String status : new List<String>{ AIPrecheck.FAILED, 'Not on this route' }
+    ) {
+      AIExecutionContext c = load();
+      AIGitPublication.State s = saved();
+      if (status == AIPrecheck.FAILED)
+        c.precheck.status = status;
+      else
+        c.outputs.remove('inspect');
+      AIPublicationGate.bind(c, 'approve', s);
+      Assert.areEqual(status, find(s, 'checks').status);
+      AIPublicationGate.publishable(s, c.workflow, 'approve');
     }
   }
   private static void blocked(AIGitPublication.State s, String code) {
@@ -308,44 +312,22 @@ public class AIPublicationGateTest {
   @IsTest
   static void staleOrForeignEvidence() {
     AIGitPublication.State s = saved();
-    s.patchHash = 'f'.repeat(64);
+    s.workflow = 'Another workflow';
     try {
       AIGitPublication.artifact(s);
       Assert.fail();
     } catch (AIChangeSet.InvalidException e) {
       Assert.areEqual('INVALID_BINDING', e.getMessage());
     }
-    rejects(s, 'STALE_VALIDATION');
     s = saved();
     s.digest = 'f'.repeat(64);
     rejects(s, 'ARTIFACT_CHANGED');
     s = saved();
-    s.repositoryId = '99';
-    rejects(s, 'STALE_VALIDATION');
+    s.source = find(s, 'checks').step;
+    rejects(s, 'STALE_REVIEW');
     s = saved();
-    s.snap.commitSha = REV;
-    rejects(s, 'STALE_VALIDATION');
-    s = saved();
-    s.source = find(s, 'qa').step;
-    rejects(s, 'STALE_VALIDATION');
-    s = saved();
-    s.expectedTree = REV;
-    rejects(s, 'STALE_VALIDATION');
-    // QA evidence that failed, although its hash is consistent.
-    s = saved();
-    AICiGate.Report proof = (AICiGate.Report) JSON.deserialize(
-      AIRemediation.file(s.qaReport),
-      AICiGate.Report.class
-    );
-    proof.qa.outcome = 'Failed';
-    String raw = JSON.serialize(proof);
-    AIPublicationGate.Gate qa = find(s, 'qa');
-    s.qaReport = file(raw);
-    s.qaHash = AIChangeSet.hash(raw);
-    rejects(s, 'STALE_QA');
-    qa.version = s.qaReport;
-    qa.digest = s.qaHash;
-    rejects(s, 'STALE_QA');
+    find(s, 'review').digest = 'f'.repeat(64);
+    rejects(s, 'STALE_REVIEW');
     // A review of another implementation, then one with a blocking finding.
     s = saved();
     AIPublicationGate.Gate review = find(s, 'review');
@@ -357,10 +339,10 @@ public class AIPublicationGateTest {
         AIFeedback.Review.class
       );
       if (code == 'STALE_REVIEW')
-        report.evaluated.proposalVersion = s.qaReport;
+        report.evaluated.proposalVersion = find(s, 'checks').version;
       else
         report.findings[0].blocking = true;
-      raw = JSON.serialize(report);
+      String raw = JSON.serialize(report);
       review.version = file(raw);
       review.digest = AIChangeSet.hash(raw);
       s.reviews = new Map<String, String>{
@@ -428,31 +410,23 @@ public class AIPublicationGateTest {
     Assert.isNull(saved().revision);
   }
   @IsTest
-  static void differentTree() {
-    approve(saved().identity);
-    Test.startTest();
-    play(new List<String>{ null, null });
-    go('tree', 'Failed:CONTENT_MISMATCH');
-    Test.stopTest();
-    Assert.areEqual('CONTENT_MISMATCH', results()[0].errorCode);
-  }
-  @IsTest
   static void differentContent() {
     approve(saved().identity);
     Test.startTest();
     play(new List<String>{ null, null });
     go('blob', 'Failed:CONTENT_MISMATCH');
     Test.stopTest();
+    Assert.areEqual('CONTENT_MISMATCH', results()[0].errorCode);
   }
   @IsTest
-  static void qaFilesNeverPublished() {
+  static void onlyApprovedFilesArePublished() {
     approve(saved().identity);
     AIChangeSet.Artifact approved = AIGitPublication.artifact(saved());
     Assert.areEqual(1, approved.proposal.files.size());
     Assert.areEqual('probe.js', approved.proposal.files[0].path);
     Test.startTest();
     play(new List<String>{ null, null, null, null });
-    // GitHub reports the approved file plus qa/TC1.json.
+    // GitHub reports the approved file and another one.
     go('extra', 'Failed:COMPARE_MISMATCH');
     Test.stopTest();
     Assert.areNotEqual('Verified', saved().phase);
@@ -507,7 +481,6 @@ public class AIPublicationGateTest {
     String identity = s.identity;
     s.identity = null;
     s.gates = null;
-    s.expectedTree = null;
     s.workflowHash = null;
     AIGitPublication.save(s);
     Map<String, Object> screen = (Map<String, Object>) JSON.deserializeUntyped(
@@ -525,19 +498,12 @@ public class AIPublicationGateTest {
     Assert.areEqual(identity, saved().identity);
     Assert.areEqual('Approved', saved().phase);
   }
-  // Workflows can apply an implementation without running validation commands,
-  // or place an approval before a required check.
+  // Workflows can place an approval before a required review.
   @IsTest
   static void otherWorkflowShapes() {
     AIExecutionContext c = load();
     AIGitPublication.State s = saved();
-    c.workflow.getNode('inspect').config.remove('validation');
-    AIPublicationGate.bind(c, 'approve', s);
-    Assert.areEqual('Passed', find(s, 'application').status);
-    AIGitPublication.artifact(s);
-
-    c = load();
-    AIPublicationGate.bind(c, 'verify', s);
+    AIPublicationGate.bind(c, 'qa', s);
     Assert.areEqual('Later', find(s, 'review').status);
     AIPublicationGate.ready(s);
     try {
@@ -549,7 +515,8 @@ public class AIPublicationGateTest {
     // A reviewer without a structured report is shown, never counted as proof.
     c.workflow.getNode('review').config.remove('feedbackTargets');
     AIPublicationGate.bind(c, 'approve', s);
-    Assert.areEqual('Read by approver', find(s, 'advisory').status);
+    Assert.areEqual('review', s.gates[s.gates.size() - 1].node);
+    Assert.areEqual('Read by approver', s.gates[s.gates.size() - 1].status);
     Assert.isNull(find(s, 'review'));
   }
   @IsTest
@@ -559,35 +526,18 @@ public class AIPublicationGateTest {
     w.Definition_JSON__c = graph();
     AIWorkflowValidator.Result valid = AIWorkflowValidator.validate(w);
     Assert.isTrue(valid.isValid, JSON.serialize(valid));
-    // Validation, QA or review that a route can skip, or that runs too late.
-    for (
-      String bad : new List<String>{
-        graph()
-          .replace(
-            '"success":"approve","failure":"failed"',
-            '"success":"approve","failure":"approve"'
-          ),
-        graph()
-          .replace(
-            '"changeSetSourceNodeId":"dev","maxRevisions":2,"feedbackTargets":{"implementation":"dev","design":"design","requirement":"ba"}},"transitions":{"approved":"publish"}',
-            '"changeSetSourceNodeId":"dev"},"transitions":{"approved":"publish"}'
-          )
-          .replace('"success":"inspect"', '"success":"approve"')
-          .replace('"success":"done"', '"success":"inspect"')
-          .replace(
-            '"success":"approve","failure":"failed"}},{"id":"approve"',
-            '"success":"done","failure":"failed"}},{"id":"approve"'
-          )
-      }
-    ) {
-      w.Definition_JSON__c = bad;
-      AIWorkflowValidator.Result result = AIWorkflowValidator.validate(w);
-      Assert.isFalse(result.isValid, bad);
-      Assert.isTrue(
-        JSON.serialize(result).contains('Publication must follow'),
-        JSON.serialize(result)
+    // A review that a route can skip.
+    w.Definition_JSON__c = graph()
+      .replace(
+        '"success":"approve","failure":"failed"',
+        '"success":"approve","failure":"approve"'
       );
-    }
+    AIWorkflowValidator.Result result = AIWorkflowValidator.validate(w);
+    Assert.isFalse(result.isValid);
+    Assert.isTrue(
+      JSON.serialize(result).contains('Publication must follow'),
+      JSON.serialize(result)
+    );
     AIWorkflowDefinition d = AIWorkflowParser.parse(graph());
     d.getNode('approve').config.remove('changeSetSourceNodeId');
     AIPublicationGate.configure(d);

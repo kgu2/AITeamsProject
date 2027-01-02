@@ -67,8 +67,6 @@ function toolBeat([, tool, detail, status]) {
   if (tool === "search_code") return beat("search", "Searching the code", 1);
   if (LOOK.includes(tool))
     return beat("search", "Checking the repository", 0.6);
-  if (tool === "request_validation")
-    return beat("think", "Asking for a check", 1);
   return null;
 }
 // One line of the log of an agent. Lines that only count something are left out.

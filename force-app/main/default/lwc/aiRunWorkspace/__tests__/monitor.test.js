@@ -466,79 +466,6 @@ it("retrieves the tracked PR and refreshes its independent status", async () => 
   expect(root.textContent).toContain("Out of Sync");
 });
 
-it("shows QA failures and links only pinned Salesforce evidence", async () => {
-  detail.mockResolvedValue({
-    ...data,
-    qa: {
-      outcome: "Failed",
-      reportId: "068" + "a".repeat(15),
-      assessment: {
-        summary: "Independent checks",
-        failed: 1,
-        passed: 0,
-        limitations: "Browser unsupported",
-        testVersion: "https://example.invalid/foreign-file",
-        cases: [
-          {
-            caseId: "TC1",
-            criterion: "AC1",
-            status: "Failed",
-            severity: "Major",
-            actual: "<script>3</script>",
-            expectedJson: "4",
-            defect: "Wrong sum",
-            recommendation: "Check the operands"
-          }
-        ]
-      }
-    }
-  });
-  await select();
-  const section = root.querySelector('[aria-label="Independent QA"]');
-  expect(section.textContent).toContain("Independent QA · Failed");
-  expect(section.textContent).toContain("Wrong sum");
-  expect(section.textContent).toContain("Major");
-  expect(section.textContent).toContain("AC1 TC1");
-  expect(section.textContent).toContain("Browser unsupported");
-  expect(section.querySelector("script")).toBeNull();
-  expect(section.querySelectorAll("a")).toHaveLength(1);
-  expect(section.querySelector("a").href).toContain("version/download/068");
-});
-it("shows the failed candidate and the validated revision separately", async () => {
-  detail.mockResolvedValue({
-    ...data,
-    debugging: {
-      revisions: 1,
-      cap: 3,
-      verifiedVersion: "068final",
-      reason: "VALIDATED",
-      history: [
-        {
-          ordinal: 1,
-          status: "Failed",
-          classification: "COMPILATION",
-          diagnostic: "probe.js syntax error"
-        },
-        {
-          ordinal: 2,
-          status: "Verified",
-          checks: "syntax passed",
-          explanation: "Closed the function"
-        }
-      ]
-    }
-  });
-  await select();
-  for (const message of [
-    "Implementation attempt 2",
-    "VALIDATED",
-    "probe.js syntax error",
-    "syntax passed",
-    "Closed the function",
-    "068final"
-  ])
-    expect(root.textContent).toContain(message);
-});
 it("separates baseline, successful reads, cache hits and failed attempts", async () => {
   const baseline = {
     repository: "org/repo",
@@ -645,18 +572,6 @@ it("confirms a PR-only retry and sends only the failed attempt and run", async (
 it("shows CI evidence and refreshes without a dispatch", async () => {
   detail.mockResolvedValue({
     ...done,
-    debugging: {
-      revisions: 1,
-      cap: 3,
-      history: [
-        {
-          ordinal: 1,
-          gateStep: "second",
-          sourceId: "068prior",
-          applicationCorrelation: "agentops-previous"
-        }
-      ]
-    },
     attempts: [{ ...done.attempts[0], Node_Type__c: "runAutomatedTests" }]
   });
   testStatus
@@ -690,8 +605,6 @@ it("shows CI evidence and refreshes without a dispatch", async () => {
   root.querySelector('[data-step="second"]').click();
   await flush();
   expect(root.textContent).toContain("Unit / Assertions");
-  expect(root.textContent).toContain("Change set 068prior");
-  expect(root.textContent).toContain("Application agentops-previous");
   expect(root.textContent).toContain("assertion failed");
   expect(root.textContent).toContain("Exit code 1");
   expect(root.textContent).toContain("Reported tests 2");
@@ -745,7 +658,10 @@ it("separates current from historical results across feedback cycles", async () 
     feedback: {
       current: { ba: "new" },
       remaining: 2,
-      implementation: { patchVersion: "patch-two", patchHash: "hash-two" },
+      implementation: {
+        proposalVersion: "proposal-two",
+        proposalHash: "hash-two"
+      },
       state: {
         cap: 3,
         revisions: 1,
@@ -761,15 +677,18 @@ it("separates current from historical results across feedback cycles", async () 
             automatic: true,
             source: "quality",
             target: "ba",
-            kind: "QA",
+            kind: "Review",
             category: "implementation",
             reason: "BLOCKING_FEEDBACK",
             outcome: "Revising",
             defects: ["<script>probe</script> returned 2"],
             explanation: "Return one",
             feedbackVersion: file,
-            previous: { patchVersion: "patch-one" },
-            revised: { patchVersion: "patch-two", patchHash: "hash-two" },
+            previous: { proposalVersion: "proposal-one" },
+            revised: {
+              proposalVersion: "proposal-two",
+              proposalHash: "hash-two"
+            },
             invalidated: { ba: "old", quality: "gate" },
             results: [{ node: "ba", stepId: "new", status: "Completed" }]
           }
@@ -784,8 +703,8 @@ it("separates current from historical results across feedback cycles", async () 
     "2 remaining",
     "QA gate → Analyst",
     "returned 2",
-    "Previous implementation patch-one",
-    "Revised implementation patch-two",
+    "Previous implementation proposal-one",
+    "Revised implementation proposal-two · SHA-256 hash-two",
     "Still to rerun · QA gate",
     "Rerun · Analyst Completed",
     "Repeated feedback",

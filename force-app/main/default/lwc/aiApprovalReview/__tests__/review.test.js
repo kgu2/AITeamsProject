@@ -333,9 +333,6 @@ it("shows the exact pair and submits only an approved record id", async () => {
     JSON.stringify({
       state: {
         phase: "Approved",
-        verifiedPatch: "068verified",
-        patchHash: "verified-digest",
-        validationReport: "068report",
         snap: { owner: "org", repo: "demo", branch: "main" }
       },
       artifact: {
@@ -350,9 +347,6 @@ it("shows the exact pair and submits only an approved record id", async () => {
   await flush();
   expect(root.textContent).toContain("old text");
   expect(root.textContent).toContain("new text");
-  expect(root.textContent).toContain("068verified");
-  expect(root.textContent).toContain("verified-digest");
-  expect(root.textContent).toContain("068report");
   expect(publishChanges).not.toHaveBeenCalled();
   Array.from(root.querySelectorAll("lightning-button"))
     .find((b) => b.label === "Publish or retry")
@@ -429,27 +423,20 @@ it("requires an answer before resuming a paused workflow", async () => {
 const evidence = {
   ready: true,
   gates: [
-    { kind: "validation", node: "inspect", label: "Apply", status: "Passed" },
-    { kind: "qa", node: "verify", label: "QA", status: "Passed" },
+    {
+      kind: "checks",
+      node: "inspect",
+      label: "Test proposed code",
+      status: "Tests passed"
+    },
     { kind: "review", node: "review", label: "Review", status: "Passed" }
   ],
   checks: [
     {
       id: "unit",
-      source: "Developer validation",
+      source: "Checks before approval",
       name: "unit",
       status: "passed"
-    }
-  ],
-  cases: [
-    {
-      id: "TC1",
-      criterion: "AC1",
-      requirement: "Add two",
-      description: "Adds two to a number",
-      status: "Passed",
-      expected: "4",
-      actual: "4"
     }
   ],
   reviews: [
@@ -467,8 +454,7 @@ const evidence = {
       ]
     }
   ],
-  limitations: ["Not executed: lint."],
-  diff: "diff --git a/probe.js b/probe.js"
+  limitations: ["Not executed: lint."]
 };
 const release = (changes = {}) =>
   JSON.stringify({
@@ -496,15 +482,14 @@ it("shows the exact implementation, its evidence and approves that identity", as
     "Implementation 3",
     "approval-identity",
     "Ready to approve",
-    "Developer validation · unit · passed",
-    "AC1 · TC1 · Passed",
+    "Checks before approval · Test proposed code · Tests passed",
+    "Checks before approval · unit · passed",
     "Code review · Approved",
     "Not blocking · Minor · probe.js · Consider a comment",
     "Not executed: lint.",
     "Add two to a number",
     "Export one function",
-    "Implementation 1 · Failed",
-    "diff --git a/probe.js"
+    "Implementation 1 · Failed"
   ])
     expect(root.textContent.replace(/\s+/g, " ")).toContain(text);
   button("approve").click();
@@ -521,18 +506,17 @@ it("shows the exact implementation, its evidence and approves that identity", as
 it("blocks approval and names the missing gate", async () => {
   publication.mockResolvedValue(
     release({
-      problem: "MISSING_QA. Required independent QA has no passing result.",
+      problem: "MISSING_REVIEW. The required code review is incomplete.",
       evidence: {
         ...evidence,
         ready: false,
-        cases: [],
         gates: [
           {
-            kind: "qa",
-            node: "verify",
-            label: "QA",
+            kind: "review",
+            node: "review",
+            label: "Reviewer",
             status: "Blocked",
-            detail: "MISSING_QA"
+            detail: "MISSING_REVIEW"
           }
         ]
       }
@@ -543,8 +527,8 @@ it("blocks approval and names the missing gate", async () => {
   expect(root.querySelector('[data-id="readiness"]').textContent.trim()).toBe(
     "Not ready to approve"
   );
-  expect(root.textContent).toContain("Independent QA · QA · Blocked");
-  expect(root.textContent).toContain("MISSING_QA");
+  expect(root.textContent).toContain("Code review · Reviewer · Blocked");
+  expect(root.textContent).toContain("MISSING_REVIEW");
   expect(button("approve").disabled).toBe(true);
   expect(button("reject").disabled).toBe(false);
 });

@@ -251,39 +251,9 @@ public with sharing class AICiConfig {
     AIWorkflowDefinition.Node n
   ) {
     Map<String, Object> cfg = n.config;
-    if (AIQualityGate.enabled(n))
-      return new List<String>{ AIQualityGate.configure(d, n).planner };
     if (cfg.get('inspect') == true) {
-      Integer extra = AIDebugCycle.options(d, n);
-      if (AIPrecheck.enabled(n)) {
-        AIPrecheck.configure(d, n);
-        AIChangeSet.check(extra == 0, 'PRECHECK_POLICY');
-        extra = 1;
-      }
-      AIChangeSet.check(
-        (cfg.size() == 3 ||
-          ((cfg.size() == 4 ||
-          (cfg.size() == 5 + extra &&
-          cfg.get('validation') instanceof String)) &&
-          cfg.get('changeSetSourceNodeId') instanceof String)) &&
-          cfg.get('mode') == 'DISPATCH_WORKFLOW' &&
-          cfg.get('correlation') == true,
-        'CI_INVALID_INSPECTION'
-      );
-      if (cfg.containsKey('changeSetSourceNodeId')) {
-        if (cfg.containsKey('validation'))
-          AIWorkspaceValidation.selected(
-            (String) cfg.get('validation'),
-            new Map<String, String>()
-          );
-        String source = (String) cfg.get('changeSetSourceNodeId');
-        AIChangeSet.check(
-          d.getNode(source)?.type == 'agent',
-          'CI_INVALID_SOURCE'
-        );
-        return new List<String>{ source };
-      }
-      return new List<String>();
+      AIPrecheck.configure(d, n);
+      return new List<String>{ AIPrecheck.source(n) };
     }
     String pub = (String) cfg.get('sourceNodeId'),
       pr = (String) cfg.get('pullNodeId');

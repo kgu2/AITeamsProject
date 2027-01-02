@@ -17,9 +17,7 @@ function display(value) {
 }
 
 const GATES = {
-  application: "Implementation applied",
-  validation: "Developer validation",
-  qa: "Independent QA",
+  checks: "Checks before approval",
   review: "Code review",
   design: "Design approval",
   advisory: "Advisory review"
@@ -51,10 +49,6 @@ function readable(evidence) {
     reviews,
     checks: evidence.checks || [],
     limitations: evidence.limitations || [],
-    cases: (evidence.cases || []).map((t) => ({
-      ...t,
-      title: `${t.criterion} · ${t.id} · ${t.status}`
-    })),
     status: evidence.ready
       ? gates.some((g) => g.status === "Later")
         ? "Ready to approve. Later checks are required before publication."

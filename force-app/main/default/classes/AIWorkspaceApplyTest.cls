@@ -2,36 +2,40 @@
 private class AIWorkspaceApplyTest {
   @TestSetup
   static void setup() {
-    AIWorkspaceInspectionTest.seed(true);
+    AIWorkspaceInspectionTest.seed(AIWorkspaceInspectionTest.CHECKS);
   }
   @IsTest
   static void applied() {
-    AICiGate.Report r = AIWorkspaceInspectionTest.exercise('success');
-    Assert.areEqual('COMPLETED', r.phase, JSON.serialize(r));
-    AIExecutionContext c = AIExecutionContext.load(AIRunService.state(r.runId));
+    Id run = [SELECT Id FROM AI_Run__c LIMIT 1].Id;
+    Test.startTest();
+    AIWorkspaceInspectionTest.advance(run, 'prepare', 0);
+    AIWorkspaceInspectionTest.advance(run, 'dispatch', 0);
+    AIWorkspaceInspectionTest.advance(run, 'success', 70);
+    Test.stopTest();
+    // The step stays open and continues with the checks of the applied files.
+    AIExecutionContext c = AIExecutionContext.load(AIRunService.state(run));
+    Assert.areEqual('inspect', c.currentNode);
+    Assert.isFalse(c.outputs.containsKey('inspect'));
+    AICiGate.Report r = c.ci;
+    Assert.areEqual('VALIDATING', r.phase, JSON.serialize(r));
+    Assert.areEqual(new List<Long>{ 700 }, r.earlierRuns);
     Assert.areEqual(c.outputs.get('dev').versionId, r.artifactVersion);
     Assert.areEqual(c.outputs.get('dev').stepId, r.sourceStep);
-    Assert.areEqual(
-      AIChangeSet.hash(c.getOutput('dev')),
-      r.execution.sourceHash
-    );
-    Assert.areEqual(c.outputs.get('inspect').stepId, r.stepId);
-    Assert.areNotEqual(c.outputs.get('inspect').versionId, r.artifactVersion);
-    Id version = (Id) c.metadata.get('implementationVersionId');
-    Assert.areNotEqual(version, r.artifactVersion);
+    Assert.areEqual(AIChangeSet.hash(c.getOutput('dev')), r.sourceHash);
+    Assert.areEqual(new List<String>{ 'syntax', 'unit' }, r.plan.operations);
+    Assert.areEqual(r.stepId, r.plan.stepId);
     ContentVersion patch = [
-      SELECT VersionData, PathOnClient
+      SELECT Title, VersionData, PathOnClient
       FROM ContentVersion
-      WHERE Id = :version
+      WHERE Id = :r.plan.versionId
       WITH USER_MODE
     ];
+    Assert.areEqual('Verified implementation', patch.Title);
     Assert.areEqual('implementation.patch', patch.PathOnClient);
-    Assert.areEqual(r.execution.diff, patch.VersionData.toString());
     Assert.areEqual(
-      r.execution.implementationHash,
-      AIChangeSet.hash(r.execution.diff)
+      r.plan.implementationHash,
+      AIChangeSet.hash(patch.VersionData.toString())
     );
-    Assert.areEqual(3, r.execution.files.size());
   }
   private static void denied(String mode, String problem) {
     AICiGate.Report r = AIWorkspaceInspectionTest.exercise(mode);

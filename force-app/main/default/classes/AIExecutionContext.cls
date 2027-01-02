@@ -46,8 +46,6 @@ public with sharing class AIExecutionContext {
   public AICiConfig.Policy ciPolicy;
   public AIPrecheck.State precheck;
   public AICiGate.Report ci;
-  public AIDebugCycle.State debugging;
-  public AIQualityGate.State qa;
   public AIFeedback.State feedback;
   public transient String developerResponse;
   public Integer gitRecoveries;

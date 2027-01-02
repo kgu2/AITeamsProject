@@ -85,20 +85,6 @@
         </p>
         <p>Version {publicationData.state.version}</p>
         <p class="slds-hyphenate">SHA-256 {publicationData.state.digest}</p>
-        <p lwc:if={publicationData.state.qaReport} class="slds-hyphenate">
-          Independent QA report {publicationData.state.qaReport} · SHA-256
-          {publicationData.state.qaHash}
-        </p>
-        <template lwc:if={publicationData.state.verifiedPatch}>
-          <p>Verified patch {publicationData.state.verifiedPatch}</p>
-          <p class="slds-hyphenate">
-            Patch SHA-256 {publicationData.state.patchHash}
-          </p>
-          <p>Validation report {publicationData.state.validationReport}</p>
-          <p class="slds-hyphenate">
-            Report SHA-256 {publicationData.state.validationHash}
-          </p>
-        </template>
         <lightning-formatted-url
           lwc:if={publicationData.state.url}
           value={publicationData.state.url}
@@ -118,7 +104,7 @@
             <p class="wrap">{publicationData.state.design}</p>
           </details>
           <details open>
-            <summary>Validation, QA and review results</summary>
+            <summary>Test and review results</summary>
             <p
               for:each={publicationData.evidence.checks}
               for:item="check"
@@ -126,23 +112,6 @@
             >
               {check.source} · {check.name} · {check.status}
             </p>
-            <p lwc:if={publicationData.evidence.qaSummary}>
-              {publicationData.evidence.qaSummary}
-            </p>
-            <div
-              for:each={publicationData.evidence.cases}
-              for:item="scenario"
-              key={scenario.id}
-              class="slds-m-bottom_x-small"
-            >
-              <p class="slds-text-title_bold">{scenario.title}</p>
-              <p>{scenario.description}</p>
-              <p>{scenario.requirement}</p>
-              <p>Expected {scenario.expected} · Actual {scenario.actual}</p>
-              <p lwc:if={scenario.defect} class="slds-text-color_error">
-                {scenario.defect}
-              </p>
-            </div>
             <div
               for:each={publicationData.evidence.reviews}
               for:item="report"
@@ -181,10 +150,6 @@
               {limitation}
             </p>
           </template>
-          <details lwc:if={publicationData.evidence.diff}>
-            <summary>Validated Git diff</summary>
-            <pre>{publicationData.evidence.diff}</pre>
-          </details>
         </template>
         <template lwc:if={publicationData.proposal}>
           <p>{publicationData.proposal.summary}</p>

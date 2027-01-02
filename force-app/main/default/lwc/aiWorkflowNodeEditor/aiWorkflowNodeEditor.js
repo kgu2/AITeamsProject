@@ -45,21 +45,12 @@ export default class AiWorkflowNodeEditor extends LightningElement {
     const { name, value, checked, type } = e.target;
     const config = { ...this.cfg },
       transitions = { ...this.node.transitions };
-    if (name === "changeSetSourceNodeId" || name === "qaSourceNodeId")
-      config[name] = value;
+    if (name === "changeSetSourceNodeId") config[name] = value;
     else if (type === "checkbox") config[name] = checked;
     else if (!value) delete config[name];
-    else if (["minutes", "revisionLimit", "repairs"].includes(name))
+    else if (["minutes", "repairs"].includes(name))
       config[name] = Number(value);
     else config[name] = value;
-    if (
-      !config.autoDebug ||
-      !config.validation ||
-      config.validation.includes("?")
-    ) {
-      delete config.autoDebug;
-      delete config.revisionLimit;
-    }
     if (name === "failurePolicy") {
       if (value === "START_REMEDIATION") {
         config.maxCorrections = 3;
@@ -88,33 +79,18 @@ export default class AiWorkflowNodeEditor extends LightningElement {
   get validationOperations() {
     return this.cfg.validation || "";
   }
-  get canDebug() {
-    return (
-      this.applying &&
-      !!this.cfg.validation &&
-      !this.cfg.validation.includes("?")
-    );
-  }
-  get debugLimit() {
-    return this.cfg.revisionLimit ?? 3;
-  }
-  get qualityGate() {
-    return this.cfg.inspect && this.cfg.qaSourceNodeId !== undefined;
-  }
-  get applying() {
-    return this.cfg.inspect && this.cfg.changeSetSourceNodeId !== undefined;
-  }
   changeWorkspace(e) {
-    const mode = e.target.value;
     const config =
-      mode === "ci"
+      e.target.value === "ci"
         ? { mode: "MONITOR_EXISTING_RUN" }
-        : { inspect: true, mode: "DISPATCH_WORKFLOW", correlation: true };
-    if (mode === "apply") config.changeSetSourceNodeId = "";
-    if (mode === "qa") {
-      config.qaSourceNodeId = "";
-      config.validation = "syntax";
-    }
+        : {
+            inspect: true,
+            mode: "DISPATCH_WORKFLOW",
+            correlation: true,
+            changeSetSourceNodeId: "",
+            validation: "install,lint,unit",
+            repairs: 2
+          };
     const transitions = { ...this.node.transitions };
     delete transitions.failure;
     this.emit({ ...this.node, config, transitions });
@@ -485,13 +461,7 @@ export default class AiWorkflowNodeEditor extends LightningElement {
     for (const select of this.template.querySelectorAll("select")) {
       const name = select.name;
       if (name === "workspaceAction") {
-        select.value = this.qualityGate
-          ? "qa"
-          : this.applying
-            ? "apply"
-            : this.cfg.inspect
-              ? "inspect"
-              : "ci";
+        select.value = this.cfg.inspect ? "precheck" : "ci";
         continue;
       }
       const value = this.transitionNames.includes(name)
@@ -506,7 +476,6 @@ export default class AiWorkflowNodeEditor extends LightningElement {
               "failurePolicy",
               "sourceNodeId",
               "revisionTargetNodeId",
-              "qaSourceNodeId",
               "changeSetSourceNodeId"
             ].includes(name)
           ? this.cfg[name]

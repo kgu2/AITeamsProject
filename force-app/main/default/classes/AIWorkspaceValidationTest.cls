@@ -2,7 +2,7 @@
 private class AIWorkspaceValidationTest {
   @TestSetup
   static void setup() {
-    AIWorkspaceInspectionTest.seed(true, true);
+    AIWorkspaceInspectionTest.seed(AIWorkspaceInspectionTest.CHECKS);
   }
   static AICiGate.Report execute(String mode) {
     Id run = [SELECT Id FROM AI_Run__c LIMIT 1].Id;
@@ -21,11 +21,6 @@ private class AIWorkspaceValidationTest {
       c.getOutput('inspect'),
       AICiGate.Report.class
     );
-    Assert.isNotNull(r.plan.applicationReport);
-    Assert.areEqual(
-      String.valueOf(r.plan.versionId),
-      c.metadata.get('implementationVersionId')
-    );
     Assert.areEqual(702, r.externalId);
     Assert.isTrue(r.earlierRuns.contains(700L));
     return r;
@@ -37,10 +32,12 @@ private class AIWorkspaceValidationTest {
     Assert.areEqual(2, r.execution.validation.operations.size());
     Assert.areEqual(
       r.plan.implementationHash,
-      AIChangeSet.hash(r.execution.diff)
+      AIChangeSet.hash(AIRemediation.file(r.plan.versionId))
     );
-    AIExecutionContext c = AIExecutionContext.load(AIRunService.state(r.runId));
-    Assert.isTrue(AIWorkspaceValidation.request(c, 'unit').success);
+    Assert.areEqual(
+      r.plan.implementationHash,
+      r.execution.validation.implementationHash
+    );
   }
   @IsTest
   static void failure() {
@@ -57,20 +54,15 @@ private class AIWorkspaceValidationTest {
     Assert.areEqual('VALIDATION_STATUS', execute('falsePass').problem);
   }
   @IsTest
-  static void requests() {
-    AIExecutionContext c = AIExecutionContext.load(
-      AIRunService.state([SELECT Id FROM AI_Run__c LIMIT 1].Id)
-    );
-    c.currentNode = 'dev';
-    Assert.isTrue(AIWorkspaceValidation.request(c, 'lint').success);
-    Assert.isFalse(AIWorkspaceValidation.request(c, 'build').success);
-    Assert.isFalse(AIWorkspaceValidation.request(null, 'build').success);
+  static void policies() {
     Assert.areEqual(
-      new List<String>{ 'syntax', 'lint' },
-      AIWorkspaceValidation.selected('syntax,?lint', c.metadata)
+      new List<String>{ 'install', 'syntax', 'lint' },
+      AIWorkspaceValidation.selected('install,syntax,lint')
     );
     for (
       String policy : new List<String>{
+        '',
+        'unit,',
         'unit,unit',
         '?unit',
         'npm test',
@@ -78,7 +70,7 @@ private class AIWorkspaceValidationTest {
       }
     ) {
       try {
-        AIWorkspaceValidation.selected(policy, c.metadata);
+        AIWorkspaceValidation.selected(policy);
         Assert.fail();
       } catch (AIChangeSet.InvalidException expected) {
         Assert.areEqual('VALIDATION_POLICY', expected.getMessage());

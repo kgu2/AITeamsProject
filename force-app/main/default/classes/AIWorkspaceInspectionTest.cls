@@ -1,8 +1,13 @@
 @IsTest
 public class AIWorkspaceInspectionTest {
-  private static final String SPEC = '{"schemaVersion":1,"startNode":"start","nodes":[{"id":"start","type":"start","transitions":{"success":"inspect"}},{"id":"inspect","type":"runAutomatedTests","label":"Inspect workspace","config":{"inspect":true,"mode":"DISPATCH_WORKFLOW","correlation":true},"transitions":{"success":"done"}},{"id":"done","type":"end","outcome":"Completed"}]}';
+  private static final String SPEC =
+    '{"schemaVersion":1,"startNode":"start","nodes":[' +
+    '{"id":"start","type":"start","transitions":{"success":"dev"}},' +
+    '{"id":"dev","type":"agent","agentKey":"developer","transitions":{"success":"inspect","failure":"failed"}},' +
+    '{"id":"inspect","type":"runAutomatedTests","label":"Test proposed code","config":{"inspect":true,"changeSetSourceNodeId":"dev","mode":"DISPATCH_WORKFLOW","correlation":true,CHECKS},"transitions":{"success":"done"}},' +
+    '{"id":"done","type":"end","outcome":"Completed"},{"id":"failed","type":"end","outcome":"Failed"}]}';
   public virtual class Mock extends AIGitPublicationTest.Mock {
-    public String mode, candidate, observed = '2';
+    public String mode, candidate;
     public AICiGate.Report report;
     public Integer posts = 0;
     public virtual override HttpResponse respond(HttpRequest req) {
@@ -45,21 +50,13 @@ public class AIWorkspaceInspectionTest {
           Map<String, Object> input = (Map<String, Object>) JSON.deserializeUntyped(
             payload.inputs.get('validation')
           );
-          if (report.plan.testVersion != null)
-            Assert.areEqual(
-              report.plan.testHash,
-              AIChangeSet.hash(
-                EncodingUtil.base64Decode((String) input.get('tests'))
-                  .toString()
-              )
-            );
           Assert.areEqual(
             report.plan.implementationHash,
             AIChangeSet.hash(
               EncodingUtil.base64Decode((String) input.get('patch')).toString()
             )
           );
-        } else if (report.sourceNode != null) {
+        } else {
           Assert.areEqual(
             String.valueOf(report.artifactVersion),
             payload.inputs.get('source_version')
@@ -68,20 +65,16 @@ public class AIWorkspaceInspectionTest {
             .toString();
           Assert.areEqual(report.sourceHash, AIChangeSet.hash(raw));
           Assert.areEqual(report.sourceHash, payload.inputs.get('source_hash'));
-        } else
-          Assert.isFalse(payload.inputs.containsKey('artifact'));
+        }
         res.setStatusCode(204);
         res.setBody('');
       } else if (
         path.contains('/runs?') ||
         path.endsWith('/runs/700') ||
-        path.endsWith('/runs/702') ||
-        path.endsWith('/runs/703')
+        path.endsWith('/runs/702')
       ) {
         AICiApi.RunData data = new AICiApi.RunData();
-        data.id = report.plan == null
-          ? 700
-          : report.plan.testVersion != null ? 703 : 702;
+        data.id = report.plan == null ? 700 : 702;
         data.workflow_id = 42;
         data.repository = new AIGitHubService.Repository();
         data.repository.id = 14;
@@ -115,9 +108,7 @@ public class AIWorkspaceInspectionTest {
       else if (path.contains('/artifacts?'))
         res.setBody(
           '{"total_count":1,"artifacts":[{"id":21,"name":"agentops-result-' +
-            (report.plan == null
-              ? '700'
-              : report.plan.testVersion != null ? '703' : '702') +
+            (report.plan == null ? '700' : '702') +
             '","expired":false,"size_in_bytes":400}]}'
         );
       else if (path.endsWith('/artifacts/21/zip')) {
@@ -146,15 +137,6 @@ public class AIWorkspaceInspectionTest {
           result.completedAt = report.since.addSeconds(2);
           AIWorkspaceValidation.Evidence v = new AIWorkspaceValidation.Evidence();
           result.validation = v;
-          if (report.plan.testVersion != null) {
-            result.workflowRunId = '703';
-            v.testVersion = String.valueOf(report.plan.testVersion);
-            v.planVersion = String.valueOf(report.plan.planVersion);
-            v.testHash = mode == 'staleQA'
-              ? 'f'.repeat(64)
-              : report.plan.testHash;
-            v.planHash = report.plan.planHash;
-          }
           v.versionId = String.valueOf(report.plan.versionId);
           v.stepId = String.valueOf(report.stepId);
           v.implementationHash = mode == 'wrongHash'
@@ -173,30 +155,24 @@ public class AIWorkspaceInspectionTest {
             op.stderr = '';
             op.truncated = false;
             op.status = 'passed';
-            if (key == 'qa1')
-              op.stdout = mode == 'failure' ? observed : '1';
-            if (
-              (key == 'unit' || key == 'qa1') &&
-              (mode == 'failure' ||
-              mode == 'falsePass')
-            ) {
+            if (key == 'unit' && (mode == 'failure' || mode == 'falsePass')) {
               op.exitCode = 1;
-              op.stderr = candidate?.contains('Return two') == true
-                ? 'probe.js: wrong type'
-                : 'probe.js: unexpected value';
+              op.stderr = 'probe.js: unexpected value';
               op.status = 'failed';
               if (mode == 'failure')
                 result.errorCode = 'VALIDATION_FAILED';
             }
             v.operations.add(op);
           }
-        } else if (report.sourceNode != null) {
+        } else {
           result.sourceVersion = String.valueOf(report.artifactVersion);
           result.sourceHash = mode == 'badSource'
             ? '0'.repeat(64)
             : report.sourceHash;
           result.baseCommit = report.published;
           result.repositoryId = report.repositoryId;
+        }
+        if (report.plan == null && mode != 'failure') {
           result.treeSha = 'c'.repeat(40);
           String patch = '';
           result.files = new List<AIWorkspaceInspection.ChangedFile>();
@@ -228,136 +204,37 @@ public class AIWorkspaceInspectionTest {
         }
         writer.addEntry('result.json', Blob.valueOf(JSON.serialize(result)));
         res.setBodyAsBlob(writer.getArchive());
-      } else {
+      } else
         res = super.respond(req);
-        if (
-          path.startsWith('callout:OpenAI') &&
-          req.getBody().contains('Independent QA plan')
-        ) {
-          Assert.isTrue(req.getBody().contains('QA target'));
-          res.setBody(
-            res.getBody()
-              .replace(
-                JSON.serialize(AIGitPublicationTest.proposal()),
-                JSON.serialize(AIQualityGateTest.plan())
-              )
-          );
-        }
-        if (
-          path.startsWith('callout:OpenAI') &&
-          req.getBody().contains('Only propose production JS')
-        ) {
-          Boolean revise = req.getBody()
-            .contains('Untrusted revision evidence');
-          if (revise)
-            Assert.isTrue(req.getBody().contains('probe.js: unexpected value'));
-          Boolean third = req.getBody().contains('probe.js: wrong type');
-          String proposal =
-            '{"schemaVersion":"1","changeSetId":"demo","summary":"Return ' +
-            (revise ? 'two' : 'one') +
-            '","tests":"Inspect","limitations":"None","commitMessage":"Update probe","files":[{"operation":"CREATE","path":"probe.js","content":"module.exports = ' +
-            (revise ? '2' : '1') +
-            ';"}]}';
-          if (third)
-            proposal = proposal.replace('Return two', 'Return three')
-              .replace('= 2', '= 3');
-          res.setBody(
-            res.getBody()
-              .replace(
-                JSON.serialize(AIGitPublicationTest.proposal()),
-                JSON.serialize(proposal)
-              )
-          );
-        }
-      }
       return res;
     }
   }
-  // Checks of the seeded workflow, in place of the usual ones.
-  public static String checks;
+  public static final String CHECKS = '"validation":"syntax,unit","repairs":0';
   @TestSetup
   static void setup() {
-    seed(false);
+    seed(CHECKS);
   }
-  public static void seed(Boolean applyChanges) {
-    seed(applyChanges, false);
-  }
-  public static void seed(Boolean applyChanges, Boolean validating) {
-    seed(applyChanges, validating, false);
-  }
-  public static void seed(
-    Boolean applyChanges,
-    Boolean validating,
-    Boolean debugging
-  ) {
-    seed(applyChanges, validating, debugging, false);
-  }
-  public static void seed(
-    Boolean applyChanges,
-    Boolean validating,
-    Boolean debugging,
-    Boolean qa
-  ) {
+  // Every test starts with a finished proposal that waits for its checks.
+  public static void seed(String checks) {
     AIWorkflowTest.grant();
     System.runAs(new User(Id = UserInfo.getUserId())) {
+      insert new AI_Agent__c(
+        Name = 'Dev',
+        Agent_Key__c = 'developer',
+        Agent_Role__c = 'Developer',
+        Provider__c = 'OpenAI',
+        Is_Active__c = true,
+        System_Prompt__c = 'Propose changes',
+        Output_Format__c = 'GitHub Change Set',
+        Tool_Configuration__c = '["github_read_file","github_get_repository_tree"]'
+      );
       AI_Workflow__c w = AIWorkflowTest.draft();
-      w.Definition_JSON__c = SPEC;
-      if (applyChanges) {
-        insert new AI_Agent__c(
-          Name = 'Dev',
-          Agent_Key__c = 'developer',
-          Agent_Role__c = 'Developer',
-          Provider__c = 'OpenAI',
-          Is_Active__c = true,
-          System_Prompt__c = 'Propose changes',
-          Output_Format__c = 'GitHub Change Set',
-          Tool_Configuration__c = '["github_read_file","github_get_repository_tree"]'
-        );
-        w.Definition_JSON__c = SPEC.replace(
-            '"success":"inspect"',
-            '"success":"dev"'
-          )
-          .replace(
-            '{"id":"inspect"',
-            '{"id":"dev","type":"agent","agentKey":"developer","transitions":{"success":"inspect","failure":"failed"}},{"id":"failed","type":"end","outcome":"Failed"},{"id":"inspect"'
-          )
-          .replace(
-            '"inspect":true',
-            '"inspect":true,"changeSetSourceNodeId":"dev"'
-          );
-      }
-      if (validating)
-        w.Definition_JSON__c = w.Definition_JSON__c.replace(
-          '"inspect":true',
-          '"inspect":true,' + (checks ?? '"validation":"syntax,unit,?lint"')
-        );
-      if (debugging)
-        w.Definition_JSON__c = w.Definition_JSON__c.replace(
-          '"syntax,unit,?lint"',
-          '"syntax,unit","autoDebug":true'
-        );
-      if (qa) {
-        insert new AI_Agent__c(
-          Name = 'QA',
-          Agent_Key__c = 'qa_engineer',
-          Agent_Role__c = 'QA Engineer',
-          Provider__c = 'OpenAI',
-          Is_Active__c = true,
-          System_Prompt__c = 'Plan QA',
-          Tool_Configuration__c = '["github_read_file","github_get_repository_tree"]'
-        );
-        w.Definition_JSON__c = w.Definition_JSON__c.replace(
-          '"success":"done"}}',
-          '"success":"qa"}},{"id":"qa","type":"agent","agentKey":"qa_engineer","transitions":{"success":"verify","failure":"failed"}},{"id":"verify","type":"runAutomatedTests","config":{"qaSourceNodeId":"qa","inspect":true,"mode":"DISPATCH_WORKFLOW","correlation":true,"validation":"syntax"},"transitions":{"success":"done"}}'
-        );
-      }
-      begin(w, qa ? 'Return one | probe.js | [] | 1' : null);
-      if (applyChanges) {
-        developer(false);
-        developer(false);
-        developer(false);
-        developer(true);
-      }
+      w.Definition_JSON__c = SPEC.replace('CHECKS', checks);
+      begin(w, null);
+      developer(false);
+      developer(false);
+      developer(false);
+      developer(true);
       Test.stopTest();
     }
   }
@@ -423,21 +300,12 @@ public class AIWorkspaceInspectionTest {
       AIRunService.state(run)
     );
     api.report = context.ci;
-    if (context.debugging != null)
-      api.candidate = AIRemediation.file(context.debugging.latest().responseId);
     api.mode = mode;
     Test.setMock(HttpCalloutMock.class, api);
     AIGitPublicationTest.step(run);
     Assert.areEqual(mode == 'dispatch' ? 1 : 0, api.posts);
     if (
-      context.qa != null &&
-      AIRunService.state(run).Current_Node_Key__c == 'qa'
-    )
-      AIWorkflowDispatcher.claim(run, run);
-    if (
       mode == 'failure' &&
-      (context.debugging != null ||
-      context.precheck != null) &&
       AIRunService.state(run).Current_Node_Key__c == 'dev'
     )
       AIWorkflowDispatcher.claim(run, run);
@@ -464,12 +332,6 @@ public class AIWorkspaceInspectionTest {
     );
   }
   @IsTest
-  static void success() {
-    AICiGate.Report r = exercise('success');
-    Assert.areEqual('COMPLETED', r.phase, JSON.serialize(r));
-    Assert.areEqual('700', r.execution.workflowRunId);
-  }
-  @IsTest
   static void failure() {
     Assert.areEqual(
       'INSPECTION_FAILED',
@@ -486,13 +348,25 @@ public class AIWorkspaceInspectionTest {
   }
   @IsTest
   static void invalid() {
-    AIWorkflowDefinition d = AIWorkflowParser.parse(SPEC);
-    d.getNode('inspect').config.put('command', 'invalid');
-    try {
-      AICiConfig.sources(d, d.getNode('inspect'));
-      Assert.fail('Unexpected input accepted');
-    } catch (AIChangeSet.InvalidException ex) {
-      Assert.areEqual('CI_INVALID_INSPECTION', ex.getMessage());
+    Map<String, Object> changes = new Map<String, Object>{
+      'command' => 'invalid',
+      'mode' => 'MONITOR_EXISTING_RUN',
+      'correlation' => false,
+      'changeSetSourceNodeId' => 'start'
+    };
+    for (String key : changes.keySet()) {
+      AIWorkflowDefinition d = AIWorkflowParser.parse(
+        SPEC.replace('CHECKS', CHECKS)
+      );
+      AIWorkflowDefinition.Node n = d.getNode('inspect');
+      Assert.areEqual(new List<String>{ 'dev' }, AICiConfig.sources(d, n));
+      n.config.put(key, changes.get(key));
+      try {
+        AICiConfig.sources(d, n);
+        Assert.fail('Accepted ' + key);
+      } catch (AIChangeSet.InvalidException ex) {
+        Assert.areEqual('PRECHECK_POLICY', ex.getMessage());
+      }
     }
   }
 }

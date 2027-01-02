@@ -40,9 +40,7 @@
           onchange={changeWorkspace}
         >
           <option value="ci">Run approved CI after publication</option>
-          <option value="inspect">Inspect workspace only</option>
-          <option value="apply">Apply and verify Developer change set</option>
-          <option value="qa">Run independent QA on verified patch</option>
+          <option value="precheck">Test proposed code before approval</option>
         </select>
       </label>
       <template lwc:if={cfg.inspect}>
@@ -50,44 +48,7 @@
           Uses the project's approved inspection workflow with correlation. No
           publication.
         </p>
-        <template lwc:if={qualityGate}>
-          <label
-            >QA plan source
-            <select
-              name="qaSourceNodeId"
-              class="slds-select"
-              required
-              onchange={ciOption}
-            >
-              <option value="">Choose the preceding QA Engineer</option>
-              <option
-                for:each={analysts}
-                for:item="agent"
-                key={agent.id}
-                value={agent.id}
-              >
-                {agent.label} ({agent.id})
-              </option>
-            </select>
-          </label>
-          <label
-            >Required checks
-            <input
-              name="validation"
-              class="slds-input"
-              value={validationOperations}
-              maxlength="96"
-              required
-              onchange={ciOption}
-            />
-          </label>
-          <p>
-            Connect Developer validation to QA Engineer, then this gate. Use
-            comma-separated required checks such as syntax,unit. Independent
-            test cases run in addition to these checks.
-          </p>
-        </template>
-        <label lwc:if={applying}
+        <label
           >Developer change-set source
           <select
             name="changeSetSourceNodeId"
@@ -109,22 +70,22 @@
             </option>
           </select>
         </label>
-        <label lwc:if={applying}
-          >Validation operations (optional)
+        <label
+          >Checks
           <input
             class="slds-input"
             name="validation"
             maxlength="96"
             value={validationOperations}
-            placeholder="syntax,?lint"
+            placeholder="install,lint,unit"
+            required
             onchange={ciOption}
           />
           Enter comma-separated IDs without spaces. Use install first, then
-          build, unit, lint, analyze or syntax. Prefix an optional Developer
-          request with ?. Leave blank to apply only.
+          build, unit, lint, analyze or syntax.
         </label>
-        <label lwc:if={applying}
-          >Corrections before approval (optional)
+        <label
+          >Corrections before approval
           <input
             class="slds-input"
             type="number"
@@ -132,37 +93,13 @@
             max="3"
             name="repairs"
             value={cfg.repairs}
+            required
             onchange={ciOption}
           />
           How often failed checks go back to the Developer. Afterwards the build
           goes on and the approval shows the results. Place this step directly
-          after the Developer. Leave blank to stop the run at a failed check.
+          after the Developer.
         </label>
-        <template lwc:if={canDebug}>
-          <label
-            ><input
-              type="checkbox"
-              name="autoDebug"
-              checked={cfg.autoDebug}
-              onchange={ciOption}
-            />
-            Allow automatic Developer corrections</label
-          >
-          <label lwc:if={cfg.autoDebug}
-            >Maximum revisions after the first attempt
-            <input
-              class="slds-input"
-              type="number"
-              min="1"
-              max="3"
-              name="revisionLimit"
-              value={debugLimit}
-              onchange={ciOption}
-            />
-            Connect Developer success directly to this step. Production
-            JavaScript modules only. Use required checks and manual publication.
-          </label>
-        </template>
       </template>
     </template>
     <template lwc:if={gitAction}>

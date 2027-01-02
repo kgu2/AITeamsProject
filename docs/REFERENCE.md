@@ -6,7 +6,6 @@ Formats, settings, limits and codes. For how the parts work together see [Archit
 - [Steps](#steps)
 - [Corrections and feedback](#corrections-and-feedback)
 - [Tests before the approval](#tests-before-the-approval)
-- [Isolated checks](#isolated-checks)
 - [Agents](#agents)
 - [Tools](#tools)
 - [Change set of the Developer](#change-set-of-the-developer)
@@ -41,7 +40,7 @@ Formats, settings, limits and codes. For how the parts work together see [Archit
 }
 ```
 
-Complete examples: [the active build workflow](examples/full-sdlc.json) and [the workflow with isolated checks](examples/isolated-checks.json).
+A complete example is [the active build workflow](examples/full-sdlc.json).
 
 **Rules.** Unknown properties are refused. IDs are unique and have up to 100 characters. Every step must be reachable and must be able to reach an end. Steps cannot form a circle, so corrections are configured instead of drawn. **Max Steps** must fit the longest path including all corrections. **Validate** reports `Path exceeds max steps` when it is too low. **Max Retries** is 0 to 998.
 
@@ -87,7 +86,7 @@ There are four independent ways to go back. The fourth are the [tests before the
 | `analysisNodeId` | The reviewing agent that analyzes the error                    |
 | `maxCorrections` | 1 to 3, default 3                                              |
 
-**3. An agent or the isolated QA finds a defect.** `feedbackTargets` in the config of the source maps a kind of problem to the step that fixes it:
+**3. A reviewing agent finds a defect, or the Developer needs a decision.** `feedbackTargets` in the config of the source maps a kind of problem to the step that fixes it:
 
 ```json
 {
@@ -130,35 +129,14 @@ The step after the Developer runs lint and the component tests on the proposed f
 }
 ```
 
-- `repairs` (0 to 3) is what makes it this kind of step. It says how often problems go back to the Developer. The same problem twice in a row does not go back again. These corrections do not count against **maxRevisions**.
+- `validation` lists the checks in order: `install`, `build`, `unit`, `lint`, `analyze` or `syntax`. No other command can run.
+- `repairs` (0 to 3) says how often problems go back to the Developer. The same problem twice in a row does not go back again. These corrections do not count against **maxRevisions**.
 - The step never stops a run. Its result is **Tests passed**, **Tests failed** or **Tests not run**. QA and the Code Reviewer read it, and the approval page shows it with the messages.
 - It must come directly after the Developer. GitHub has ten minutes to answer.
 - Corrections of an open pull request are not tested here, because the pull request has its own checks.
 - Apex is not tested. Its syntax is checked on the pull request, and its tests run after the merge.
 
 It needs the policy **Isolated workspace checks** in the project, see [Setup](SETUP.md#4-project).
-
-## Isolated checks
-
-A stricter form of the same checks, used by no active workflow. Here a failed check stops the run or blocks the approval. It is proven live once (RUN-000036 and RUN-000037) for plain JavaScript modules. Its automatic correction refuses Lightning components.
-
-| Setting in `runAutomatedTests`     | Effect                                                   |
-| ---------------------------------- | -------------------------------------------------------- |
-| `inspect: true`                    | Uses the isolated machine                                |
-| `changeSetSourceNodeId`            | Applies the Developer's files and confirms the result    |
-| `validation: "syntax,?lint"`       | Runs fixed operations. `?` marks optional ones           |
-| `autoDebug: true`, `revisionLimit` | Sends a failed check back to the Developer, 1 to 3 times |
-| `qaSourceNodeId`                   | Runs the test cases that the QA Engineer planned         |
-
-Operations are `install`, `build`, `unit`, `lint`, `analyze` and `syntax`. No other command can run, and the code runs without network and without keys.
-
-**Acceptance criteria** for QA need one line each, at most five: description, module, arguments, expected result.
-
-```text
-Increment a positive number | probe.js | [2] | 3
-```
-
-**To use it:** set up the project as for the tests before the approval, then publish [the example](examples/isolated-checks.json) with 150 maximum steps.
 
 ## Agents
 
@@ -189,7 +167,6 @@ An agent can use a tool only if it is selected in **Agent Builder**. All tools r
 | `github_list_directory`      | optional `path`          | Direct files and folders                                                                                           |
 | `github_read_file`           | `path`                   | The text of a file                                                                                                 |
 | `github_get_repository_tree` | optional `recursive`     | The file tree                                                                                                      |
-| `request_validation`         | `operation`              | Asks for an optional check of the isolated workflow                                                                |
 
 **Add a tool:** write a handler that implements `AIToolHandler` and register its key in `AIToolRegistry.handler`. Add an inactive `AI_Tool__mdt` record with a closed input schema. Test refusals as well as success. Then activate and grant it. A record alone cannot add new code, and tools that write are refused.
 
@@ -242,24 +219,24 @@ The Developer answers with this JSON. All fields are required.
 
 The most common codes are in the [user guide](GUIDE.md#when-something-stops). More of them:
 
-| Code                                                           | Meaning                                                   | Next step                                   |
-| -------------------------------------------------------------- | --------------------------------------------------------- | ------------------------------------------- |
-| `NOT_AUTHORIZED`, `INACTIVE_TOOL`                              | The agent may not use this tool                           | Check its tools in Agent Builder            |
-| `REPOSITORY_READ_REQUIRED`                                     | The Developer proposed a change without reading           | Start again                                 |
-| `REPEATED_TOOL_CALL`, `TOOL_CALL_LIMIT`, `MODEL_ROUND_LIMIT`   | The agent used up its tool calls                          | Ask for a smaller change                    |
-| `RESTRICTED_PATH`, `SENSITIVE_…`                               | A protected file, or text that looks like a secret        | Make that change by hand                    |
-| `PROJECT_CHANGED`, `CI_POLICY_CHANGED`                         | The project's settings changed during the run             | Start again                                 |
-| `REVISION_LIMIT`, `EXECUTION_BUDGET`, `STEP_LIMIT`             | All corrections or steps are used                         | Look at the last result, then start again   |
-| `REPEATED_FAILURE`, `REPEATED_CORRECTION`, `REPEATED_FEEDBACK` | The correction changed nothing                            | Describe the problem in a new request       |
-| `HUMAN_REQUIRED`                                               | The analysis wants a person to decide                     | Read the analysis                           |
-| `REVIEW_REFRESH_REQUIRED`, `IMPLEMENTATION_CHANGED`            | The approval screen is out of date                        | Reload the page                             |
-| `MISSING_…`, `STALE_…`, `BLOCKING_FINDINGS`                    | A required check is missing or belongs to another version | Ask for changes or start again              |
-| `ARTIFACT_REPLACED`, `ARTIFACT_CHANGED`, `INVALID_BINDING`     | An approved File was changed                              | Start again                                 |
-| `BRANCH_EXISTS_START_NEW_RUN`, `UNEXPECTED_BRANCH_HEAD`        | Somebody else wrote to the branch                         | Inspect it on GitHub, then start again      |
-| `CONTENT_MISMATCH`, `COMPARE_MISMATCH`, `PR_FILES_MISMATCH`    | GitHub holds something other than the approved files      | Do not merge                                |
-| `HTTP_503`, `HTTP_429`, `CONNECT_FAILED`                       | OpenAI or GitHub was not available, also after waiting    | Choose **Continue** later                   |
-| `INFRASTRUCTURE`                                               | An isolated check could not run                           | Check Remote Site Settings and GitHub       |
-| `REGEX_LIMIT_OUTCOME_UNKNOWN`                                  | A job ended while a model request was open                | Check the usage at OpenAI, then start again |
+| Code                                                         | Meaning                                                   | Next step                                   |
+| ------------------------------------------------------------ | --------------------------------------------------------- | ------------------------------------------- |
+| `NOT_AUTHORIZED`, `INACTIVE_TOOL`                            | The agent may not use this tool                           | Check its tools in Agent Builder            |
+| `REPOSITORY_READ_REQUIRED`                                   | The Developer proposed a change without reading           | Start again                                 |
+| `REPEATED_TOOL_CALL`, `TOOL_CALL_LIMIT`, `MODEL_ROUND_LIMIT` | The agent used up its tool calls                          | Ask for a smaller change                    |
+| `RESTRICTED_PATH`, `SENSITIVE_…`                             | A protected file, or text that looks like a secret        | Make that change by hand                    |
+| `PROJECT_CHANGED`, `CI_POLICY_CHANGED`                       | The project's settings changed during the run             | Start again                                 |
+| `REVISION_LIMIT`, `EXECUTION_BUDGET`, `STEP_LIMIT`           | All corrections or steps are used                         | Look at the last result, then start again   |
+| `REPEATED_…`, `IDENTICAL_REVISION`                           | The correction changed nothing                            | Describe the problem in a new request       |
+| `HUMAN_REQUIRED`                                             | The analysis wants a person to decide                     | Read the analysis                           |
+| `REVIEW_REFRESH_REQUIRED`, `IMPLEMENTATION_CHANGED`          | The approval screen is out of date                        | Reload the page                             |
+| `MISSING_…`, `STALE_…`, `BLOCKING_FINDINGS`                  | A required check is missing or belongs to another version | Ask for changes or start again              |
+| `ARTIFACT_REPLACED`, `ARTIFACT_CHANGED`, `INVALID_BINDING`   | An approved File was changed                              | Start again                                 |
+| `BRANCH_EXISTS_START_NEW_RUN`, `UNEXPECTED_BRANCH_HEAD`      | Somebody else wrote to the branch                         | Inspect it on GitHub, then start again      |
+| `CONTENT_MISMATCH`, `COMPARE_MISMATCH`, `PR_FILES_MISMATCH`  | GitHub holds something other than the approved files      | Do not merge                                |
+| `HTTP_503`, `HTTP_429`, `CONNECT_FAILED`                     | OpenAI or GitHub was not available, also after waiting    | Choose **Continue** later                   |
+| `INFRASTRUCTURE`                                             | A check could not run on GitHub                           | Check Remote Site Settings and GitHub       |
+| `REGEX_LIMIT_OUTCOME_UNKNOWN`                                | A job ended while a model request was open                | Check the usage at OpenAI, then start again |
 
 If only the pull request failed after a successful publication, open that step in **Run Monitoring** and choose **Retry Pull Request**.
 

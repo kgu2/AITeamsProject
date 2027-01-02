@@ -200,7 +200,7 @@ public with sharing class AICiApi {
       payload.inputs.put('target_sha', c.ci.published);
       if (c.ci.plan != null)
         AIWorkspaceValidation.attach(c, payload);
-      else if (c.ci.sourceNode != null)
+      else
         AIWorkspaceInspection.attach(c, c.ci, payload);
     }
     return (Dispatched) request(

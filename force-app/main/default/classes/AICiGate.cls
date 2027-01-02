@@ -30,7 +30,6 @@ public with sharing class AICiGate {
     public Datetime since, deadline, checked, nextPoll, started, finished;
     public Boolean inspection;
     public AIWorkspaceValidation.Plan plan;
-    public AIQualityGate.Assessment qa;
     public String sourceNode, sourceHash;
     public Id sourceStep;
     public AIWorkspaceInspection.Result execution;
@@ -147,7 +146,7 @@ public with sharing class AICiGate {
     r.mode = cfg.mode;
     r.phase = 'VALIDATING';
     Map<String, Object> options = c.workflow.getNode(c.currentNode).config;
-    if (s == null && options.containsKey('changeSetSourceNodeId')) {
+    if (s == null) {
       r.sourceNode = (String) options.get('changeSetSourceNodeId');
       AIExecutionContext.NodeOutput source = c.outputs.get(r.sourceNode);
       check(
@@ -203,8 +202,6 @@ public with sharing class AICiGate {
       );
     r.correlation =
       'agentops-' + EncodingUtil.convertToHex(Crypto.generateAesKey(128));
-    if (c.qa != null && c.currentNode == c.qa.gate)
-      AIQualityGate.initialize(c, r);
     return r;
   }
   @TestVisible
@@ -497,8 +494,6 @@ public with sharing class AICiGate {
     );
     if (c.ci == null)
       c.ci = initialize(c, s);
-    if (c.qa != null && c.currentNode == c.qa.gate && c.qa.problem != null)
-      return finish(c.ci, c.qa.problem, 'QA blocked');
     Report r = c.ci;
     check(
       c.claim.Id == r.stepId &&
@@ -639,53 +634,30 @@ public with sharing class AICiGate {
     if (r.deadline <= AIWorkflowDispatcher.clockNow())
       return finish(r, 'CI_TIMEOUT', 'Monitoring failure');
     r.execution = execution;
-    if (r.plan != null) {
-      AINodeResult validated = finish(
+    if (r.plan != null)
+      return finish(
         r,
         passed(data) ? null : execution.errorCode,
         passed(data) ? 'Validation passed' : 'Validation did not pass'
       );
-      execution.diff = null;
-      validated.metadata.put(
-        'implementationVersionId',
-        String.valueOf(r.plan.versionId)
-      );
-      validated.metadata.put(
-        'applicationReportId',
-        String.valueOf(r.plan.applicationReport)
-      );
-      return validated;
-    }
     if (passed(data)) {
       AINodeResult success = finish(r, null, 'Workflow succeeded');
       if (execution?.diff != null) {
+        // Save the patch and a fresh correlation before the second dispatch.
         success.implementationPatch = execution.diff;
-        String policy = (String) c.workflow.getNode(c.currentNode)
-          .config.get('validation');
-        if (policy != null) {
-          // Commit the verified File and a fresh correlation before the second dispatch.
-          Report next = initialize(c, null);
-          next.deadline = r.deadline;
-          next.earlierRuns.add(r.externalId);
-          next.plan = new AIWorkspaceValidation.Plan();
-          next.plan.operations = AIWorkspaceValidation.selected(
-            policy,
-            c.metadata
-          );
-          next.plan.stepId = r.stepId;
-          next.plan.repositoryId = r.repositoryId;
-          next.plan.implementationHash = execution.implementationHash;
-          next.plan.treeSha = execution.treeSha;
-          next.plan.baseCommit = r.published;
-          if (c.debugging != null)
-            c.debugging.latest().applicationCorrelation = r.correlation;
-          c.ci = next;
-          success.checkpoint = true;
-          success.delayMinutes = 0;
-          return success;
-        }
-        // The File-backed step output holds the diff. Keep checkpoints small.
-        execution.diff = null;
+        Report next = initialize(c, null);
+        next.deadline = r.deadline;
+        next.earlierRuns.add(r.externalId);
+        next.plan = new AIWorkspaceValidation.Plan();
+        next.plan.operations = AIWorkspaceValidation.planned(c);
+        next.plan.stepId = r.stepId;
+        next.plan.repositoryId = r.repositoryId;
+        next.plan.implementationHash = execution.implementationHash;
+        next.plan.treeSha = execution.treeSha;
+        next.plan.baseCommit = r.published;
+        c.ci = next;
+        success.checkpoint = true;
+        success.delayMinutes = 0;
       }
       return success;
     }
@@ -733,15 +705,6 @@ public with sharing class AICiGate {
       WITH USER_MODE
     ];
     Report r = c.ci;
-    if (c.qa != null) {
-      for (String key : new List<String>{ c.qa.gate, c.qa.developerGate })
-        if (c.outputs.get(key)?.stepId == stepId)
-          return c.getOutput(key);
-    }
-    if (c.debugging != null)
-      for (AIDebugCycle.Attempt a : c.debugging.history)
-        if (a.gateStep == stepId && a.reportId != null)
-          return AIDebugCycle.read(a.reportId, a.reportHash);
     if (c.fix != null)
       for (AIRemediation.Cycle h : c.fix.history)
         if (h.failedStep == stepId) {
@@ -759,7 +722,7 @@ public with sharing class AICiGate {
         ))
         .get('result');
       if (saved?.get('versionId') != null && saved.get('proposalHash') != null)
-        return AIDebugCycle.read(
+        return AIRemediation.file(
           (Id) saved.get('versionId'),
           (String) saved.get('proposalHash')
         );

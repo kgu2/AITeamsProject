@@ -50,7 +50,7 @@ Things that work but could be better. **E1 to E3 are done.**
 
 | Step | Result                                                                                               |
 | ---- | ---------------------------------------------------------------------------------------------------- |
-| 10.0 | **Open.** See [the steps](#step-100-for-the-owner)                                                   |
+| 10.0 | **Open:** the two settings [below](#step-100-for-the-owner). Both repositories stay public           |
 | 10.1 | Done. `node scripts/agents.mjs check` reports no difference to the org. See [Setup](SETUP.md)        |
 | 10.2 | Done. Automated tests simulate the outage. No real one happened                                      |
 | 10.3 | Done. 36% fewer tokens, measured with the original ten requests. Two changes of five files succeeded |
@@ -65,7 +65,6 @@ Both are in the settings of `agentops-sandbox` on GitHub.
 
 1. **Settings → Rules → Rulesets → New branch ruleset.** Target the default branch. Switch on **Require a pull request before merging** and **Require status checks to pass**, and choose the check **Component checks**.
 2. **Settings → Environments → salesforce-dev → Deployment branches and tags.** Choose **Selected branches and tags** and add only `main`.
-3. Decide whether both repositories stay public.
 
 ### Plan
 
@@ -73,7 +72,7 @@ Both are in the settings of `agentops-sandbox` on GitHub.
 
 **Cost.** Measuring all 14 requests uses roughly 1.5 to 2 million tokens. The monthly budget is 5 million.
 
-**Decision in 10.5.** About 3,000 lines, 15% of the Apex without tests, supported the [isolated checks](REFERENCE.md#isolated-checks), which no active workflow used. The early tests now use the core of this code. Whether to remove the rest is still open.
+**Decision in 10.5.** About 3,000 lines, 15% of the Apex without tests, supported the strict isolated checks of Sprint 7, which no active workflow used. The early tests now use the core of this code. The rest was removed after the sprint: automatic correction, the run of planned QA cases and the checks that could block an approval.
 
 ## Sprint 11: outline
 

@@ -1,40 +1,30 @@
-// One run through the whole Sprint 7 lifecycle, with fixed model and GitHub
+// One run from the requirement to the pull request, with fixed model and GitHub
 // responses. Every failure and decision is staged, so routing is deterministic.
 @IsTest
 private class AILifecycleTest {
-  // Requirement, analysis, design, human design approval, implementation, failed
-  // QA, a revision that fails validation, a self-correction and a new QA run.
+  // Requirement, analysis, design, human design approval, implementation, a
+  // blocking review and a revision that fails its tests before it passes.
   @TestSetup
   static void setup() {
-    List<String> steps = new List<String>{ 'failure' };
-    List<String> broken = AIFeedbackTest.build('success');
-    broken.set(9, 'failure');
-    steps.addAll(broken);
-    steps.addAll(AIFeedbackTest.build('success'));
-    steps.addAll(AIFeedbackTest.quality());
+    List<String> steps = new List<String>{ 'block' };
+    steps.addAll(AIFeedbackTest.build('failure'));
+    steps.addAll(AIFeedbackTest.tested());
+    steps.add('minor');
     AIFeedbackTest.seed(AIPublicationGateTest.graph(), steps);
-  }
-  private static List<String> revision() {
-    List<String> steps = AIFeedbackTest.build('success');
-    steps.addAll(AIFeedbackTest.quality());
-    steps.addAll(new List<String>{ 'success', 'minor' });
-    return steps;
   }
   @IsTest
   static void requirementToPullRequest() {
     Id run = [SELECT Id FROM AI_Run__c].Id;
     AIFeedbackTest.clock = 3600;
     Test.startTest();
-    // The reviewer blocks, then a human asks the Developer for one more change.
-    AIFeedbackTest.play(new List<String>{ 'success', 'block' });
-    AIFeedbackTest.play(revision());
+    // A human asks the Developer for one more change, then approves.
     AIFeedbackTest.play(
       new List<String>{
         'decide:requestChanges:implementation:Clarify the value'
       }
     );
-    AIFeedbackTest.play(revision());
-    AIFeedbackTest.play(new List<String>{ 'decide:approve::Checked' });
+    AIFeedbackTest.play(AIFeedbackTest.tested());
+    AIFeedbackTest.play(new List<String>{ 'minor', 'decide:approve::Checked' });
     for (Integer i = 0; i < 7; i++)
       AIPublicationGateTest.go(null, 'In Progress');
     AIPublicationGateTest.go(null, 'Completed');
@@ -59,11 +49,10 @@ private class AILifecycleTest {
       if (s.Node_Type__c != 'start' && s.Node_Type__c != 'end')
         order.add(s.Node_Key__c);
     Assert.areEqual(
-      'ba,design,designReview,dev,inspect,qa,verify,' + // QA fails
-        'dev,inspect,' + // validation fails
-        'dev,inspect,qa,verify,review,' + // review blocks
-        'dev,inspect,qa,verify,review,approve,' + // human requests changes
-        'dev,inspect,qa,verify,review,approve,publish,pull',
+      'ba,design,designReview,dev,inspect,qa,review,' + // review blocks
+        'dev,inspect,' + // tests fail
+        'dev,inspect,qa,review,approve,' + // human requests changes
+        'dev,inspect,qa,review,approve,publish,pull',
       String.join(order, ',')
     );
 
@@ -71,16 +60,11 @@ private class AILifecycleTest {
     List<String> cycles = new List<String>();
     for (AIFeedback.Cycle y : c.feedback.history)
       cycles.add(y.kind + '>' + y.target + ':' + y.outcome);
-    Assert.areEqual(3, cycles.size(), String.join(cycles, ','));
-    Assert.areEqual('QA>dev:Resolved', cycles[0]);
-    Assert.areEqual('Review>dev:Resolved', cycles[1]);
-    Assert.areEqual('Human approval>dev:Approved', cycles[2]);
-    Assert.areEqual(2, c.feedback.revisions);
-    Assert.areEqual(5, c.debugging.history.size());
-    Set<String> patches = new Set<String>();
-    for (AIDebugCycle.Attempt a : c.debugging.history)
-      patches.add(a.patchHash);
-    Assert.areEqual(5, patches.size());
+    Assert.areEqual(
+      'Review>dev:Resolved,Human approval>dev:Approved',
+      String.join(cycles, ',')
+    );
+    Assert.areEqual(1, c.feedback.revisions);
 
     // Only the last implementation was approved and published.
     AIGitPublication.State done;
@@ -102,7 +86,7 @@ private class AILifecycleTest {
       );
       if (a.Status__c != 'Approved') {
         Assert.isNull(s.revision);
-        Assert.areNotEqual(c.debugging.verifiedVersion, s.verifiedPatch);
+        Assert.areNotEqual(c.outputs.get('dev').versionId, s.version);
       } else
         done = s;
     }
@@ -111,10 +95,7 @@ private class AILifecycleTest {
       String.join(decisions, ',')
     );
     Assert.areEqual('Verified', done.phase);
-    Assert.areEqual(5, done.attempt);
-    Assert.areEqual(c.debugging.verifiedVersion, done.verifiedPatch);
     Assert.areEqual(c.outputs.get('dev').versionId, done.version);
-    Assert.areEqual(done.expectedTree, done.tree);
     List<AIPublicationGate.Outcome> results = AIPublicationGateTest.results();
     Assert.areEqual('Pull request open', results[1].status);
     Assert.areEqual(done.version, results[1].changeSetVersion);

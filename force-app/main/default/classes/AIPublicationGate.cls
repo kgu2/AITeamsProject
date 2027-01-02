@@ -7,12 +7,6 @@ public with sharing class AIPublicationGate {
     LATER = 'Later',
     SKIPPED = 'Not on this route',
     ADVISORY = 'Read by approver';
-  private static final Set<String> MANDATORY = new Set<String>{
-    'application',
-    'validation',
-    'qa',
-    'review'
-  };
   public class Gate {
     public String kind, node, label, status, detail, digest;
     public Id step, approval, version;
@@ -20,10 +14,6 @@ public with sharing class AIPublicationGate {
   public static final Map<String, String> guidance = new Map<String, String>{
     'MISSING_DESIGN_APPROVAL' => 'A required design approval is missing. Request changes or start a new run.',
     'DESIGN_APPROVAL_CHANGED' => 'The design approval no longer matches this implementation. Request changes or start a new run.',
-    'MISSING_VALIDATION' => 'Required Developer validation has no passing result for this implementation. Request changes or start a new run.',
-    'STALE_VALIDATION' => 'Developer validation belongs to another implementation. Request changes or start a new run.',
-    'MISSING_QA' => 'Required independent QA has no passing result for this implementation. Request changes or start a new run.',
-    'STALE_QA' => 'QA evidence belongs to another implementation or did not pass. Request changes or start a new run.',
     'MISSING_REVIEW' => 'The required code review is incomplete. Request changes or start a new run.',
     'STALE_REVIEW' => 'The code review covers another implementation. Request changes or start a new run.',
     'BLOCKING_FINDINGS' => 'The code review has unresolved blocking findings. Request changes.',
@@ -45,17 +35,17 @@ public with sharing class AIPublicationGate {
     'RETRY_LIMIT' => 'Publication retry limit reached. Inspect the feature branch and start a new run.',
     'ARTIFACT_REPLACED' => 'The approved artifact was replaced. Publication never substitutes another version. Start a new run.',
     'ARTIFACT_CHANGED' => 'The approved artifact no longer matches its hash. Start a new run.',
-    'DEBUG_ARTIFACT_CHANGED' => 'Approved evidence no longer matches its hash. Start a new run.',
+    'EVIDENCE_CHANGED' => 'Approved evidence no longer matches its hash. Start a new run.',
     'REPOSITORY_MISMATCH' => 'The artifact belongs to another repository. Start a new run.',
     'REPOSITORY_CHANGED' => 'The connected repository changed. Start a new run.',
     'PROTECTED_OR_CHANGED_REPOSITORY' => 'The repository changed or the publication branch is protected. Check the project connection.',
-    'BASE_ADVANCED_REFRESH_PROPOSAL' => 'Target branch changed since approval. Start a new run and review the new proposal before publishing. Validation, QA, review and approval must be repeated.',
+    'BASE_ADVANCED_REFRESH_PROPOSAL' => 'Target branch changed since approval. Start a new run and review the new proposal before publishing. Tests, reviews and approval must be repeated.',
     'BRANCH_EXISTS_START_NEW_RUN' => 'The publication branch already exists and this publication did not create it. It was left unchanged. Inspect it, then start a new run.',
     'UNEXPECTED_BRANCH_HEAD' => 'The publication branch contains unexpected changes. They were left unchanged. Inspect the branch, then start a new run.',
     'REF_MISMATCH' => 'The publication branch does not point to the approved commit. Inspect the branch before continuing.',
     'COMMIT_MISMATCH' => 'The commit does not match the approved base and content. Inspect the branch before continuing.',
     'COMPARE_MISMATCH' => 'Published files differ from the approved files. Do not merge. Inspect the branch.',
-    'CONTENT_MISMATCH' => 'Content prepared on GitHub differs from the validated implementation. Do not merge. Start a new run.',
+    'CONTENT_MISMATCH' => 'Content prepared on GitHub differs from the approved implementation. Do not merge. Start a new run.',
     'PR_FILES_MISMATCH' => 'Pull request files differ from the approved files. Do not merge. Inspect the pull request.',
     'PR_COMMIT_MISMATCH' => 'The pull request contains unexpected commits. Do not merge. Inspect the pull request.',
     'UNRELATED_PR_CONFLICT' => 'An existing pull request does not belong to this approval. It was left unchanged.'
@@ -76,18 +66,10 @@ public with sharing class AIPublicationGate {
   ) {
     if (n.type == 'approval')
       return before.contains(n.id) ? 'design' : null;
-    if (n.type == 'runAutomatedTests') {
-      if (AIPrecheck.enabled(n))
-        return AIPrecheck.source(n) == producer ? 'checks' : null;
-      if (AIQualityGate.enabled(n))
-        return 'qa';
-      if (
-        n.config.get('inspect') != true ||
-        n.config.get('changeSetSourceNodeId') != producer
-      )
-        return null;
-      return n.config.containsKey('validation') ? 'validation' : 'application';
-    }
+    if (n.type == 'runAutomatedTests')
+      return AIPrecheck.enabled(n) && AIPrecheck.source(n) == producer
+        ? 'checks'
+        : null;
     if (n.type != 'agent' || n.id == producer || !after.contains(n.id))
       return null;
     return AIFeedback.targets(n).isEmpty() ? 'advisory' : 'review';
@@ -95,14 +77,10 @@ public with sharing class AIPublicationGate {
   private static List<Gate> required(AIWorkflowDefinition d, String producer) {
     Set<String> before = AIFeedback.upstream(d, producer);
     Set<String> after = AIFeedback.downstream(d, producer);
-    Set<String> planners = new Set<String>();
-    for (AIWorkflowDefinition.Node n : d.nodes)
-      if (AIQualityGate.enabled(n))
-        planners.add((String) n.config.get('qaSourceNodeId'));
     List<Gate> gates = new List<Gate>();
     for (AIWorkflowDefinition.Node n : d.nodes) {
       String kind = kind(n, producer, before, after);
-      if (kind == null || planners.contains(n.id))
+      if (kind == null)
         continue;
       Gate g = new Gate();
       g.kind = kind;
@@ -112,7 +90,7 @@ public with sharing class AIPublicationGate {
     }
     return gates;
   }
-  // Every route to a publishing approval must pass all implementation gates.
+  // Every route to a publishing approval must pass all required reviews.
   public static void configure(AIWorkflowDefinition d) {
     for (AIWorkflowDefinition.Node pub : d.nodes) {
       if (pub.type != 'publishChanges')
@@ -124,7 +102,7 @@ public with sharing class AIPublicationGate {
         continue;
       for (Gate g : required(d, (String) producer))
         check(
-          !MANDATORY.contains(g.kind) ||
+          g.kind != 'review' ||
           (AIFeedback.downstream(d, g.node).contains(approval) &&
           !AIFeedback.walk(d, d.startNode, g.node, false).contains(approval)),
           'PUBLICATION_GATE_ORDER'
@@ -174,18 +152,9 @@ public with sharing class AIPublicationGate {
           g.detail = g.status == BLOCKED ? 'MISSING_DESIGN_APPROVAL' : null;
         }
       } else {
-        ok =
-          ok &&
-          g.version != null &&
-          g.digest != null &&
-          (g.kind != 'qa' ||
-          c.qa?.outcome == 'Passed');
+        ok = ok && g.version != null && g.digest != null;
         g.status = ok ? PASSED : BLOCKED;
-        g.detail = ok
-          ? null
-          : g.kind == 'qa'
-              ? 'MISSING_QA'
-              : g.kind == 'review' ? 'MISSING_REVIEW' : 'MISSING_VALIDATION';
+        g.detail = ok ? null : 'MISSING_REVIEW';
       }
     }
     if (!decisions.isEmpty()) {
@@ -260,8 +229,7 @@ public with sharing class AIPublicationGate {
     s.gates = evaluate(c, approvalNode, s);
     s.workflow = c.metadata.get('version');
     s.workflowHash = AIChangeSet.hash(JSON.serialize(c.workflow));
-    s.attempt = c.debugging?.latest()?.ordinal ??
-      (c.outputs.get(s.producer)?.revisionNumber ?? 0) + 1;
+    s.attempt = (c.outputs.get(s.producer)?.revisionNumber ?? 0) + 1;
     s.requirementText = excerpt(
       c.requirement.Name +
         '\n' +
@@ -270,18 +238,8 @@ public with sharing class AIPublicationGate {
         (c.requirement.Acceptance_Criteria__c ?? ''),
       1500
     );
-    for (Gate g : s.gates) {
-      if (g.status != PASSED)
-        continue;
-      if (g.kind == 'validation' || g.kind == 'application') {
-        AICiGate.Report proof = report(g.version, g.digest);
-        s.validationReport = g.version;
-        s.validationHash = g.digest;
-        s.verifiedPatch = patch(c, proof);
-        s.patchHash = proof.plan?.implementationHash ??
-          proof.execution?.implementationHash;
-        s.expectedTree = proof.plan?.treeSha ?? proof.execution?.treeSha;
-      } else if (g.kind == 'design') {
+    for (Gate g : s.gates)
+      if (g.kind == 'design' && g.status == PASSED) {
         AIExecutionContext.NodeOutput o = subject(c, copy(g));
         if (o != null)
           s.design = excerpt(
@@ -289,17 +247,7 @@ public with sharing class AIPublicationGate {
             1500
           );
       }
-    }
     s.revisions = new List<String>();
-    if (c.debugging != null)
-      for (AIDebugCycle.Attempt a : c.debugging.history)
-        s.revisions.add(
-          'Implementation ' +
-            a.ordinal +
-            ' · ' +
-            a.status +
-            (a.classification == null ? '' : ' · ' + a.classification)
-        );
     if (c.feedback != null)
       for (AIFeedback.Cycle y : c.feedback.history)
         s.revisions.add(
@@ -318,17 +266,15 @@ public with sharing class AIPublicationGate {
       s.revisions.remove(0);
     s.identity = fingerprint(s);
   }
-  private static Id patch(AIExecutionContext c, AICiGate.Report proof) {
-    return proof.plan?.versionId ??
-      (Id) c.metadata.get('implementationVersionId');
-  }
   private static AICiGate.Report report(Id version, String digest) {
     return (AICiGate.Report) JSON.deserialize(
-      AIDebugCycle.read(version, digest),
+      AIRemediation.file(version, digest),
       AICiGate.Report.class
     );
   }
   // Covers every value that decides what is published and why it was allowed.
+  // Saved approvals hold this hash, so the order of the list never changes. The
+  // empty places belonged to evidence that no longer exists.
   public static String fingerprint(AIGitPublication.State s) {
     List<String> reviews = new List<String>();
     if (s.reviews != null)
@@ -354,13 +300,13 @@ public with sharing class AIPublicationGate {
           s.snap.commitSha,
           s.snap.treeSha,
           s.branch,
-          s.verifiedPatch,
-          s.patchHash,
-          s.expectedTree,
-          s.validationReport,
-          s.validationHash,
-          s.qaReport,
-          s.qaHash,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
+          null,
           s.basis,
           reviews,
           s.gates,
@@ -400,45 +346,11 @@ public with sharing class AIPublicationGate {
         continue;
       if (g.kind == 'design')
         decisions.add(g.approval);
-      else if (g.kind == 'qa')
-        check(g.version == s.qaReport && g.digest == s.qaHash, 'STALE_QA');
-      else if (g.kind == 'review')
+      else
         check(
           s.reviews?.get(String.valueOf(g.version)) == g.digest,
           'STALE_REVIEW'
         );
-      else {
-        check(
-          g.version == s.validationReport && g.digest == s.validationHash,
-          'STALE_VALIDATION'
-        );
-        AICiGate.Report proof = report(g.version, g.digest);
-        check(
-          proof.phase == 'COMPLETED' &&
-            proof.runId == s.run &&
-            proof.stepId == g.step &&
-            proof.sourceStep == s.source &&
-            proof.artifactVersion == s.version &&
-            proof.sourceHash == s.digest &&
-            proof.published == s.snap.commitSha &&
-            proof.repositoryId == s.repositoryId &&
-            s.expectedTree != null &&
-            s.expectedTree ==
-            (proof.plan?.treeSha ?? proof.execution?.treeSha) &&
-            s.patchHash ==
-            (proof.plan?.implementationHash ??
-              proof.execution?.implementationHash),
-          'STALE_VALIDATION'
-        );
-        check(
-          proof.plan == null ||
-          (proof.plan.versionId == s.verifiedPatch &&
-          proof.plan.baseCommit == s.snap.commitSha &&
-          proof.execution?.validation?.implementationHash == s.patchHash),
-          'STALE_VALIDATION'
-        );
-        AIDebugCycle.read(s.verifiedPatch, s.patchHash);
-      }
     }
     if (!decisions.isEmpty())
       check(
@@ -473,7 +385,7 @@ public with sharing class AIPublicationGate {
       for (Gate g : s.gates)
         held.put(g.node, g);
     for (Gate g : required(d, producer)) {
-      if (!MANDATORY.contains(g.kind))
+      if (g.kind != 'review')
         continue;
       Gate saved = held.get(g.node);
       check(saved != null, 'APPROVAL_RENEWAL_REQUIRED');
@@ -541,10 +453,9 @@ public with sharing class AIPublicationGate {
   public class Evidence {
     public List<Gate> gates;
     public List<Map<String, String>> checks = new List<Map<String, String>>();
-    public List<Map<String, String>> cases = new List<Map<String, String>>();
     public List<AIFeedback.Review> reviews = new List<AIFeedback.Review>();
     public List<String> limitations = new List<String>();
-    public String diff, qaSummary, problem;
+    public String problem;
     public Boolean ready;
   }
   public static Evidence evidence(AIGitPublication.State s) {
@@ -562,41 +473,14 @@ public with sharing class AIPublicationGate {
         ran.addAll(
           operations(e, report(g.version, g.digest), 'Checks before approval')
         );
-      if (g.status != PASSED)
-        continue;
-      if (g.kind == 'validation')
-        ran.addAll(
-          operations(e, report(g.version, g.digest), 'Developer validation')
-        );
-      else if (g.kind == 'qa') {
-        AICiGate.Report proof = report(g.version, g.digest);
-        ran.addAll(operations(e, proof, 'Independent QA'));
-        e.qaSummary = proof.qa.summary;
-        if (String.isNotBlank(proof.qa.limitations))
-          e.limitations.add(proof.qa.limitations);
-        for (AIQualityGate.Scenario t : proof.qa.cases)
-          e.cases.add(
-            new Map<String, String>{
-              'id' => t.caseId,
-              'criterion' => t.criterion,
-              'requirement' => t.requirement,
-              'description' => t.description,
-              'status' => t.status,
-              'expected' => t.expectedJson,
-              'actual' => t.actual,
-              'defect' => t.defect
-            }
-          );
-      } else if (g.kind == 'review')
+      if (g.kind == 'review' && g.status == PASSED)
         e.reviews.add(
           (AIFeedback.Review) JSON.deserialize(
-            AIDebugCycle.read(g.version, g.digest),
+            AIRemediation.file(g.version, g.digest),
             AIFeedback.Review.class
           )
         );
     }
-    if (s.verifiedPatch != null)
-      e.diff = AIDebugCycle.read(s.verifiedPatch, s.patchHash);
     Map<String, String> known = new Map<String, String>{
       'unit' => 'unit tests',
       'lint' => 'lint',
@@ -625,16 +509,15 @@ public with sharing class AIPublicationGate {
       ) {
         if (new Set<String>{ 'passed', 'failed' }.contains(op.status))
           ran.add(op.operation);
-        if (!Pattern.matches('qa[0-9]+', op.operation))
-          e.checks.add(
-            new Map<String, String>{
-              'id' => source + op.operation,
-              'source' => source,
-              'name' => op.operation,
-              'status' => op.status,
-              'detail' => AIPrecheck.text(op)
-            }
-          );
+        e.checks.add(
+          new Map<String, String>{
+            'id' => source + op.operation,
+            'source' => source,
+            'name' => op.operation,
+            'status' => op.status,
+            'detail' => AIPrecheck.text(op)
+          }
+        );
       }
     return ran;
   }
@@ -644,7 +527,7 @@ public with sharing class AIPublicationGate {
     if (s?.gates == null)
       return lines;
     Evidence e = evidence(s);
-    if (e.checks.isEmpty() && e.cases.isEmpty() && e.reviews.isEmpty())
+    if (e.checks.isEmpty() && e.reviews.isEmpty())
       return lines;
     List<String> passed = new List<String>(), other = new List<String>();
     for (Map<String, String> op : e.checks) {
@@ -663,19 +546,6 @@ public with sharing class AIPublicationGate {
       '## Validation results\nRun by AgentOps in isolated GitHub Actions jobs before approval.\n' +
       (passed.isEmpty() ? 'None passed.' : String.join(passed, '\n'))
     );
-    if (!e.cases.isEmpty()) {
-      List<String> cases = new List<String>();
-      for (Map<String, String> t : e.cases)
-        cases.add(
-          '- ' +
-            t.get('criterion') +
-            ' (' +
-            t.get('id') +
-            ') · ' +
-            t.get('status')
-        );
-      lines.add('## Independent QA by criterion\n' + String.join(cases, '\n'));
-    }
     if (!e.reviews.isEmpty()) {
       List<String> reviews = new List<String>();
       for (AIFeedback.Review r : e.reviews) {
@@ -720,13 +590,6 @@ public with sharing class AIPublicationGate {
       s.digest,
       '- Base commit ' + s.snap.commitSha
     };
-    if (s.verifiedPatch != null)
-      lines.add(
-        '- Applied implementation ' +
-          s.verifiedPatch +
-          ' · SHA-256 ' +
-          s.patchHash
-      );
     if (s.tree != null)
       lines.add('- Commit ' + s.revision + ' · tree ' + s.tree);
     lines.add('- Approval identity ' + s.identity);
@@ -744,20 +607,13 @@ public with sharing class AIPublicationGate {
       publicationBranch,
       baseCommit,
       changeSetHash,
-      implementationHash,
-      expectedTree,
       commitSha,
       treeSha,
       pullUrl,
       pullStatus,
       errorCode,
       error;
-    public Id runId,
-      requirementId,
-      approvalId,
-      approvedBy,
-      changeSetVersion,
-      implementationVersion;
+    public Id runId, requirementId, approvalId, approvedBy, changeSetVersion;
     public Integer pullNumber;
     // Publication never merges. A merge is only reported by a status refresh.
     public Boolean merged = false;
@@ -789,9 +645,6 @@ public with sharing class AIPublicationGate {
     o.baseCommit = s.snap.commitSha;
     o.changeSetVersion = s.version;
     o.changeSetHash = s.digest;
-    o.implementationVersion = s.verifiedPatch;
-    o.implementationHash = s.patchHash;
-    o.expectedTree = s.expectedTree;
     o.commitSha = s.revision;
     o.treeSha = s.tree;
     o.started = s.stamp;

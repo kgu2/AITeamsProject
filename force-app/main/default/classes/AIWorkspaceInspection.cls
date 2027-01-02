@@ -31,9 +31,6 @@ public with sharing class AIWorkspaceInspection {
       AIToolLoop.current(snap) &&
         snap.projectId == c.requirement.Project__c &&
         AIProjectGitHubService.editable(snap.projectId) &&
-        // A manager approved this check with the workflow and the testing policy.
-        (AIPrecheck.enabled(c.workflow.getNode(c.currentNode)) ||
-        FeatureManagement.checkPermission('Manage_AI_Workflows')) &&
         policy.owner == snap.owner &&
         policy.repo == snap.repo &&
         r.owner == snap.owner &&
@@ -126,15 +123,11 @@ public with sharing class AIWorkspaceInspection {
     AIChangeSet.check(AICiGate.authorized(c), 'CI_DISPATCH_DENIED');
     proposal(c, r, payload);
   }
-  private static Map<String, String> unpack(
-    Blob archive,
-    Boolean applying,
-    Boolean validating
-  ) {
+  private static Map<String, String> unpack(Blob archive, Boolean validating) {
     Map<String, Integer> caps = new Map<String, Integer>{
       'result.json' => validating ? 96000 : 4096
     };
-    if (applying) {
+    if (!validating) {
       caps.put('manifest.json', 2048);
       caps.put('implementation.patch', 100000);
       caps.put('changes.diff', 100000);
@@ -169,9 +162,9 @@ public with sharing class AIWorkspaceInspection {
     AICiGate.Report r,
     AICiApi.Assets assets
   ) {
+    // The first run applies the files, the second one tests the result.
     Boolean validating = r.plan != null;
-    Boolean applying = !validating && r.sourceNode != null;
-    Integer limitBytes = applying ? 220000 : validating ? 100000 : 16384;
+    Integer limitBytes = validating ? 100000 : 220000;
     AIChangeSet.check(
       assets.total_count == 1 && assets.artifacts.size() == 1,
       'CI_RESULT_COUNT'
@@ -226,7 +219,7 @@ public with sharing class AIWorkspaceInspection {
         res.getStatusCode() == 200 && archive.size() <= limitBytes,
         'CI_RESULT_DOWNLOAD'
       );
-      parts = unpack(archive, applying, validating);
+      parts = unpack(archive, validating);
       body = (Result) JSON.deserializeStrict(
         parts.get('result.json'),
         Result.class
@@ -295,15 +288,7 @@ public with sharing class AIWorkspaceInspection {
       'CI_RESULT_SHA_MISMATCH'
     );
     AIChangeSet.check(body.diff == null, 'CI_RESULT_INVALID');
-    if (applying) {
-      AIChangeSet.check(
-        String.valueOf(r.artifactVersion).equals(body.sourceVersion) &&
-          r.sourceHash.equals(body.sourceHash) &&
-          r.published.equals(body.baseCommit) &&
-          r.repositoryId == body.repositoryId,
-        'CI_SOURCE_MISMATCH'
-      );
-    } else {
+    if (validating) {
       AIChangeSet.check(
         body.sourceVersion == null &&
           body.sourceHash == null &&
@@ -311,13 +296,18 @@ public with sharing class AIWorkspaceInspection {
           body.repositoryId == null,
         'CI_RESULT_INVALID'
       );
-    }
-    if (validating) {
       AIWorkspaceValidation.verify(r.plan, body, success);
       return body;
     }
+    AIChangeSet.check(
+      String.valueOf(r.artifactVersion).equals(body.sourceVersion) &&
+        r.sourceHash.equals(body.sourceHash) &&
+        r.published.equals(body.baseCommit) &&
+        r.repositoryId == body.repositoryId,
+      'CI_SOURCE_MISMATCH'
+    );
     AIChangeSet.check(body.validation == null, 'CI_RESULT_INVALID');
-    if (applying && success) {
+    if (success) {
       AIChangeSet requested = proposal(c, r, null);
       String patch = parts.get('implementation.patch');
       AIChangeSet.check(

@@ -66,8 +66,7 @@ const words = (code) =>
     .toLowerCase()
     .replaceAll("_", " ")
     .replace(/^./, (c) => c.toUpperCase());
-const implementation = (e) =>
-  e?.patchVersion || e?.proposalVersion || "Not available";
+const implementation = (e) => e?.proposalVersion || "Not available";
 // Present stored revision state. The server already decided every route.
 export function feedbackView(data, plan) {
   if (!data) return null;
@@ -83,7 +82,7 @@ export function feedbackView(data, plan) {
     budget: `Agent runs ${state.agentRuns} of ${state.maxAgents} · External runs ${state.externalRuns} of ${state.maxExternal}`,
     reason: words(state.reason),
     version: implementation(live),
-    hash: live?.patchHash || live?.proposalHash,
+    hash: live?.proposalHash,
     cycles: state.history.map((y) => {
       const done = new Set(y.results.map((r) => r.node));
       return {
@@ -97,7 +96,7 @@ export function feedbackView(data, plan) {
         explanation: y.explanation,
         previous: implementation(y.previous),
         revised: y.revised && implementation(y.revised),
-        hash: y.revised?.patchHash || y.revised?.proposalHash,
+        hash: y.revised?.proposalHash,
         superseded: Object.keys(y.invalidated).map(name).join(", "),
         rerun: y.results.map((r) => `${name(r.node)} ${r.status}`).join(" → "),
         waiting: y.finished

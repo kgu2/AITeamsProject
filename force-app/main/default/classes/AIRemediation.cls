@@ -285,6 +285,15 @@ public with sharing class AIRemediation {
       ]
       .VersionData.toString();
   }
+  // The File exactly as it was recorded.
+  public static String file(Id key, String digest) {
+    String data = file(key);
+    AIChangeSet.check(
+      AIChangeSet.hash(data).equals(digest),
+      'EVIDENCE_CHANGED'
+    );
+    return data;
+  }
   public static void prompt(AIExecutionContext c, LLMRequest request) {
     State f = c.fix;
     Cycle h = f.latest();

@@ -27,6 +27,20 @@ public with sharing class AIChangeSet {
     if (ok != true)
       throw new InvalidException(reason);
   }
+  // One hash of the paths and operations, or of the content as well.
+  public String digest(Boolean withContent) {
+    List<String> parts = new List<String>();
+    for (Change item : files)
+      parts.add(
+        item.operation +
+          ':' +
+          item.path +
+          ':' +
+          (withContent ? hash(item.content) : '')
+      );
+    parts.sort();
+    return hash(JSON.serialize(parts));
+  }
   public static String hash(String value) {
     return EncodingUtil.convertToHex(
       Crypto.generateDigest('SHA-256', Blob.valueOf(value))
@@ -342,8 +356,6 @@ public with sharing class AIChangeSet {
         (f.operation == 'DELETE' || !prior.file.content.equals(f.content)),
         'UNCHANGED_OR_STALE'
       );
-      if (ctx?.debugging != null && AIDebugCycle.producing(ctx))
-        AIDebugCycle.checkModule(prior.file.content);
       total += bytes(prior.file.content);
       check(total <= 50000, 'ORIGINALS_TOO_LARGE');
       a.evidence.originals.put(f.path, prior.file.content);

@@ -191,11 +191,10 @@ public with sharing class AIToolLoop {
     String code,
     String raw
   ) {
-    // Feedback and debug cycles have their own route for a refused proposal.
+    // Feedback cycles have their own route for a refused proposal.
     if (
       s.refusal != null ||
       !CORRECTABLE.contains(code) ||
-      c.debugging != null ||
       c.feedback != null ||
       s.rounds >= MAX_ROUNDS ||
       (code == 'PROPOSAL_UNAVAILABLE' &&
@@ -321,24 +320,15 @@ public with sharing class AIToolLoop {
             }
           }
         }
-        if (c.qa != null && c.currentNode == c.qa.planner) {
-          if (s.inspected == true)
-            request.responseFormat = AIChangeSet.responseFormat();
-          else
-            request.toolChoice = 'required';
-        }
         r = model(c, request, definitions);
         if (propose && r.output?.text != null) {
           try {
             if (
-              (AIDebugCycle.producing(c) ||
-              c.feedback?.producer == c.currentNode) &&
+              c.feedback?.producer == c.currentNode &&
               !AIRepositoryPolicy.sensitive(r.output.text)
             )
               c.developerResponse = r.output.text;
             AIChangeSet candidate = AIChangeSet.parse(r.output.text);
-            if (AIDebugCycle.producing(c))
-              AIDebugCycle.protect(c, candidate);
             r.output.text = candidate.capture(c.repository, c);
             r.output.proposalHash = AIChangeSet.hash(r.output.text);
             s.events.add('Validated change set');

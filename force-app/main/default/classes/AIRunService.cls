@@ -36,18 +36,6 @@ public with sharing class AIRunService {
       return null;
     return active.repository;
   }
-  public static AIToolTypes.Result validationTool(
-    AIToolExecutor.Invocation invocation
-  ) {
-    return AIWorkspaceValidation.request(
-      active?.runId != null &&
-        active.runId == invocation.runId &&
-        active.claim?.Id == invocation.stepRunId
-        ? active
-        : null,
-      (String) invocation.args.get('operation')
-    );
-  }
   private static final Integer RUN_HOURS = 2;
   private static Boolean changing = false;
   public static Boolean changingRequirement() {
@@ -163,10 +151,6 @@ public with sharing class AIRunService {
             c.precheck.policy = policy;
           } else
             c.ciPolicy = policy;
-          if (AIQualityGate.enabled(node))
-            c.qa = AIQualityGate.configure(c.workflow, node);
-          else if (!AIPrecheck.enabled(node))
-            c.debugging = AIDebugCycle.configure(c.workflow, node);
           if (node.config.get('inspect') == true)
             c.repository = AIToolLoop.bind(q.Project__c);
         } catch (Exception e) {
@@ -761,8 +745,6 @@ public with sharing class AIRunService {
           r.error = 'Correction requires human investigation.';
           r.metadata.put('errorCode', 'HUMAN_REQUIRED');
         }
-        if (c.qa != null && retryAt == null)
-          AIQualityGate.prepare(c, r);
         if (c.feedback != null && retryAt == null)
           AIFeedback.prepare(c, r);
         persistStep(c, n, r, started, claim, retryAt);
@@ -782,15 +764,6 @@ public with sharing class AIRunService {
           c.sequence++;
           c.addOutput(c.currentNode, r.output);
           AIPrecheck.record(c, r);
-          if (c.qa != null)
-            AIQualityGate.record(c, r);
-          if (c.debugging != null)
-            AIDebugCycle.record(
-              c,
-              r,
-              claim?.Started_At__c ?? started,
-              fresh.Cancellation_Requested__c
-            );
           if (c.feedback != null)
             AIFeedback.record(c, r, fresh.Cancellation_Requested__c);
           if (
@@ -921,20 +894,6 @@ public with sharing class AIRunService {
     }
     if (c.feedback != null)
       r.output.basis = AIFeedback.basis(c, c.currentNode);
-    if (
-      r.implementationPatch != null &&
-      r.status == 'Completed' &&
-      r.outcome == 'success' &&
-      n?.type == 'runAutomatedTests'
-    ) {
-      Id patchVersion = AIExecutionContext.saveVersion(
-        c.runId,
-        r.implementationPatch,
-        'Verified implementation',
-        'implementation.patch'
-      );
-      r.metadata.put('implementationVersionId', String.valueOf(patchVersion));
-    }
     if (r.publicationResult != null)
       r.metadata.put(
         'publicationResultVersionId',

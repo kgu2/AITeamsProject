@@ -336,10 +336,6 @@ public with sharing class AIRunMonitoringService {
         AIExecutionContext.restore(snap.Context_JSON__c)
       );
       result.put('baseline', AIContextTrace.baseline(c));
-      if (c.debugging != null)
-        result.put('debugging', plain(c.debugging));
-      if (c.qa != null)
-        result.put('qa', plain(c.qa));
       if (c.feedback != null)
         result.put('feedback', plain(AIFeedback.view(c)));
       List<Object> nodes = new List<Object>();

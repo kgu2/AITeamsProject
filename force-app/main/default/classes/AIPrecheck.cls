@@ -25,15 +25,27 @@ public with sharing class AIPrecheck {
     AIWorkflowDefinition d,
     AIWorkflowDefinition.Node n
   ) {
-    Object repairs = n.config.get('repairs');
+    Map<String, Object> cfg = n.config;
+    Object repairs = cfg.get('repairs');
     AIChangeSet.check(
-      repairs instanceof Integer &&
+      cfg.size() == 6 &&
+        cfg.get('inspect') == true &&
+        cfg.get('mode') == 'DISPATCH_WORKFLOW' &&
+        cfg.get('correlation') == true &&
+        cfg.get('validation') instanceof String &&
+        cfg.get('changeSetSourceNodeId') instanceof String &&
+        repairs instanceof Integer &&
         (Integer) repairs >= 0 &&
-        (Integer) repairs <= 3 &&
-        n.config.get('validation') instanceof String &&
-        d.getNode(source(n))?.transitions.get('success') == n.id,
+        (Integer) repairs <= 3,
       'PRECHECK_POLICY'
     );
+    AIWorkflowDefinition.Node developer = d.getNode(source(n));
+    AIChangeSet.check(
+      developer?.type == 'agent' &&
+        developer.transitions.get('success') == n.id,
+      'PRECHECK_POLICY'
+    );
+    AIWorkspaceValidation.selected((String) cfg.get('validation'));
   }
   // Steps that corrections can add. A person can ask for new versions too.
   public static Integer cost(
@@ -66,8 +78,6 @@ public with sharing class AIPrecheck {
       return checked;
     State s = c.precheck;
     AICiGate.Report report = c.ci ?? new AICiGate.Report();
-    if (report.execution != null)
-      report.execution.diff = null;
     List<AIWorkspaceValidation.Operation> ops = report.execution
       ?.validation
       ?.operations;
