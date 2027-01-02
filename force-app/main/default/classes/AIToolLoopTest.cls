@@ -1450,6 +1450,33 @@ private class AIToolLoopTest {
     Test.setMock(HttpCalloutMock.class, new Mock('incomplete'));
     execute(step(run));
   }
+  // Builds end in a background job, where a trigger has fewer rights.
+  private class Ending implements Queueable {
+    public void execute(QueueableContext context) {
+      AIWorkflowDispatcher.simulate = true;
+      Id run = [SELECT Id FROM AI_Run__c LIMIT 1].Id;
+      AI_Step_Run__c lost = step(run);
+      AIWorkflowDispatcher.reconcile(
+        run,
+        lost.Execution_Key__c,
+        lost.Execution_Token__c,
+        (Id) lost.Async_Job_Id__c,
+        false
+      );
+      Assert.areEqual('Failed', AIRunService.state(run).Status__c);
+      Assert.areEqual(new List<Id>{ run }, AIRunNotification.scheduled);
+    }
+  }
+  @IsTest
+  static void notifiesFromABackgroundJob() {
+    Test.startTest();
+    System.enqueueJob(new Ending());
+    Test.stopTest();
+    Assert.areEqual(
+      'Failed',
+      [SELECT Status__c FROM AI_Run__c LIMIT 1].Status__c
+    );
+  }
   @IsTest
   static void continuesAfterALostRequest() {
     AIWorkflowDispatcher.simulate = true;

@@ -25,7 +25,9 @@ public with sharing class AIRunNotification implements Queueable {
       )
         continue;
       try {
-        if (!AIWorkflowDispatcher.canChain())
+        // A trigger may not ask for the depth of the job chain, so canChain
+        // cannot be used here.
+        if (Limits.getQueueableJobs() >= Limits.getLimitQueueableJobs())
           continue;
         if (Test.isRunningTest())
           scheduled.add(row.Id);

@@ -230,7 +230,9 @@ describe("agent warnings", () => {
     Confirm.open.mockResolvedValueOnce(false);
     button("Approve and publish anyway").click();
     await flush();
-    expect(Confirm.open.mock.calls[0][0].message).toContain("advise you not to approve");
+    expect(Confirm.open.mock.calls[0][0].message).toContain(
+      "advise you not to approve"
+    );
     button("Ask for changes").click();
     await flush();
     expect(root.querySelector("lightning-textarea").value).toBe(
