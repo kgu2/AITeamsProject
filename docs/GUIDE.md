@@ -5,7 +5,7 @@ For everyone who asks for changes, approves them or manages AgentOps. To install
 ## Ask for a change
 
 1. Open **App Launcher → AgentOps → Build**.
-2. Describe the change in your own words. Under **How will you know it works?** you can add what must be true at the end.
+2. Describe the change in your own words. Under **Acceptance criteria** you can add what must be true at the end.
 3. Choose **Build it**.
 
 The page updates by itself. You can close it and come back later under **Your builds**.
@@ -77,18 +77,18 @@ A replay uses the saved log of the build. Short actions are shown longer and wai
 
 | Tab                        | What it is for                                                           |
 | -------------------------- | ------------------------------------------------------------------------ |
-| **Operations**             | Token use, limits and failures of all agents and builds                  |
+| **Metrics**                | Token use, limits and failures of all agents and builds                  |
 | **Run Monitoring**         | Every step of a run: input, result, tokens, files the agent read, errors |
 | **My Approvals**           | All approvals that wait for you, and earlier decisions                   |
 | **Requirements**           | Start a run with a workflow of your choice                               |
 | **Workflow Configuration** | Create, check and publish workflows                                      |
 | **Agent Builder**          | Instructions, model and allowed tools of each agent                      |
-| **AI Projects**            | Repository, tests, token budget                                          |
+| **AI Projects**            | Repository, tests, token budget. Open it from the App Launcher           |
 | **AI Playground**          | Try a prompt without a workflow                                          |
 
 ### Watch usage and limits
 
-**Operations** refreshes every minute and has three parts.
+**Metrics** refreshes every minute and has three parts.
 
 - **Now:** what needs you, the token budget of each project, and the Salesforce limits that AgentOps uses. A limit is marked from 80%.
 - **The last 7, 30 or 90 days:** tokens per day and agent, time and failures, how close each agent came to the [limits of one step](REFERENCE.md#limits), and the codes of failed steps.

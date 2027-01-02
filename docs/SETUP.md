@@ -59,7 +59,7 @@ Changing permissions of the same token needs no change in Salesforce.
 
 ## 4. Project
 
-1. In **AgentOps → AI Projects** create a project. Enter owner, repository and target branch, save, and choose **Test Connection**. It must show **Connected**.
+1. Open **AI Projects** from the App Launcher and create a project. Enter owner, repository and target branch, save, and choose **Test Connection**. It must show **Connected**.
 2. Under **GitHub Actions testing** choose **Load workflows**, select the checks for pull requests (in the sandbox: **Component checks**) and choose **Save testing policy**.
 3. Enter **Build Tab Workflow Key**. Without it the project is not offered in the Build tab.
 4. Optional: set **Monthly Token Budget**. A warning appears at 80%, and work stops at 100%.

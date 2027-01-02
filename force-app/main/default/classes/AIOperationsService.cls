@@ -1,4 +1,4 @@
-// Usage, limits and health for the Operations tab. Reads records only, and only
+// Usage, limits and health for the Metrics tab. Reads records only, and only
 // those the user may see. Budgets count every run, see AIUsageBudget.
 public with sharing class AIOperationsService {
   // Averages need whole records, so they use the latest ones only.

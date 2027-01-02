@@ -29,14 +29,14 @@
         <lightning-textarea
           lwc:if={showDetails}
           name="details"
-          label="How will you know it works?"
+          label="Acceptance criteria"
           value={details}
           maxlength="32768"
           onchange={type}
           disabled={busy}
         ></lightning-textarea>
         <button lwc:else class="slds-button link" onclick={addDetails}>
-          Add how you will know it works (optional)
+          Add acceptance criteria (optional)
         </button>
         <p lwc:if={project.problem} class="problem" role="alert">
           {project.problem}

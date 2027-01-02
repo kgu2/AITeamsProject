@@ -10,10 +10,8 @@
     <navType>Standard</navType>
     <tabs>AgentOps_Build</tabs>
     <tabs>AgentOps_Office</tabs>
-    <tabs>standard-home</tabs>
     <tabs>AI_Playground</tabs>
     <tabs>AI_Agent__c</tabs>
-    <tabs>AI_Project__c</tabs>
     <tabs>Agent_Builder</tabs>
     <tabs>Workflow_Configuration</tabs>
     <tabs>Requirements</tabs>
