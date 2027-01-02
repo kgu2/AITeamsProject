@@ -51,6 +51,9 @@ public with sharing class AIApprovalNotification implements Queueable {
           Assigned_To__c,
           Run__c,
           Run__r.Name,
+          Run__r.Requirement__r.Name,
+          Run__r.Requirement__r.Project__r.Build_Workflow_Key__c,
+          Run__r.Workflow__r.Workflow_Key__c,
           Step_Run__c,
           Context_JSON__c
         FROM AI_Approval__c
@@ -65,44 +68,23 @@ public with sharing class AIApprovalNotification implements Queueable {
         : (Map<String, Object>) JSON.deserializeUntyped(row.Context_JSON__c);
       Integer revision = (Integer) info.get('revisionNumber');
       recipient = row.Assigned_To__c;
+      // The name of the request stays with the person who wrote it.
       body =
-        row.Name +
+        (recipient == UserInfo.getUserId()
+          ? row.Run__r.Requirement__r.Name
+          : row.Name) +
         ' · ' +
         row.Run__r.Name +
         (revision != null && revision > 0 ? ' · Revision ' + revision : '');
-      destination = JSON.serialize(
-        new Map<String, Object>{
-          'type' => 'standard__navItemPage',
-          'attributes' => new Map<String, String>{
-            'apiName' => 'Run_Monitoring'
-          },
-          'state' => new Map<String, String>{
-            'c__runId' => String.valueOf(row.Run__c),
-            'c__stepId' => String.valueOf(row.Step_Run__c)
-          }
-        }
+      destination = AIRunNotification.destination(row.Run__r, row.Step_Run__c);
+      if (simulateFailure)
+        throw new DispatchException();
+      AIRunNotification.send(
+        'Your approval is needed',
+        body,
+        destination,
+        recipient
       );
-      Messaging.CustomNotification note = new Messaging.CustomNotification();
-      note.setTitle('AgentOps approval required');
-      note.setBody(body);
-      note.setTargetPageRef(destination);
-      if (Test.isRunningTest()) {
-        if (simulateFailure)
-          throw new DispatchException();
-        return;
-      }
-      note.setNotificationTypeId(
-        [
-          SELECT Id
-          FROM CustomNotificationType
-          WHERE
-            DeveloperName = 'AgentOps_Approval_Required'
-            AND NamespacePrefix = NULL
-          LIMIT 1
-        ]
-        .Id
-      );
-      note.send(new Set<String>{ String.valueOf(recipient) });
     } catch (Exception e) {
       diagnostic(approvalId, e.getTypeName());
     }

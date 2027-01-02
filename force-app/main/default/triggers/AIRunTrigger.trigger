@@ -1,4 +1,13 @@
-trigger AIRunTrigger on AI_Run__c(before insert, before update, before delete) {
+trigger AIRunTrigger on AI_Run__c(
+  before insert,
+  before update,
+  before delete,
+  after update
+) {
+  if (Trigger.isAfter) {
+    AIRunNotification.afterUpdate(Trigger.new, Trigger.oldMap);
+    return;
+  }
   for (AI_Run__c row : Trigger.isDelete ? Trigger.old : Trigger.new) {
     if (!AIRunService.isWriting()) {
       if (

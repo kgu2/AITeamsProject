@@ -265,6 +265,7 @@ private class AIApprovalIntegrationTest {
     Assert.isTrue(
       AIApprovalNotification.destination.contains(String.valueOf(a.Step_Run__c))
     );
+    Assert.isTrue(AIApprovalNotification.body.startsWith('Gate'));
     Assert.isFalse(AIApprovalNotification.body.contains('Check'));
     Assert.areEqual(
       'Waiting for Approval',

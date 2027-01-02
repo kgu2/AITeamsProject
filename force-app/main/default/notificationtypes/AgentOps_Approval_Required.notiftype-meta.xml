@@ -2,6 +2,6 @@
 <CustomNotificationType xmlns="http://soap.sforce.com/2006/04/metadata">
     <customNotifTypeName>AgentOps_Approval_Required</customNotifTypeName>
     <desktop>true</desktop>
-    <masterLabel>AgentOps Approval Required</masterLabel>
+    <masterLabel>AgentOps Builds</masterLabel>
     <mobile>true</mobile>
 </CustomNotificationType>
