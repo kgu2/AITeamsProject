@@ -2,6 +2,7 @@ import { LightningElement } from "lwc";
 import { NavigationMixin } from "lightning/navigation";
 import overview from "@salesforce/apex/AIOperationsController.overview";
 import buildSteps from "@salesforce/apex/AIOperationsController.build";
+import { COLORS, OTHER_COLOR, colorOf, placeOf } from "c/aiAgentLook";
 import { chart, clean, duration, percent, number, shortDay } from "./format";
 
 const REFRESH = 60000;
@@ -9,16 +10,7 @@ const RANGES = [7, 30, 90].map((days) => ({
   label: `Last ${days} days`,
   value: String(days)
 }));
-// A color belongs to an agent, never to its place in a list. The order is that
-// of the workflow, and it keeps similar colors apart in the chart.
-const COLORS = {
-  business_analyst: "#257de0",
-  solution_architect: "#f47230",
-  developer: "#00b894",
-  qa_engineer: "#f2a600",
-  code_reviewer: "#ee7fac"
-};
-const OTHER = { id: "other", name: "Other agents", color: "#8e8e8e" };
+const OTHER = { id: "other", name: "Other agents", color: OTHER_COLOR };
 const ORDERS = [
   { label: "Newest first", value: "newest" },
   { label: "Most tokens first", value: "largest" }
@@ -30,9 +22,6 @@ const KINDS = {
   createPullRequest: "Pull request",
   runAutomatedTests: "Tests on GitHub"
 };
-const ORDER = Object.keys(COLORS);
-const placeOf = (agent) => ORDER.indexOf(agent.key) + 1 || 99;
-const colorOf = (agent) => COLORS[agent.key] || OTHER.color;
 const swatch = (color) => `background:${color}`;
 const plural = (n, word) => `${number(n)} ${word}${n === 1 ? "" : "s"}`;
 
@@ -73,7 +62,7 @@ export default class AiOperations extends NavigationMixin(LightningElement) {
       if (version !== this.version) return;
       this.data = {
         ...data,
-        agents: [...data.agents].sort((a, b) => placeOf(a) - placeOf(b))
+        agents: [...data.agents].sort((a, b) => placeOf(a.key) - placeOf(b.key))
       };
       if (data.runs.rows.some((r) => r.id === this.openId)) this.loadSteps();
       else this.openId = null;
@@ -263,7 +252,7 @@ export default class AiOperations extends NavigationMixin(LightningElement) {
     const used = this.data.agents.filter((a) => a.tokens > 0);
     const named = used
       .filter((a) => COLORS[a.key])
-      .map((a) => ({ id: a.id, name: a.name, color: colorOf(a) }));
+      .map((a) => ({ id: a.id, name: a.name, color: colorOf(a.key) }));
     return (named.length < used.length ? [...named, OTHER] : named).map(
       (s) => ({ ...s, swatch: swatch(s.color) })
     );
@@ -308,12 +297,12 @@ export default class AiOperations extends NavigationMixin(LightningElement) {
       id: a.id,
       name: a.name,
       model: a.model,
-      swatch: swatch(colorOf(a)),
+      swatch: swatch(colorOf(a.key)),
       steps: number(a.steps),
       failed: number(a.failed),
       tokens: number(a.tokens),
       share: total ? `${Math.round((100 * a.tokens) / total)}%` : "–",
-      bar: `width:${(100 * a.tokens) / most}%;${swatch(colorOf(a))}`,
+      bar: `width:${(100 * a.tokens) / most}%;${swatch(colorOf(a.key))}`,
       perStep: a.steps ? number(a.tokens / a.steps) : "–",
       time: duration(a.seconds),
       reused: a.reusedPercent == null ? "–" : `${a.reusedPercent}%`
@@ -326,7 +315,7 @@ export default class AiOperations extends NavigationMixin(LightningElement) {
       .map((a) => ({
         id: a.id,
         name: a.name,
-        swatch: swatch(colorOf(a)),
+        swatch: swatch(colorOf(a.key)),
         cells: [
           { key: "request", ...this.meter(a.request, max.request) },
           { key: "requests", ...this.meter(a.requests, max.requests) },
@@ -372,7 +361,7 @@ export default class AiOperations extends NavigationMixin(LightningElement) {
       return {
         id: s.id,
         name: agent ? s.agent || "Deleted agent" : KINDS[s.type] || s.type,
-        swatch: agent ? swatch(colorOf(s)) : "visibility:hidden",
+        swatch: agent ? swatch(colorOf(s.key)) : "visibility:hidden",
         about: [
           s.status,
           s.code && clean(s.code),

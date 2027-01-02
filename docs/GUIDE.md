@@ -64,6 +64,15 @@ The page says why and what to do. Administrators see the code in **Run Monitorin
 
 **Try again** starts a new build with the same text. **Edit the request** lets you change it first.
 
+## Watch the agents work
+
+**Agent Office** shows a build as an animated office. Each agent sits at a desk, and a folder moves to whoever works next. Approvals have their own desk, and the GitHub server stands for the branch, the pull request and the tests.
+
+- **Live:** while a build runs you see who works, for how long, and what was saved last. AgentOps saves the work of an agent in parts, so the details can arrive a little later.
+- **Replay:** choose one of the last 20 builds. Play, pause, change the speed, or choose a step below the office to go there.
+
+A replay uses the saved log of the build. Short actions are shown longer and waiting is shown shorter. The clock on the wall shows the real time.
+
 ## For administrators
 
 | Tab                        | What it is for                                                           |

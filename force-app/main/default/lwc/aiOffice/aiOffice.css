@@ -1,0 +1,414 @@
+.page {
+  max-width: 84rem;
+  margin: 0 auto;
+  padding: 1rem;
+  color: #181818;
+}
+.bar,
+.tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.picker {
+  width: 22rem;
+  max-width: 100%;
+}
+.speed {
+  width: 8rem;
+}
+h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+h2 {
+  font-size: 1.1rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.muted {
+  color: #444;
+}
+.problem {
+  color: #ba0517;
+}
+.notice {
+  margin-top: 0.75rem;
+}
+.link {
+  color: #0b5cab;
+  text-decoration: underline;
+}
+.card {
+  background: #fff;
+  border: 1px solid #c9c9c9;
+  border-radius: 0.5rem;
+  padding: 1.25rem;
+  margin: 1rem 0;
+}
+.loading {
+  position: relative;
+  min-height: 12rem;
+}
+
+/* The room */
+.scroll {
+  overflow-x: auto;
+  margin-top: 1rem;
+  border: 1px solid #c9c9c9;
+  border-radius: 0.75rem;
+}
+.room {
+  position: relative;
+  min-width: 860px;
+  aspect-ratio: 1200 / 680;
+  overflow: hidden;
+  background: #efe5d6;
+}
+.walls {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.wall {
+  fill: #dfe9f3;
+}
+.floor {
+  fill: #efe5d6;
+}
+.skirting {
+  fill: #c5d2df;
+}
+.rug {
+  fill: #e3d4bd;
+}
+.window rect {
+  fill: #b9dcf8;
+  stroke: #fff;
+  stroke-width: 6;
+}
+.window path {
+  stroke: #fff;
+  stroke-width: 4;
+}
+.cloud {
+  fill: #fff;
+  animation: drift 14s ease-in-out infinite alternate;
+}
+.plant path {
+  fill: #5b9a68;
+}
+.plant .pot {
+  fill: #b5694a;
+}
+.shade {
+  fill: rgba(40, 30, 20, 0.14);
+}
+.station {
+  position: absolute;
+  transition: filter 0.4s;
+}
+.station.on {
+  filter: drop-shadow(0 0 10px rgba(1, 118, 211, 0.55));
+}
+
+/* GitHub */
+.case {
+  fill: #253041;
+}
+.brand {
+  fill: #fff;
+  font-size: 20px;
+  font-weight: 700;
+  text-anchor: middle;
+}
+.lights circle {
+  fill: #5f6f86;
+}
+.wave {
+  fill: none;
+  stroke: #5f6f86;
+  stroke-width: 2.5;
+}
+.server.busy .lights circle {
+  fill: #66d18a;
+  animation: flash 0.6s steps(2) infinite;
+}
+.server.busy .lights circle:nth-child(even) {
+  animation-delay: -0.3s;
+}
+.server.busy .wave {
+  stroke: #66d18a;
+  stroke-dasharray: 60;
+  animation: run 1s linear infinite;
+}
+.server.broken .lights circle {
+  fill: #ff8a80;
+}
+.units {
+  position: absolute;
+  left: 83.25%;
+  top: 44%;
+  width: 11.8%;
+}
+.unit {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 8%;
+  padding: 0.3rem 0.5rem;
+  background: #3a475c;
+  border-radius: 0.25rem;
+  color: #d5dde8;
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+.unit.ready {
+  background: #1f6a3a;
+  color: #fff;
+}
+
+/* The screen on the wall */
+.screen {
+  position: absolute;
+  left: 82%;
+  top: 4%;
+  width: 14.5%;
+  padding: 0.5rem 0.25rem;
+  background: #16202e;
+  border: 4px solid #3a475c;
+  border-radius: 0.5rem;
+  color: #d5dde8;
+  font-size: 0.75rem;
+  text-align: center;
+}
+.screen strong {
+  display: block;
+  color: #fff;
+  font-size: 1.75rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.badge {
+  display: inline-block;
+  padding: 0 0.6rem;
+  border-radius: 1rem;
+  background: #3a475c;
+  color: #fff;
+  font-weight: 700;
+}
+.badge.live {
+  background: #ba0517;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+
+/* The folder that goes from desk to desk */
+.folder {
+  position: absolute;
+  z-index: 2;
+  width: 3.6%;
+  transform: translate(-50%, -50%);
+  transition-property: left, top;
+  transition-timing-function: cubic-bezier(0.45, 0, 0.3, 1);
+}
+.folder svg {
+  display: block;
+  filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.3));
+}
+.folder .back {
+  fill: #d99a2b;
+}
+.folder .sheet {
+  fill: #fff;
+}
+.folder .face {
+  fill: #f6bd4f;
+}
+
+.bubble {
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: 17rem;
+  padding: 0.45rem 0.8rem;
+  background: #fff;
+  border: 2px solid #0176d3;
+  border-radius: 0.9rem;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.16);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  text-align: center;
+  overflow-wrap: anywhere;
+  transform: translateX(-50%);
+}
+.bubble::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  width: 12px;
+  height: 12px;
+  background: inherit;
+  border: solid #0176d3;
+  border-width: 0 2px 2px 0;
+  transform: translateX(-50%) rotate(45deg);
+}
+.bubble.done,
+.bubble.stamp,
+.bubble.done::after,
+.bubble.stamp::after {
+  border-color: #2e844a;
+}
+.bubble.failed,
+.bubble.failed::after {
+  border-color: #ba0517;
+}
+.bubble.stuck,
+.bubble.wait,
+.bubble.stuck::after,
+.bubble.wait::after {
+  border-color: #b86e00;
+}
+
+.ending {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 57%;
+  display: flex;
+  flex-direction: column;
+  padding: 1rem 2rem;
+  background: #fff;
+  border: 3px solid #ba0517;
+  border-radius: 0.75rem;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+.ending.good {
+  border-color: #2e844a;
+}
+.ending strong {
+  font-size: 1.5rem;
+}
+.confetti {
+  position: absolute;
+  z-index: 3;
+  top: -3%;
+  width: 9px;
+  height: 14px;
+  border-radius: 2px;
+  opacity: 0;
+  animation: fall 2.8s ease-in 2;
+}
+
+/* Steps */
+.route {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  list-style: none;
+  margin: 1rem 0 0;
+  padding: 0;
+}
+.part {
+  display: flex;
+  align-items: center;
+  padding: 0.25rem 0.7rem;
+  background: #fff;
+  border: 1px solid #c9c9c9;
+  border-radius: 1rem;
+  color: #444;
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.part:disabled {
+  cursor: default;
+}
+.part:hover:enabled {
+  border-color: #0176d3;
+}
+.part.past {
+  background: #eaf5ee;
+  border-color: #2e844a;
+  color: #181818;
+}
+.part.failed.past {
+  background: #fdecec;
+  border-color: #ba0517;
+}
+.part.on {
+  border-color: #0176d3;
+  box-shadow: 0 0 0 1px #0176d3;
+  color: #181818;
+  font-weight: 700;
+}
+.dot {
+  flex: none;
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  margin-right: 0.45rem;
+}
+.log {
+  list-style: none;
+  margin: 0.75rem 0 0;
+  padding: 0;
+}
+.log li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.25rem 0.5rem;
+  padding: 0.2rem 0;
+  overflow-wrap: anywhere;
+}
+.log strong {
+  flex: none;
+  width: 9.5rem;
+}
+
+.still * {
+  animation-play-state: paused !important;
+}
+@keyframes drift {
+  to {
+    transform: translateX(16px);
+  }
+}
+@keyframes flash {
+  50% {
+    opacity: 0.2;
+  }
+}
+@keyframes run {
+  from {
+    stroke-dashoffset: 120;
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.6;
+  }
+}
+@keyframes fall {
+  0% {
+    opacity: 1;
+    transform: translateY(0) rotate(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(620px) rotate(540deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

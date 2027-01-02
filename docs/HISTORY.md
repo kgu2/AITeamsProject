@@ -22,6 +22,7 @@ git show docs-before-consolidation:docs/SPRINT_7_REVIEW.md
 | 9       | Automatic project checks, quality measurement, monthly budget and cleanup, security tests, demo, Apex delivery     | Closed with accepted limits |
 | After 9 | Faster runs and tests, shorter documentation                                                                       | December 31, 2026           |
 | After 9 | **Operations** tab: usage, limits and failures of the agents                                                       | January 1, 2027             |
+| After 9 | **Agent Office** tab: an animated view of what each agent does, live or as a replay                                | January 2, 2027             |
 
 The owner delegated all approvals, merges and deployments of Sprint 9 to Claude. No second person has reviewed the result.
 

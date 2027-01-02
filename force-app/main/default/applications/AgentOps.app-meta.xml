@@ -9,6 +9,7 @@
     <label>AgentOps</label>
     <navType>Standard</navType>
     <tabs>AgentOps_Build</tabs>
+    <tabs>AgentOps_Office</tabs>
     <tabs>standard-home</tabs>
     <tabs>AI_Playground</tabs>
     <tabs>AI_Agent__c</tabs>

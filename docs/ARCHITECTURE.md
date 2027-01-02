@@ -48,6 +48,7 @@ There are two repositories. **AITeamsProject** holds AgentOps itself. **agentops
 | Tests and repair | `AICiGate`, `AIRemediation`, `AIFeedback`                       | Wait for GitHub, start a correction                                                   |
 | Limits           | `AIContextBudget`, `AIUsageBudget`                              | Tokens per request, per run and per month                                             |
 | Usage            | `aiOperations`, `AIOperationsService`                           | The Operations tab. Reads the saved runs and steps, stores nothing itself             |
+| Office           | `aiOffice`, `aiOfficeDesk`, `AIOfficeService`                   | The Agent Office tab. Turns the saved steps into scenes, stores nothing itself        |
 | Storage          | `AIFileCleanup`                                                 | Removes old working Files, keeps approval evidence                                    |
 
 ## Data

@@ -1,0 +1,209 @@
+<template>
+  <main class="page">
+    <header class="bar">
+      <div>
+        <h1>Agent Office</h1>
+        <p class="muted">See what each agent does, live or as a replay.</p>
+      </div>
+      <div lwc:if={ready} class="tools">
+        <lightning-combobox
+          class="picker"
+          label="Build"
+          options={buildOptions}
+          value={buildId}
+          onchange={choose}
+        ></lightning-combobox>
+        <template lwc:if={isLive}></template>
+        <template lwc:else>
+          <lightning-combobox
+            class="speed"
+            label="Speed"
+            options={speeds}
+            value={speed}
+            onchange={setSpeed}
+          ></lightning-combobox>
+          <lightning-button
+            class="play"
+            variant="brand"
+            label={playLabel}
+            onclick={toggle}
+          ></lightning-button>
+        </template>
+      </div>
+    </header>
+    <p lwc:if={error} role="alert" class="problem">{error}</p>
+    <p lwc:if={otherLive} class="notice">
+      {otherLive.run} is working now.
+      <button class="slds-button link golive" onclick={goLive}>
+        Watch it live
+      </button>
+    </p>
+    <div lwc:if={loading} class="loading">
+      <lightning-spinner
+        alternative-text="Opening the office"
+      ></lightning-spinner>
+    </div>
+    <section lwc:if={empty} class="card">
+      <h2>The office is still quiet</h2>
+      <p>
+        Start something in the Build tab. The agents then begin to work here.
+      </p>
+    </section>
+
+    <template lwc:if={ready}>
+      <p class="slds-assistive-text" aria-live="polite">{spoken}</p>
+      <div class="scroll">
+        <div class={roomCss} aria-hidden="true">
+          <svg class="walls" viewBox="0 0 1200 680" preserveAspectRatio="none">
+            <rect class="wall" width="1200" height="270"></rect>
+            <rect class="floor" y="270" width="1200" height="410"></rect>
+            <rect class="skirting" y="264" width="1200" height="8"></rect>
+            <ellipse class="rug" cx="465" cy="520" rx="420" ry="120"></ellipse>
+            <g class="window">
+              <rect x="20" y="36" width="76" height="120" rx="4"></rect>
+              <g class="cloud">
+                <ellipse cx="46" cy="76" rx="14" ry="7"></ellipse>
+                <ellipse cx="56" cy="71" rx="11" ry="7"></ellipse>
+              </g>
+              <path d="M58 36 V156 M20 96 H96"></path>
+            </g>
+            <g class="plant">
+              <path
+                d="M962 262 q-22 -34 -6 -62 q12 24 8 62 M966 262 q-4 -50 20 -70 q6 36 -12 70 M970 262 q14 -34 36 -36 q-6 28 -30 38"
+              ></path>
+              <path class="pot" d="M946 258 h44 l-6 36 h-32 z"></path>
+            </g>
+            <g class={server.css}>
+              <ellipse
+                class="shade"
+                cx="1070"
+                cy="562"
+                rx="100"
+                ry="10"
+              ></ellipse>
+              <rect
+                class="case"
+                x="985"
+                y="250"
+                width="170"
+                height="308"
+                rx="10"
+              ></rect>
+              <text class="brand" x="1070" y="282">GitHub</text>
+              <g class="lights">
+                <circle cx="1006" cy="530" r="4"></circle>
+                <circle cx="1022" cy="530" r="4"></circle>
+                <circle cx="1038" cy="530" r="4"></circle>
+                <circle cx="1054" cy="530" r="4"></circle>
+                <circle cx="1070" cy="530" r="4"></circle>
+              </g>
+              <path
+                class="wave"
+                d="M1092 530 h12 l5 -12 l8 22 l6 -10 h16"
+              ></path>
+            </g>
+          </svg>
+
+          <div class="units">
+            <div for:each={server.units} for:item="u" key={u.key} class={u.css}>
+              <span>{u.label}</span><span>{u.sign}</span>
+            </div>
+          </div>
+          <div class="screen">
+            <span class={badgeCss}>{badge}</span>
+            <strong>{wallClock}</strong>
+            <span>{wallNote}</span>
+          </div>
+
+          <div
+            for:each={desks}
+            for:item="d"
+            key={d.key}
+            class={d.css}
+            style={d.style}
+          >
+            <c-ai-office-desk
+              agent-key={d.key}
+              name={d.name}
+              detail={d.detail}
+              pose={d.pose}
+              mark={d.mark}
+              still={d.still}
+            ></c-ai-office-desk>
+          </div>
+
+          <div lwc:if={folder} class="folder" style={folder.style}>
+            <svg viewBox="0 0 48 38">
+              <path
+                class="back"
+                d="M2 6 q0 -4 4 -4 h12 l5 5 h19 q4 0 4 4 v22 h-44 z"
+              ></path>
+              <rect
+                class="sheet"
+                x="8"
+                y="5"
+                width="32"
+                height="24"
+                rx="1"
+              ></rect>
+              <path
+                class="face"
+                d="M2 13 h44 v19 q0 4 -4 4 h-36 q-4 0 -4 -4 z"
+              ></path>
+            </svg>
+          </div>
+          <div lwc:if={bubble} class={bubble.css} style={bubble.style}>
+            <strong>{bubble.text}</strong>
+            <span lwc:if={bubble.since}>{bubble.since}</span>
+            <span lwc:if={bubble.saved}>{bubble.saved}</span>
+          </div>
+          <div lwc:if={ending} class={ending.css}>
+            <strong>{ending.title}</strong>
+            <span>{ending.text}</span>
+          </div>
+          <span
+            for:each={confetti}
+            for:item="c"
+            key={c.key}
+            class="confetti"
+            style={c.style}
+          ></span>
+        </div>
+      </div>
+
+      <ol class="route" aria-label="Steps of this build">
+        <li for:each={route} for:item="p" key={p.key}>
+          <button
+            class={p.css}
+            data-index={p.index}
+            aria-current={p.current}
+            disabled={isLive}
+            onclick={jump}
+          >
+            <span class="dot" style={p.dot}></span>{p.label}
+          </button>
+        </li>
+      </ol>
+
+      <section class="card">
+        <h2>{data.name}</h2>
+        <p lwc:if={isLive} class="muted">
+          Live. AgentOps saves the work of an agent in parts, so its details can
+          arrive a little later.
+        </p>
+        <p lwc:else class="muted">
+          Replay of {data.run}. Every action is from the saved log. Short
+          actions are shown longer and waiting is shown shorter. The clock on
+          the wall shows the real time.
+        </p>
+        <ul lwc:if={hasLog} class="log">
+          <li for:each={log} for:item="l" key={l.key}>
+            <span class="dot" style={l.dot}></span>
+            <strong>{l.who}</strong>
+            <span>{l.text}</span>
+          </li>
+        </ul>
+      </section>
+    </template>
+  </main>
+</template>
