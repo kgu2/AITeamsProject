@@ -38,7 +38,7 @@ A build stops three times and waits for you.
 
 Apex is not tested at this point, only after the merge.
 
-**Read the code before the final approval.** In one of ten measured builds, every agent and every test accepted code that did not work. Only a person noticed.
+**Read the code before the final approval.** In at least two of 24 measured builds, every agent and every test accepted code that did not work properly. Only a person noticed.
 
 The final approval counts for exactly the files you saw. If anything changes afterwards, AgentOps refuses to publish.
 

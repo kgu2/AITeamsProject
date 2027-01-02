@@ -37,7 +37,7 @@ You describe what you want
 | [force-app/main/default/lwc](force-app/main/default/lwc)         | The screens                                        |
 | [force-app/main/default/objects](force-app/main/default/objects) | Seven objects and the tool settings                |
 | [scripts/apex](scripts/apex)                                     | Setup and check scripts                            |
-| [scripts/benchmark](scripts/benchmark)                           | Ten fixed requests that measure quality            |
+| [scripts/benchmark](scripts/benchmark)                           | 14 fixed requests that measure quality             |
 | [docs/examples](docs/examples)                                   | Two complete workflows and a sample `AGENTS.md`    |
 
 The agents do not change this repository. They work in a second one, [agentops-sandbox](https://github.com/kgu2/agentops-sandbox), which holds the code they build and the GitHub workflows that test and deploy it.

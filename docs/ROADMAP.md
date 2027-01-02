@@ -1,12 +1,12 @@
 # Roadmap
 
-What to fix and improve next, from a review on January 2, 2027. Nothing here has been started. What is already done is in the [history](HISTORY.md).
+What to fix and improve next, from a review on January 2, 2027. **Sprint 10 is finished, except step 10.0, which only the owner can do.** Sprint 11 has not been started. What was done before is in the [history](HISTORY.md).
 
 The review covered the documents, the core engine, the Build and approval screens, the GitHub workflows and the live org. It did not cover every class, and the screens were not used in Salesforce. RUN-000072, a small color change, is the measured example.
 
 ## Issues
 
-Things that are wrong or risky today.
+Things that were wrong or risky at the time of the review. **I1 to I4 are solved.** I5 is open.
 
 | ID  | Issue                                                                                                                                                                                                                          | Evidence                                              | Planned |
 | --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- | ------- |
@@ -18,7 +18,7 @@ Things that are wrong or risky today.
 
 ## Enhancements
 
-Things that work but could be better.
+Things that work but could be better. **E1 to E3 are done.**
 
 | ID  | Enhancement                                                                                                      | Reason                                                                                                                | Planned   |
 | --- | ---------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------- |
@@ -46,12 +46,40 @@ Things that work but could be better.
 | 10.6 | Notify on approval, finish and failure, and open the Build tab                                          | E3     | Small  | All three arrive and open the right build                                                |
 | 10.7 | Add two larger and two Apex requests to the [benchmark](QUALITY.md#measure-again), then measure all 14  | –      | Medium | At least 8 of the original 10 succeed without help. The new four are reported separately |
 
+### Results
+
+| Step | Result                                                                                               |
+| ---- | ---------------------------------------------------------------------------------------------------- |
+| 10.0 | **Open.** See [the steps](#step-100-for-the-owner)                                                   |
+| 10.1 | Done. `node scripts/agents.mjs check` reports no difference to the org. See [Setup](SETUP.md)        |
+| 10.2 | Done. Automated tests simulate the outage. No real one happened                                      |
+| 10.3 | Done. 36% fewer tokens, measured with the original ten requests. Two changes of five files succeeded |
+| 10.4 | Done. RUN-000075 was stopped on purpose and continued at QA. Its approvals stayed                    |
+| 10.5 | Done. The trial succeeded, so the tests are part of every build. They found two errors in 14 builds  |
+| 10.6 | Done. All three messages arrived and opened the right build                                          |
+| 10.7 | Done. 9 of the original 10 and 3 of the new 4 succeeded without help. See [Quality](QUALITY.md)      |
+
+### Step 10.0 for the owner
+
+Both are in the settings of `agentops-sandbox` on GitHub.
+
+1. **Settings → Rules → Rulesets → New branch ruleset.** Target the default branch. Switch on **Require a pull request before merging** and **Require status checks to pass**, and choose the check **Component checks**.
+2. **Settings → Environments → salesforce-dev → Deployment branches and tags.** Choose **Selected branches and tags** and add only `main`.
+3. Decide whether both repositories stay public.
+
+### Plan
+
 **Order.** 10.1 comes first, so that every later change to an agent is tracked. 10.5 has the highest risk. If its trial fails, it moves to Sprint 11 and the rest is still finished.
 
 **Cost.** Measuring all 14 requests uses roughly 1.5 to 2 million tokens. The monthly budget is 5 million.
 
-**Decision in 10.5.** About 3,000 lines, 15% of the Apex without tests, support the [isolated checks](REFERENCE.md#isolated-checks), which no active workflow uses. The trial either uses this code for Lightning components or shows that it should be removed.
+**Decision in 10.5.** About 3,000 lines, 15% of the Apex without tests, supported the [isolated checks](REFERENCE.md#isolated-checks), which no active workflow used. The early tests now use the core of this code. Whether to remove the rest is still open.
 
 ## Sprint 11: outline
 
-Check Apex before the merge (E4), survive changes to `main` (E5), follow-up changes (E6) and undo (E7). To be planned after the results of Sprint 10.
+Check Apex before the merge (E4), survive changes to `main` (E5), follow-up changes (E6) and undo (E7). To be planned now that the results of Sprint 10 are known.
+
+What the measurement adds:
+
+- **E4 is the most useful next step.** In RUN-000090 a wrong Apex test passed the early tests, because they do not run Apex. Only QA and the Code Reviewer noticed.
+- **The Developer should know that a Lightning number field accepts only whole numbers** unless `step` is set. This caused the one failure of the original ten. It belongs in `AGENTS.md` of the sandbox. `discountCalculator`, which is already in the org, has the same error.
