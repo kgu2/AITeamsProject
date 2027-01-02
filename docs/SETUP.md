@@ -23,14 +23,14 @@ sf org assign permset --target-org my-org --name AgentOps_Access --name AgentOps
 ## 2. Scripts
 
 ```bash
-sf apex run --target-org my-org --file scripts/apex/seedCoreAgents.apex
+node scripts/agents.mjs create my-org
 sf apex run --target-org my-org --file scripts/apex/setupRecovery.apex
 sf apex run --target-org my-org --file scripts/apex/setupCleanup.apex
 ```
 
 They are safe to run again.
 
-- **seedCoreAgents** creates the five agents. It never changes one that exists.
+- **agents.mjs create** creates the five agents from [config/agents.json](../config/agents.json). It never changes one that exists. See [all its commands](#work-on-agentops-itself).
 - **setupRecovery** restarts lost work every hour.
 - **setupCleanup** removes working Files of runs that ended more than 90 days ago, on the first of each month at 3:30. Files of every run with a publishing approval stay. Removed Files remain in the Recycle Bin for 15 days.
 
@@ -44,12 +44,12 @@ Keys belong only in Salesforce Named Credentials. Never put them in code, a requ
 
 1. On GitHub create a [fine-grained token](https://github.com/settings/personal-access-tokens) for the sandbox repository only, with an expiry date.
 
-   | Repository permission | Access                                                                                    |
-   | --------------------- | ----------------------------------------------------------------------------------------- |
-   | Contents              | Read and write                                                                            |
-   | Pull requests         | Read and write                                                                            |
-   | Actions               | Read-only. Read and write if the [isolated checks](REFERENCE.md#isolated-checks) are used |
-   | Metadata              | Read-only, set automatically                                                              |
+   | Repository permission | Access                                                                                           |
+   | --------------------- | ------------------------------------------------------------------------------------------------ |
+   | Contents              | Read and write                                                                                   |
+   | Pull requests         | Read and write                                                                                   |
+   | Actions               | Read and write, to start the [tests before the approval](REFERENCE.md#tests-before-the-approval) |
+   | Metadata              | Read-only, set automatically                                                                     |
 
    Do not grant Workflows.
 
@@ -61,16 +61,17 @@ Changing permissions of the same token needs no change in Salesforce.
 
 1. Open **AI Projects** from the App Launcher and create a project. Enter owner, repository and target branch, save, and choose **Test Connection**. It must show **Connected**.
 2. Under **GitHub Actions testing** choose **Load workflows**, select the checks for pull requests (in the sandbox: **Component checks**) and choose **Save testing policy**.
-3. Enter **Build Tab Workflow Key**. Without it the project is not offered in the Build tab.
-4. Optional: set **Monthly Token Budget**. A warning appears at 80%, and work stops at 100%.
+3. Under **Setting to change** choose **Isolated workspace checks**, select **AgentOps workspace inspection**, allow dispatch and correlation, and save again. This allows the tests before the approval. GitHub serves their results from changing hosts, so Setup → **Remote Site Settings** must trust `https://productionresultssa0.blob.core.windows.net` to `productionresultssa39`.
+4. Enter **Build Tab Workflow Key**. Without it the project is not offered in the Build tab.
+5. Optional: set **Monthly Token Budget**. A warning appears at 80%, and work stops at 100%.
 
-**If the checks file changes on GitHub, choose Save testing policy again.** AgentOps remembers its fingerprint and stops every run with `CI_WORKFLOW_CHANGED` until then. Do this, and any other change to the project's GitHub settings, while no run is active.
+**If one of the two checks files changes on GitHub, choose Save testing policy again for it.** AgentOps remembers its fingerprint. Until then, a changed **Component checks** stops every run with `CI_WORKFLOW_CHANGED`, and a changed **AgentOps workspace inspection** means that the code is not tested before the approval. Do this, and any other change to the project's GitHub settings, while no run is active.
 
 Put an `AGENTS.md` in the root of the repository with the rules the agents should follow. [Example](examples/AGENTS.md.example).
 
 ## 5. Workflow
 
-1. In **Workflow Configuration** create a workflow with the key you entered in the project, 73 maximum steps and 3 retries.
+1. In **Workflow Configuration** create a workflow with the key you entered in the project, 120 maximum steps and 3 retries.
 2. Open **JSON**, paste [the full workflow](examples/full-sdlc.json) and choose **Apply JSON**.
 3. Choose **Validate**, save and **Publish**.
 
@@ -106,12 +107,15 @@ To stop all deployments, disable the workflow on GitHub or remove the permission
 
 ## Work on AgentOps itself
 
-| Command                                | What it does                                                   |
-| -------------------------------------- | -------------------------------------------------------------- |
-| `npm run lint`                         | Checks the Lightning code                                      |
-| `npm run test:unit`                    | Runs the Lightning tests                                       |
-| `npm run scan`                         | Scans for security and quality problems                        |
-| `node scripts/related-tests.mjs --run` | Runs the Apex tests related to your changes, in `agentops-dev` |
+| Command                                | What it does                                                     |
+| -------------------------------------- | ---------------------------------------------------------------- |
+| `npm run lint`                         | Checks the Lightning code                                        |
+| `npm run test:unit`                    | Runs the Lightning tests                                         |
+| `npm run scan`                         | Scans for security and quality problems                          |
+| `node scripts/related-tests.mjs --run` | Runs the Apex tests related to your changes, in `agentops-dev`   |
+| `node scripts/agents.mjs check`        | Shows how the agents in the org differ from `config/agents.json` |
+| `node scripts/agents.mjs pull`         | Copies the agents of the org into that file                      |
+| `node scripts/agents.mjs update`       | Copies the file to the org. Not while a run is active            |
 
 GitHub runs the first three on every push. Before a release, run all Apex tests, which takes about 4 minutes:
 
@@ -122,4 +126,4 @@ sf apex run test --target-org agentops-dev --test-level RunLocalTests --wait 20
 - A full run saves about 450 Files. A Developer Edition org allows 2,500 a day, shared with the agents, so run only the related tests during the day.
 - Do not deploy Apex while a run is active.
 - Five failures in `TestPropertyController`, `DailyLeadProcessorTest` and `DataGenerationTest` come from other code in this org, not from this repository.
-- `node --test scripts/verify-workspace.cjs` tests the isolated checks. It needs a clone of the sandbox in `agentops-sandbox/`.
+- `node --test scripts/verify-workspace.cjs` tests the isolated checks. It needs a clone of the sandbox in `agentops-sandbox/`, and tests the newest fetched version. After a reviewed change of that workflow, update the hash in the script.

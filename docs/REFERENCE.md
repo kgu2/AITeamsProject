@@ -5,6 +5,7 @@ Formats, settings, limits and codes. For how the parts work together see [Archit
 - [Workflow definition](#workflow-definition)
 - [Steps](#steps)
 - [Corrections and feedback](#corrections-and-feedback)
+- [Tests before the approval](#tests-before-the-approval)
 - [Isolated checks](#isolated-checks)
 - [Agents](#agents)
 - [Tools](#tools)
@@ -44,7 +45,7 @@ Complete examples: [the active build workflow](examples/full-sdlc.json) and [the
 
 **Rules.** Unknown properties are refused. IDs are unique and have up to 100 characters. Every step must be reachable and must be able to reach an end. Steps cannot form a circle, so corrections are configured instead of drawn. **Max Steps** must fit the longest path including all corrections. **Validate** reports `Path exceeds max steps` when it is too low. **Max Retries** is 0 to 998.
 
-**Versions.** One record is one version. Its key is the family key with `_V` and the number, for example `SPRINT4_FULL_SDLC_V6`. Publishing a version replaces the active one. Published versions cannot be edited or deleted.
+**Versions.** One record is one version. Its key is the family key with `_V` and the number, for example `SPRINT4_FULL_SDLC_V8`. Publishing a version replaces the active one. Published versions cannot be edited or deleted.
 
 ## Steps
 
@@ -67,7 +68,7 @@ Complete examples: [the active build workflow](examples/full-sdlc.json) and [the
 
 ## Corrections and feedback
 
-There are three independent ways to go back.
+There are four independent ways to go back. The fourth are the [tests before the approval](#tests-before-the-approval).
 
 **1. A person asks for changes.** In the approval step:
 
@@ -108,9 +109,38 @@ AgentOps picks the target from this map. An agent can only name the kind. Withou
 
 An approval uses either `allowRevision` or `feedbackTargets`. Feedback cannot be combined with the repair after publication.
 
+## Tests before the approval
+
+The step after the Developer runs lint and the component tests on the proposed files, on a fresh GitHub machine without network and without keys. Nothing is published for it.
+
+```json
+{
+  "id": "precheck",
+  "type": "runAutomatedTests",
+  "label": "Test Before Approval",
+  "transitions": { "success": "qa" },
+  "config": {
+    "inspect": true,
+    "changeSetSourceNodeId": "developer",
+    "mode": "DISPATCH_WORKFLOW",
+    "correlation": true,
+    "validation": "install,lint,unit",
+    "repairs": 2
+  }
+}
+```
+
+- `repairs` (0 to 3) is what makes it this kind of step. It says how often problems go back to the Developer. The same problem twice in a row does not go back again. These corrections do not count against **maxRevisions**.
+- The step never stops a run. Its result is **Tests passed**, **Tests failed** or **Tests not run**. QA and the Code Reviewer read it, and the approval page shows it with the messages.
+- It must come directly after the Developer. GitHub has ten minutes to answer.
+- Corrections of an open pull request are not tested here, because the pull request has its own checks.
+- Apex is not tested. Its syntax is checked on the pull request, and its tests run after the merge.
+
+It needs the policy **Isolated workspace checks** in the project, see [Setup](SETUP.md#4-project).
+
 ## Isolated checks
 
-An optional workflow tests the change on a fresh GitHub machine **before** anything is published. It is proven live once (RUN-000036 and RUN-000037) and works for plain JavaScript modules, not for Lightning components or Apex. The Build tab uses the [normal workflow](examples/full-sdlc.json).
+A stricter form of the same checks, used by no active workflow. Here a failed check stops the run or blocks the approval. It is proven live once (RUN-000036 and RUN-000037) for plain JavaScript modules. Its automatic correction refuses Lightning components.
 
 | Setting in `runAutomatedTests`     | Effect                                                   |
 | ---------------------------------- | -------------------------------------------------------- |
@@ -128,7 +158,7 @@ Operations are `install`, `build`, `unit`, `lint`, `analyze` and `syntax`. No ot
 Increment a positive number | probe.js | [2] | 3
 ```
 
-**To use it:** in the project choose **Isolated workspace checks** under **Setting to change**, select **AgentOps workspace inspection**, allow dispatch and correlation, and save. The GitHub token needs **Actions: Read and write**. Publish [the example](examples/isolated-checks.json) with 150 maximum steps. GitHub serves results from changing hosts, so Setup → **Remote Site Settings** must trust `https://productionresultssa0.blob.core.windows.net` to `productionresultssa39`.
+**To use it:** set up the project as for the tests before the approval, then publish [the example](examples/isolated-checks.json) with 150 maximum steps.
 
 ## Agents
 
@@ -140,11 +170,13 @@ Increment a positive number | probe.js | [2] | 3
 | `qa_engineer`        | Checks, and analyzes failed checks   | Text              |
 | `code_reviewer`      | Reviews the code                     | Text              |
 
-They are records and can be edited in **Agent Builder**. An empty **Model** means `gpt-6-luna`. Their first version is in [seedCoreAgents.apex](../scripts/apex/seedCoreAgents.apex). Grant read tools to every agent that should see the repository. The Developer must have at least one tool that reads files.
+They are records and can be edited in **Agent Builder**. An empty **Model** means `gpt-6-luna`. Their instructions and tools are also in git, in [config/agents.json](../config/agents.json). After an edit in the org run `node scripts/agents.mjs pull` and commit the file. Grant read tools to every agent that should see the repository. The Developer must have at least one tool that reads files.
+
+**Shared files.** The exact text of files that one agent read is given to the next agents of the run with their first request, up to 60,000 characters, together with the file list. They still can read more.
 
 ## Tools
 
-An agent can use a tool only if it is selected in **Agent Builder**. All tools read the connected project at the pinned commit.
+An agent can use a tool only if it is selected in **Agent Builder**. All tools read the connected project at the pinned commit. The five agents use only the first three. The `github_` tools do the same in other words and only made the prompts longer.
 
 | Tool                         | Arguments                | Result                                                                                                             |
 | ---------------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------ |
@@ -190,19 +222,21 @@ The Developer answers with this JSON. All fields are required.
 
 ## Limits
 
-| What                      | Limit                                                                                                |
-| ------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Change                    | 1 to 5 files, 20,000 bytes each, 50,000 in total. One commit                                         |
-| One agent step            | 8 model requests, 15 tool calls, 10 calls per answer, 2 retries                                      |
-| One model request         | 120,000 tokens as estimated, 16,000 of them for the answer. The estimate is higher than the real use |
-| One file read             | 20,000 characters, or 8,000 when several long files are read together                                |
-| Repository                | 500 entries for a full tree, 256 KB per answer from GitHub                                           |
-| Run                       | 2 hours of work between approvals, `maxTokens` of the workflow                                       |
-| Month                     | **Monthly Token Budget** of the project. Warning at 80%                                              |
-| Waiting for GitHub checks | 15 polls without delay, then 32 polls at the project's interval, within `minutes`                    |
-| Retries after an outage   | First after one minute, then doubling up to an hour                                                  |
-| Result of a step          | 500,000 characters. Above 32,000 it becomes a File                                                   |
-| Chained background jobs   | 1,000 per run                                                                                        |
+| What                      | Limit                                                                                                                                               |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Change                    | 1 to 5 files, 20,000 bytes each, 50,000 in total. One commit                                                                                        |
+| One agent step            | 8 model requests, 15 tool calls, 10 calls per answer, 2 retries                                                                                     |
+| One model request         | 120,000 tokens as estimated, up to 24,000 of them for the answer. The estimate counts 3 bytes as one token, which is still higher than the real use |
+| One file read             | 20,000 characters, or 8,000 when several long files are read together                                                                               |
+| Repository                | 500 entries for a full tree, 256 KB per answer from GitHub                                                                                          |
+| Run                       | 2 hours of work between approvals, `maxTokens` of the workflow                                                                                      |
+| Month                     | **Monthly Token Budget** of the project. Warning at 80%                                                                                             |
+| Waiting for GitHub checks | 15 polls without delay, then 32 polls at the project's interval, within `minutes`                                                                   |
+| OpenAI is not available   | 5 more attempts after 1, 2, 5, 10 and 10 minutes. Then the run stops and can be continued                                                           |
+| Other outages             | First after one minute, then doubling up to an hour                                                                                                 |
+| Continue a failed run     | Within 7 days, at most 10 attempts of one step                                                                                                      |
+| Result of a step          | 500,000 characters. Above 32,000 it becomes a File                                                                                                  |
+| Chained background jobs   | 1,000 per run                                                                                                                                       |
 
 ## Codes
 
@@ -223,6 +257,7 @@ The most common codes are in the [user guide](GUIDE.md#when-something-stops). Mo
 | `ARTIFACT_REPLACED`, `ARTIFACT_CHANGED`, `INVALID_BINDING`     | An approved File was changed                              | Start again                                 |
 | `BRANCH_EXISTS_START_NEW_RUN`, `UNEXPECTED_BRANCH_HEAD`        | Somebody else wrote to the branch                         | Inspect it on GitHub, then start again      |
 | `CONTENT_MISMATCH`, `COMPARE_MISMATCH`, `PR_FILES_MISMATCH`    | GitHub holds something other than the approved files      | Do not merge                                |
+| `HTTP_503`, `HTTP_429`, `CONNECT_FAILED`                       | OpenAI or GitHub was not available, also after waiting    | Choose **Continue** later                   |
 | `INFRASTRUCTURE`                                               | An isolated check could not run                           | Check Remote Site Settings and GitHub       |
 | `REGEX_LIMIT_OUTCOME_UNKNOWN`                                  | A job ended while a model request was open                | Check the usage at OpenAI, then start again |
 
@@ -230,12 +265,13 @@ If only the pull request failed after a successful publication, open that step i
 
 ## Apex entry points
 
-| Call                                                                | Purpose                                |
-| ------------------------------------------------------------------- | -------------------------------------- |
-| `AIRunService.initialize(requirementId)`                            | Creates a run                          |
-| `AIWorkflowDispatcher.start(runId)`                                 | Starts it, in the same transaction     |
-| `AICancellationService.cancel(runId)`                               | Stops it                               |
-| `AIApprovalService.approve(approvalId, comments)`                   | Decides, only as the assigned reviewer |
-| `AIWorkflowService.publish(id)`, `.cloneDraft(id)`, `.archive(id)`  | Manages versions                       |
-| `AIGitHubConnection.verifyUser()`, `.verifyRepository(owner, repo)` | Checks the GitHub key                  |
-| `Database.executeBatch(new AIFileCleanup(), 1)`                     | Cleans up now                          |
+| Call                                                                | Purpose                                   |
+| ------------------------------------------------------------------- | ----------------------------------------- |
+| `AIRunService.initialize(requirementId)`                            | Creates a run                             |
+| `AIWorkflowDispatcher.start(runId)`                                 | Starts it, in the same transaction        |
+| `AICancellationService.cancel(runId)`                               | Stops it                                  |
+| `AIRunService.resume(runId)`                                        | Continues a failed run at the failed step |
+| `AIApprovalService.approve(approvalId, comments)`                   | Decides, only as the assigned reviewer    |
+| `AIWorkflowService.publish(id)`, `.cloneDraft(id)`, `.archive(id)`  | Manages versions                          |
+| `AIGitHubConnection.verifyUser()`, `.verifyRepository(owner, repo)` | Checks the GitHub key                     |
+| `Database.executeBatch(new AIFileCleanup(), 1)`                     | Cleans up now                             |

@@ -68,10 +68,26 @@
       "type": "agent",
       "label": "Developer",
       "transitions": {
-        "success": "qa",
+        "success": "precheck",
         "failure": "failed"
       },
       "agentKey": "developer"
+    },
+    {
+      "id": "precheck",
+      "type": "runAutomatedTests",
+      "label": "Test Before Approval",
+      "transitions": {
+        "success": "qa"
+      },
+      "config": {
+        "inspect": true,
+        "changeSetSourceNodeId": "developer",
+        "mode": "DISPATCH_WORKFLOW",
+        "correlation": true,
+        "validation": "install,lint,unit",
+        "repairs": 2
+      }
     },
     {
       "id": "qa",

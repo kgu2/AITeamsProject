@@ -8,7 +8,7 @@ For everyone who asks for changes, approves them or manages AgentOps. To install
 2. Describe the change in your own words. Under **Acceptance criteria** you can add what must be true at the end.
 3. Choose **Build it**.
 
-The page updates by itself. You can close it and come back later under **Your builds**.
+The page updates by itself. You can close it and come back later under **Your builds**. Salesforce notifies you when a build needs your approval, is finished or has stopped. The notification opens the build.
 
 **What works well:** one small change, the name of the component, and one example of the result. Ask for a test. A new component needs a name that does not exist yet.
 
@@ -20,15 +20,23 @@ A change can hold up to five files of 20,000 bytes each. Apex works too, but les
 
 A build stops three times and waits for you.
 
-| Approval     | What to look at                                                     |
-| ------------ | ------------------------------------------------------------------- |
-| Requirements | Is this what you asked for?                                         |
-| Design       | Are only the right files named?                                     |
-| Final        | The exact code, the test, and the objections of QA and the reviewer |
+| Approval     | What to look at                                                                              |
+| ------------ | -------------------------------------------------------------------------------------------- |
+| Requirements | Is this what you asked for?                                                                  |
+| Design       | Are only the right files named?                                                              |
+| Final        | The exact code, the result of the automatic tests, and the objections of QA and the reviewer |
 
 - **Approve** continues. After the final approval AgentOps creates a branch and a draft pull request.
 - **Ask for changes** sends your comment to the agent, which tries again.
 - **Reject** ends the build.
+
+**Automatic tests.** Before the final approval, lint and the component tests have already run on the code. If they found a problem, the Developer got up to two attempts to correct it. The page shows the result:
+
+- **Passed:** with the number of tests.
+- **Problems found:** with the messages. **Ask for changes** sends them back to the Developer.
+- **Did not run:** with the reason. This does not stop you. They run again on the pull request.
+
+Apex is not tested at this point, only after the merge.
 
 **Read the code before the final approval.** In one of ten measured builds, every agent and every test accepted code that did not work. Only a person noticed.
 
@@ -57,12 +65,15 @@ The page says why and what to do. Administrators see the code in **Run Monitorin
 | This build reached its usage limit                    | `CONTEXT_BUDGET`, `TOKEN_BUDGET`    | Ask for a smaller change                                                                                                    |
 | The Developer agent could not produce a usable change | `PROPOSAL_UNAVAILABLE`              | Ask for one small change and name the component                                                                             |
 | The approved changes could not be published           | `BASE_ADVANCED_REFRESH_PROPOSAL`    | Somebody merged in the meantime. Start again                                                                                |
+| OpenAI or GitHub was not available                    | `HTTP_503`, `HTTP_429`              | Wait a few minutes, then choose **Continue**                                                                                |
 | A connected service did not confirm the last step     | `EXTERNAL_OUTCOME_UNKNOWN`          | Look for an open pull request on GitHub before you start again                                                              |
 | A connected service refused access                    | `UNAUTHORIZED`, `FORBIDDEN`         | Check the keys, see [Setup](SETUP.md#3-keys)                                                                                |
 | **Changed in Salesforce**, after the merge            | –                                   | Somebody edited the file in the org. Copy that change into the repository, or start the workflow by hand with **overwrite** |
 | Nothing moves for an hour                             | –                                   | The hourly recovery restarts lost work. If it stays, check **Setup → Apex Jobs**                                            |
 
-**Try again** starts a new build with the same text. **Edit the request** lets you change it first.
+**Continue** does only the failed step again. Finished and approved steps stay. It is offered for seven days if the same step can succeed the next time.
+
+**Start over** (or **Try again**) starts a new build with the same text. **Edit the request** lets you change it first.
 
 ## Watch the agents work
 
@@ -113,7 +124,7 @@ Publishing needs the permission set **AgentOps Workflow Manager**.
 
 ### Change an agent
 
-Open it in **Agent Builder**, edit and save. This affects every new run. Afterwards measure again with the [fixed requirements](QUALITY.md#measure-again), because a small change in wording can have a large effect.
+Open it in **Agent Builder**, edit and save. This affects every new run. Then run `node scripts/agents.mjs pull` and commit the file, so the change is not lost. Afterwards measure again with the [fixed requirements](QUALITY.md#measure-again), because a small change in wording can have a large effect.
 
 ### Add a reviewer
 

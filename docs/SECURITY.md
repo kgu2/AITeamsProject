@@ -6,6 +6,7 @@ What is protected, how it is tested, and which risks remain. Tests named `Class.
 
 - Text from requirements, repository files, tests and models is data. It cannot choose a step, grant a tool or approve.
 - Only `AIGitPublication` and `AIGitPull` write to GitHub, and only after an approval. They never write to `main`, force a branch or merge.
+- Proposed code runs before the approval only in a container without network, keys and write access. A manager allows this once, with the workflow and the testing policy.
 - Agents cannot change GitHub workflows, access settings, secrets, project instructions or test configuration.
 - Keys are stored in Named Credentials. They are never in code, logs or prompts.
 - Every run has limits for steps, time, tokens and corrections.
@@ -72,6 +73,7 @@ Undo step 3 to go back. `AIHardeningTest.readingAndPublishingCredentials` checks
 | The deployment uses the owner's administrator user                  | Medium | Certificate sign-in, one org, no access settings deployed                                                                         | Use a separate user with fewer rights                   |
 | One token reads and publishes                                       | Medium | Limited to one repository. Writes only from two classes                                                                           | Activate the split above                                |
 | The person who asks for a change may also approve it                | Low    | The approval shows the exact code and the reviewers' warnings                                                                     | Assign a second reviewer in the workflow                |
+| Proposed code could fake the result of its own tests                | Low    | The page shows the code as well, and the tests run again on the pull request                                                      | Read the code and the tests before you approve          |
 | Secret detection uses patterns and can miss a secret                | Low    | Key files and secret names are refused by path as well                                                                            | Do not store secrets in the repository                  |
 | A model can be persuaded to write bad code                          | Low    | Two reviewing agents, tests, a person's approval and the merge                                                                    | Read the code before you approve                        |
 | 19 `npm audit` notices in development tools                         | Low    | Nothing from them is deployed                                                                                                     | Update the Salesforce packages when new versions appear |

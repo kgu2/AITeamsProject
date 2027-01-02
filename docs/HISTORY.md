@@ -83,14 +83,15 @@ All are fixed and deployed.
 
 ## Accepted limits
 
-| Limit                                                                            | Why it is accepted                                                                              |
-| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| No second person has signed in. Reviewer rules are proven by automated tests     | One user works in this org                                                                      |
-| Keyboard use, screen readers and two browsers at the same moment were not tested | Prototype for one person                                                                        |
-| Apex types and tests are checked only after the merge, by the dry run            | A full check needs access to the org, which unmerged code in a public repository should not get |
-| The ten measured requirements cover Lightning components only                    | Apex came last                                                                                  |
-| Generated code can be wrong although every agent accepted it                     | The person who approves must read the code                                                      |
-| The cleanup was tried as a preview only                                          | No run is older than 90 days                                                                    |
+| Limit                                                                                                      | Why it is accepted                                                                              |
+| ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| No second person has signed in. Reviewer rules are proven by automated tests                               | One user works in this org                                                                      |
+| Keyboard use, screen readers and two browsers at the same moment were not tested                           | Prototype for one person                                                                        |
+| Apex types and tests are checked only after the merge, by the dry run                                      | A full check needs access to the org, which unmerged code in a public repository should not get |
+| The ten measured requirements cover Lightning components only                                              | Apex came last                                                                                  |
+| The strict [isolated checks](REFERENCE.md#isolated-checks) are kept, although no active workflow uses them | The early tests use their core. Whether to remove the rest is an open decision                  |
+| Generated code can be wrong although every agent accepted it                                               | The person who approves must read the code                                                      |
+| The cleanup was tried as a preview only                                                                    | No run is older than 90 days                                                                    |
 
 ## Open for the owner
 

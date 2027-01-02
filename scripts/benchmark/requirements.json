@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "requirements": [
     {
       "id": "B01",
@@ -60,26 +60,26 @@
     {
       "id": "B05",
       "kind": "new",
-      "request": "Create a new Lightning component named confirmButton. The first click changes the button label from \"Delete\" to \"Click again to confirm\". The second click sends an event named confirm and changes the label back to \"Delete\".",
+      "request": "Create a new Lightning component named twoStepButton. The first click changes the button label from \"Delete\" to \"Click again to confirm\". The second click sends an event named confirm and changes the label back to \"Delete\".",
       "details": "The component deletes nothing itself. Include a Jest test that checks that the event is sent only after the second click. The component is not exposed to page builders. Change no other component.",
       "expect": {
-        "confirmButton/confirmButton.js": [
+        "twoStepButton/twoStepButton.js": [
           "Click again to confirm",
           "CustomEvent\\(\\s*['\"]confirm['\"]"
         ],
-        "confirmButton/__tests__/confirmButton.test.js": ["confirm"]
+        "twoStepButton/__tests__/twoStepButton.test.js": ["confirm"]
       }
     },
     {
       "id": "B06",
       "kind": "new",
-      "request": "Create a new Lightning component named discountCalculator. The user enters a price and a discount in percent. It shows the final price with two decimals, for example \"Final price: 90.00\".",
+      "request": "Create a new Lightning component named salePriceCalculator. The user enters a price and a discount in percent. It shows the final price with two decimals, for example \"Final price: 90.00\".",
       "details": "Accept a discount from 0 to 100. For any other discount show \"Enter a discount from 0 to 100\" and no price. Include Jest tests for a normal case and for an invalid discount. Available on app pages. Change no other component.",
       "expect": {
-        "discountCalculator/discountCalculator.js-meta.xml": [
+        "salePriceCalculator/salePriceCalculator.js-meta.xml": [
           "lightning__AppPage"
         ],
-        "discountCalculator/__tests__/discountCalculator.test.js": [
+        "salePriceCalculator/__tests__/salePriceCalculator.test.js": [
           "Enter a discount from 0 to 100",
           "90\\.00"
         ]
@@ -128,6 +128,67 @@
           "slds-text-title_bold|slds-text-heading|slds-font|slds-text-font|bold",
           "blue-greeting"
         ]
+      }
+    },
+    {
+      "id": "B11",
+      "kind": "change",
+      "group": "larger",
+      "request": "In the existing discountCalculator component, add the existing confirmButton component below the result, so the user can clear both fields. The button shows \"Clear\" at first.",
+      "details": "Give confirmButton a public property named \"label\" for its first text. The default stays \"Delete\", so other uses look the same. After the second click the price and the discount are empty and no result is shown. Update the Jest tests of both components. Change no other component and no page.",
+      "expect": {
+        "confirmButton/confirmButton.js": ["@api\\s+label", "Delete"],
+        "confirmButton/__tests__/confirmButton.test.js": ["label"],
+        "discountCalculator/discountCalculator.html": ["c-confirm-button"],
+        "discountCalculator/__tests__/discountCalculator.test.js": [
+          "c-confirm-button"
+        ]
+      }
+    },
+    {
+      "id": "B12",
+      "kind": "new",
+      "group": "larger",
+      "request": "Create a new Lightning component named progressTracker with its own style sheet. It shows three stages in a row: \"Ordered\", \"Shipped\" and \"Delivered\". An administrator chooses the current stage in the page builder.",
+      "details": "Add a property currentStage with a list of the three stages in the page builder. The default is \"Ordered\". The current stage is bold, the stages before it have a check mark, and the stages after it are grey. The text \"Stage 2 of 3\" below changes with the stage. Include Jest tests for the first and the last stage. Available on record pages. Change no other component.",
+      "expect": {
+        "progressTracker/progressTracker.js": ["@api\\s+currentStage"],
+        "progressTracker/progressTracker.js-meta.xml": [
+          "lightning__RecordPage",
+          "datasource=\"[^\"]*Shipped"
+        ],
+        "progressTracker/progressTracker.css": ["color"],
+        "progressTracker/__tests__/progressTracker.test.js": [
+          "Stage 1 of 3",
+          "Stage 3 of 3"
+        ]
+      }
+    },
+    {
+      "id": "B13",
+      "kind": "change",
+      "group": "apex",
+      "request": "In the existing Apex class WorkingDays, add a method add that returns the date a number of working days after a start date.",
+      "details": "Saturdays and Sundays are skipped. add(Friday, 1) returns the next Monday. With 0 days it returns the start date, also on a weekend. A missing date or a negative number returns null. The method count stays the same. Add tests for these cases to WorkingDaysTest. Change no other file.",
+      "expect": {
+        "classes/WorkingDays.cls": [
+          "static\\s+Date\\s+add\\s*\\(",
+          "static\\s+Integer\\s+count\\s*\\("
+        ],
+        "classes/WorkingDaysTest.cls": ["WorkingDays\\.add\\("]
+      }
+    },
+    {
+      "id": "B14",
+      "kind": "new",
+      "group": "apex",
+      "request": "Create a new Apex class named NameInitials with a method get that returns the initials of a person's name, for example \"AL\" for \"Ada Lovelace\".",
+      "details": "Use the first letter of the first and of the last word, in upper case. One word gives one letter. Extra spaces are ignored. An empty or missing name returns an empty text. Include a test class NameInitialsTest for these cases. Change no other file.",
+      "expect": {
+        "classes/NameInitials.cls": ["static\\s+String\\s+get\\s*\\("],
+        "classes/NameInitials.cls-meta.xml": ["<status>Active</status>"],
+        "classes/NameInitialsTest.cls": ["NameInitials\\.get\\("],
+        "classes/NameInitialsTest.cls-meta.xml": ["ApexClass"]
       }
     }
   ]

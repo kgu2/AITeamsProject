@@ -197,7 +197,7 @@ async function report() {
     const missing = [];
     if (row.Status__c === "Completed")
       for (const [file, patterns] of Object.entries(item(id).expect)) {
-        const url = `https://raw.githubusercontent.com/kgu2/agentops-sandbox/agentops/${row.Requirement__c}/${row.Id}/force-app/main/default/lwc/${file}`;
+        const url = `https://raw.githubusercontent.com/kgu2/agentops-sandbox/agentops/${row.Requirement__c}/${row.Id}/force-app/main/default/${file.startsWith("classes/") ? file : `lwc/${file}`}`;
         const reply = await fetch(url);
         const content = reply.ok ? await reply.text() : "";
         for (const p of patterns)
@@ -206,6 +206,7 @@ async function report() {
     results.push({
       id,
       kind: item(id).kind,
+      group: item(id).group ?? "fixed",
       run: row.Name,
       status: row.Status__c,
       success: row.Status__c === "Completed" && !missing.length && !humanFixes,
@@ -220,6 +221,12 @@ async function report() {
             (s) => s.Node_Key__c === "ci" && s.Status__c === "Completed"
           ).length - 1
         ),
+      // Problems that the tests found before a person had to decide.
+      foundEarly: steps.filter((s) => s.Outcome__c === "Tests failed").length,
+      earlyTests: steps
+        .filter((s) => s.Node_Key__c === "precheck")
+        .map((s) => s.Outcome__c)
+        .join(", "),
       secondAttempts: steps.filter((s) =>
         /Second attempt after/.test(s.Tool_Trace__c ?? "")
       ).length,
@@ -241,7 +248,7 @@ async function report() {
     ) + "\n"
   );
   console.table(
-    results.map(({ missing, error, ...r }) => ({
+    results.map(({ missing, error, earlyTests, ...r }) => ({
       ...r,
       missing: missing.length,
       error: error?.slice(0, 60)
