@@ -27,6 +27,7 @@ You describe what you want
 | Know how well and how fast it works    | [Quality and speed](docs/QUALITY.md) |
 | Know what is protected and what is not | [Security](docs/SECURITY.md)         |
 | See what was done and what is open     | [History](docs/HISTORY.md)           |
+| See what is planned next               | [Roadmap](docs/ROADMAP.md)           |
 
 ## What is in this repository
 

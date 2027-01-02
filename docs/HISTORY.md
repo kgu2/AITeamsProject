@@ -94,6 +94,8 @@ All are fixed and deployed.
 
 ## Open for the owner
 
+Planned work is in the [roadmap](ROADMAP.md).
+
 1. **Protect `main`** in `agentops-sandbox` and require the component checks.
 2. **Limit the environment `salesforce-dev`** to `main`.
 3. **Decide whether both repositories stay public.**
