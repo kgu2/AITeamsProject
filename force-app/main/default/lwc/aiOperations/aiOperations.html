@@ -1,0 +1,443 @@
+<template>
+  <main class="page">
+    <header class="top">
+      <div>
+        <h1>Operations</h1>
+        <p class="muted">
+          What the agents use, how close they are to a limit, and what needs
+          you.
+        </p>
+      </div>
+      <div class="controls">
+        <lightning-combobox
+          label="Period"
+          options={ranges}
+          value={range}
+          onchange={changeRange}
+        ></lightning-combobox>
+        <lightning-button
+          label="Refresh"
+          onclick={load}
+          disabled={busy}
+        ></lightning-button>
+      </div>
+    </header>
+    <p lwc:if={error} role="alert" class="problem">{error}</p>
+    <div lwc:if={loading} class="loading">
+      <lightning-spinner alternative-text="Loading usage"></lightning-spinner>
+    </div>
+
+    <div lwc:if={data} class={contentCss}>
+      <section class="card">
+        <h2>Right now</h2>
+        <p lwc:if={calm}>✓ Nothing needs your attention. {workingNow}.</p>
+        <template lwc:else>
+          <ul class="attention">
+            <li for:each={attention} for:item="a" key={a.key}>
+              <span aria-hidden="true">▲</span>
+              <span
+                >{a.text}
+                <button
+                  lwc:if={a.tab}
+                  class="slds-button link"
+                  data-tab={a.tab}
+                  onclick={openTab}
+                >
+                  {a.action}
+                </button></span
+              >
+            </li>
+          </ul>
+          <p class="muted">{workingNow}.</p>
+        </template>
+      </section>
+
+      <div class="pair">
+        <section class="card">
+          <h2>Token budget this month</h2>
+          <div for:each={budgets} for:item="b" key={b.id} class="limit">
+            <div class="line">
+              <span>{b.label}</span>
+              <strong lwc:if={b.limited}>{b.share}</strong>
+            </div>
+            <template lwc:if={b.limited}>
+              <div class={b.css} aria-hidden="true">
+                <div style={b.fill}></div>
+              </div>
+              <p class="muted">
+                {b.text} tokens
+                <strong lwc:if={b.note}> · {b.note}</strong>
+              </p>
+              <p lwc:if={b.detail} class="muted">{b.detail}</p>
+            </template>
+            <p lwc:else class="muted">
+              No monthly limit. Set one on the AI Project.
+            </p>
+          </div>
+          <p class="small">
+            Starts again on the first of the month (GMT). Work stops at 100%.
+          </p>
+        </section>
+        <section class="card">
+          <h2>Salesforce limits</h2>
+          <div for:each={limits} for:item="l" key={l.key} class="limit">
+            <div class="line">
+              <span>{l.label}</span>
+              <span class="muted">
+                {l.text}<strong lwc:if={l.note}> · {l.note}</strong>
+              </span>
+            </div>
+            <div class={l.css} aria-hidden="true">
+              <div style={l.fill}></div>
+            </div>
+          </div>
+          <p class="small">
+            Shared by everything in this org, not only AgentOps. Salesforce can
+            update storage with a delay.
+          </p>
+        </section>
+      </div>
+
+      <h2 class="period">{period}</h2>
+      <div class="tiles">
+        <div for:each={tiles} for:item="t" key={t.label} class="card tile">
+          <span>{t.label}</span>
+          <strong>{t.value}</strong>
+          <span lwc:if={t.note} class="muted">{t.note}</span>
+        </div>
+      </div>
+
+      <section class="card">
+        <div class="line">
+          <h2>Tokens per day</h2>
+          <button
+            lwc:if={hasUsage}
+            class="slds-button link toggle"
+            onclick={toggleView}
+          >
+            {viewLabel}
+          </button>
+        </div>
+        <template lwc:if={hasUsage}>
+          <div lwc:if={asTable} class="scroll">
+            <table class="days">
+              <thead>
+                <tr>
+                  <th scope="col">Day</th>
+                  <th
+                    for:each={series}
+                    for:item="s"
+                    key={s.id}
+                    scope="col"
+                    class="n"
+                  >
+                    {s.name}
+                  </th>
+                  <th scope="col" class="n">Total</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr for:each={chart.table} for:item="d" key={d.day}>
+                  <th scope="row">{d.label}</th>
+                  <td for:each={d.values} for:item="v" key={v.id} class="n">
+                    {v.text}
+                  </td>
+                  <td class="n">{d.total}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <template lwc:else>
+            <ul class="legend">
+              <li for:each={series} for:item="s" key={s.id}>
+                <span class="dot" style={s.swatch}></span>{s.name}
+              </li>
+            </ul>
+            <div
+              class="plot"
+              tabindex="0"
+              role="group"
+              aria-label={plotLabel}
+              onkeydown={walk}
+              onblur={leave}
+              onmouseleave={leave}
+            >
+              <div
+                for:each={chart.lines}
+                for:item="l"
+                key={l.n}
+                class="grid"
+                style={l.style}
+                aria-hidden="true"
+              >
+                <span>{l.label}</span>
+              </div>
+              <div class="columns" aria-hidden="true">
+                <div
+                  for:each={chart.columns}
+                  for:item="c"
+                  key={c.day}
+                  class={c.css}
+                  data-index={c.index}
+                  onmouseenter={point}
+                >
+                  <div class="stack" style={c.stack}>
+                    <div
+                      for:each={c.parts}
+                      for:item="p"
+                      key={p.id}
+                      class="part"
+                      style={p.style}
+                    ></div>
+                  </div>
+                  <span lwc:if={c.tick} class="tick">{c.tick}</span>
+                </div>
+              </div>
+              <div
+                lwc:if={chart.tip}
+                class="tip"
+                style={chart.tip.style}
+                role="status"
+              >
+                <strong>{chart.tip.total} tokens</strong>
+                <span class="muted"> · {chart.tip.label}</span>
+                <div
+                  for:each={chart.tip.values}
+                  for:item="v"
+                  key={v.id}
+                  class="key"
+                >
+                  <span class="stroke" style={v.swatch}></span>
+                  <strong>{v.text}</strong>
+                  <span class="muted">{v.name}</span>
+                </div>
+              </div>
+            </div>
+          </template>
+        </template>
+        <p lwc:else class="muted">No agent has worked in this period.</p>
+      </section>
+
+      <section class="card">
+        <h2>Agents</h2>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Agent</th>
+                <th scope="col">Tokens</th>
+                <th scope="col" class="n">Share</th>
+                <th scope="col" class="n">Steps</th>
+                <th scope="col" class="n">Failed</th>
+                <th scope="col" class="n">Tokens per step</th>
+                <th scope="col" class="n">Time per step</th>
+                <th scope="col" class="n">Reused input</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr for:each={agents} for:item="a" key={a.id}>
+                <th scope="row">
+                  <span class="dot" style={a.swatch}></span>{a.name}
+                  <span lwc:if={a.model} class="model">{a.model}</span>
+                </th>
+                <td class="wide">
+                  <span class="amount">{a.tokens}</span>
+                  <div class="track" aria-hidden="true">
+                    <div style={a.bar}></div>
+                  </div>
+                </td>
+                <td class="n">{a.share}</td>
+                <td class="n">{a.steps}</td>
+                <td class="n">{a.failed}</td>
+                <td class="n">{a.perStep}</td>
+                <td class="n">{a.time}</td>
+                <td class="n">{a.reused}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <template lwc:if={hasStepLimits}>
+          <h3>How close one step came to its limit</h3>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Agent</th>
+                  <th scope="col">Largest model request (tokens)</th>
+                  <th scope="col">Most model requests</th>
+                  <th scope="col">Most tool calls</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr for:each={stepLimits} for:item="a" key={a.id}>
+                  <th scope="row">
+                    <span class="dot" style={a.swatch}></span>{a.name}
+                  </th>
+                  <td for:each={a.cells} for:item="c" key={c.key} class="wide">
+                    {c.text}<strong lwc:if={c.note}> · {c.note}</strong>
+                    <div class={c.css} aria-hidden="true">
+                      <div style={c.fill}></div>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </template>
+        <p class="small">
+          Time, reused input and step limits use the latest
+          {data.stepLimits.sample} agent steps. The size of a request is an
+          estimate and higher than the real use. Reused input was sent before,
+          and the model provider had it ready.
+        </p>
+      </section>
+
+      <section class="card">
+        <div class="line">
+          <h2>Builds</h2>
+          <lightning-combobox
+            lwc:if={hasBuilds}
+            class="order"
+            label="Order"
+            options={orders}
+            value={order}
+            onchange={changeOrder}
+          ></lightning-combobox>
+        </div>
+        <div lwc:if={hasBuilds} class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Build</th>
+                <th scope="col">Status</th>
+                <th scope="col">Tokens, of its own limit</th>
+                <th scope="col" class="n">Work time</th>
+                <th scope="col" class="n">Wait for approvals</th>
+                <th scope="col" class="n">Agent steps</th>
+                <th scope="col" class="n">Failed steps</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template for:each={builds} for:item="r">
+                <tr key={r.id}>
+                  <th scope="row">
+                    <button
+                      class="slds-button link build"
+                      data-id={r.id}
+                      aria-expanded={r.expanded}
+                      onclick={toggleBuild}
+                    >
+                      <span class="arrow" aria-hidden="true">{r.arrow}</span>
+                      {r.name}
+                    </button>
+                    <span class="model">{r.about}</span>
+                  </th>
+                  <td>{r.status}</td>
+                  <td class="wide">
+                    <template lwc:if={r.limited}>
+                      {r.text}<strong lwc:if={r.note}> · {r.note}</strong>
+                      <div class={r.css} aria-hidden="true">
+                        <div style={r.fill}></div>
+                      </div>
+                    </template>
+                    <template lwc:else>{r.tokens}</template>
+                  </td>
+                  <td class="n">{r.work}</td>
+                  <td class="n">{r.waited}</td>
+                  <td class="n">{r.agentSteps}</td>
+                  <td class="n">{r.failed}</td>
+                </tr>
+                <tr lwc:if={r.open} key={r.detailKey}>
+                  <td colspan="7" class="detail">
+                    <p lwc:if={stepsError} role="alert" class="problem">
+                      {stepsError}
+                    </p>
+                    <p lwc:elseif={steps} class="muted">
+                      Every step in its order.
+                      <span lwc:if={moreSteps}
+                        >Only the first 100 are shown.</span
+                      >
+                      <button
+                        class="slds-button link monitor"
+                        data-id={r.id}
+                        onclick={openRun}
+                      >
+                        Open in Run Monitoring
+                      </button>
+                    </p>
+                    <p lwc:else class="muted" role="status">Loading steps…</p>
+                    <table lwc:if={steps}>
+                      <thead>
+                        <tr>
+                          <th scope="col">Step</th>
+                          <th scope="col" class="n">Time</th>
+                          <th scope="col" class="n">Tokens</th>
+                          <th scope="col" class="n">Input</th>
+                          <th scope="col" class="n">Output</th>
+                          <th scope="col" class="n">Reused input</th>
+                          <th scope="col" class="n">Model requests</th>
+                          <th scope="col" class="n">Tool calls</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr for:each={buildSteps} for:item="s" key={s.id}>
+                          <th scope="row">
+                            <span class="dot" style={s.swatch}></span>{s.name}
+                            <span class="model">{s.about}</span>
+                          </th>
+                          <td class="n">{s.time}</td>
+                          <td class="n">{s.tokens}</td>
+                          <td class="n">{s.input}</td>
+                          <td class="n">{s.output}</td>
+                          <td class="n">{s.reused}</td>
+                          <td class="n">{s.requests}</td>
+                          <td class="n">{s.calls}</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+        <p lwc:else class="muted">No builds in this period.</p>
+        <p lwc:if={moreBuilds} class="small">
+          Only the first 50 are shown. Choose a shorter period or another order,
+          or open Run Monitoring for all of them.
+        </p>
+      </section>
+
+      <section class="card">
+        <h2>Failed steps</h2>
+        <div lwc:if={hasProblems} class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Code</th>
+                <th scope="col" class="n">Steps</th>
+                <th scope="col" class="n">Builds</th>
+                <th scope="col" class="n">Last</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr for:each={problems} for:item="p" key={p.code}>
+                <th scope="row">{p.code}</th>
+                <td class="n">{p.steps}</td>
+                <td class="n">{p.builds}</td>
+                <td class="n">{p.latest}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p lwc:else class="muted">✓ No step failed in this period.</p>
+      </section>
+
+      <p class="small">
+        Updated at {updated}, and again every minute. You see the builds that
+        you have access to; the monthly budget counts all of them. Tests in AI
+        Playground and Agent Builder use tokens too, but are not recorded.
+      </p>
+    </div>
+  </main>
+</template>

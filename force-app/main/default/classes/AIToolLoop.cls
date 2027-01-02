@@ -1,7 +1,7 @@
 public with sharing class AIToolLoop {
-  private static final Integer MAX_ROUNDS = 8;
+  public static final Integer MAX_ROUNDS = 8;
   private static final Integer MAX_BATCH = 10;
-  private static final Integer MAX_CALLS = 15;
+  public static final Integer MAX_CALLS = 15;
   // How long one job may keep starting new work. The slowest model answer seen
   // took 29 seconds, and a job has 120 seconds for all its requests together.
   @TestVisible

@@ -5,6 +5,10 @@
         <visible>true</visible>
     </applicationVisibilities>
     <classAccesses>
+        <apexClass>AIOperationsController</apexClass>
+        <enabled>true</enabled>
+    </classAccesses>
+    <classAccesses>
         <apexClass>AIBuildController</apexClass>
         <enabled>true</enabled>
     </classAccesses>
@@ -568,6 +572,10 @@
         <object>AI_Step_Run__c</object>
         <viewAllRecords>false</viewAllRecords>
     </objectPermissions>
+    <tabSettings>
+        <tab>AgentOps_Operations</tab>
+        <visibility>Visible</visibility>
+    </tabSettings>
     <tabSettings>
         <tab>AgentOps_Build</tab>
         <visibility>Visible</visibility>

@@ -16,6 +16,7 @@
     <tabs>Agent_Builder</tabs>
     <tabs>Workflow_Configuration</tabs>
     <tabs>Requirements</tabs>
+    <tabs>AgentOps_Operations</tabs>
     <tabs>Run_Monitoring</tabs>
     <tabs>My_Approvals</tabs>
     <uiType>Lightning</uiType>

@@ -68,6 +68,7 @@ The page says why and what to do. Administrators see the code in **Run Monitorin
 
 | Tab                        | What it is for                                                           |
 | -------------------------- | ------------------------------------------------------------------------ |
+| **Operations**             | Token use, limits and failures of all agents and builds                  |
 | **Run Monitoring**         | Every step of a run: input, result, tokens, files the agent read, errors |
 | **My Approvals**           | All approvals that wait for you, and earlier decisions                   |
 | **Requirements**           | Start a run with a workflow of your choice                               |
@@ -75,6 +76,21 @@ The page says why and what to do. Administrators see the code in **Run Monitorin
 | **Agent Builder**          | Instructions, model and allowed tools of each agent                      |
 | **AI Projects**            | Repository, tests, token budget                                          |
 | **AI Playground**          | Try a prompt without a workflow                                          |
+
+### Watch usage and limits
+
+**Operations** refreshes every minute and has three parts.
+
+- **Now:** what needs you, the token budget of each project, and the Salesforce limits that AgentOps uses. A limit is marked from 80%.
+- **The last 7, 30 or 90 days:** tokens per day and agent, time and failures, how close each agent came to the [limits of one step](REFERENCE.md#limits), and the codes of failed steps.
+- **Builds:** tokens, work time, wait for approvals and failures of each build. Choose a build to see the same for every step.
+
+Good to know:
+
+- It counts tokens, not money.
+- Tests in **AI Playground** and **Agent Builder** use tokens but are not recorded, so the bill at OpenAI can be higher.
+- You see the builds that you have access to. The monthly budget counts all of them.
+- Deleted runs disappear from the numbers, also from the budget.
 
 ### Change a workflow
 
