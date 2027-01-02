@@ -141,7 +141,8 @@ public with sharing class AIApprovalService {
         if (
           saved?.stepId == null ||
           saved.outcome != 'success' ||
-          !review.sourceStepIds.contains(saved.stepId) ||
+          (current.type == 'agent' &&
+          !review.sourceStepIds.contains(saved.stepId)) ||
           !attempts.add(saved.stepId)
         )
           throw new ApprovalException(
@@ -155,7 +156,7 @@ public with sharing class AIApprovalService {
           WHERE
             Id IN :attempts
             AND Run__c = :row.Run__c
-            AND Node_Type__c = 'agent'
+            AND Node_Type__c IN ('agent', 'runAutomatedTests')
             AND Status__c = 'Completed'
           WITH SYSTEM_MODE
         ]

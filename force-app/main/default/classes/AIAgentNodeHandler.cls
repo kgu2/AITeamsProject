@@ -60,6 +60,8 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
       )
         return blocked('CONTEXT_RESOURCE_LIMIT', AIContextBudget.RESOURCES);
       String prior = c.getOutput(key);
+      if (AIPrecheck.enabled(c.workflow.getNode(key)))
+        prior = AIPrecheck.brief(prior);
       if (o.versionId != null)
         versions.put(o.versionId, key);
       size += prior.length();

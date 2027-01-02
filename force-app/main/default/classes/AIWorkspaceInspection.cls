@@ -26,17 +26,20 @@ public with sharing class AIWorkspaceInspection {
 
   public static void verify(AIExecutionContext c, AICiGate.Report r) {
     AIToolLoop.Snapshot snap = c.repository;
+    AICiConfig.Policy policy = c.testPolicy();
     AIChangeSet.check(
       AIToolLoop.current(snap) &&
         snap.projectId == c.requirement.Project__c &&
         AIProjectGitHubService.editable(snap.projectId) &&
-        FeatureManagement.checkPermission('Manage_AI_Workflows') &&
-        c.ciPolicy.owner == snap.owner &&
-        c.ciPolicy.repo == snap.repo &&
+        // A manager approved this check with the workflow and the testing policy.
+        (AIPrecheck.enabled(c.workflow.getNode(c.currentNode)) ||
+        FeatureManagement.checkPermission('Manage_AI_Workflows')) &&
+        policy.owner == snap.owner &&
+        policy.repo == snap.repo &&
         r.owner == snap.owner &&
         r.repo == snap.repo &&
-        r.repositoryId == c.ciPolicy.repositoryId &&
-        r.workflowId == c.ciPolicy.workflowId &&
+        r.repositoryId == policy.repositoryId &&
+        r.workflowId == policy.workflowId &&
         snap.branch.equals(r.branch) &&
         Pattern.matches('[A-Za-z0-9_][A-Za-z0-9_./-]{0,254}', r.branch) &&
         Pattern.matches('agentops-[0-9a-f]{32}', r.correlation),

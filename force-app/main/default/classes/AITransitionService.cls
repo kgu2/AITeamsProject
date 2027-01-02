@@ -12,15 +12,16 @@ public class AITransitionService {
     AIWorkflowDefinition.Node n = c.workflow.getNode(c.currentNode);
     if (n == null || (c.sequence == 0) != (n.type == 'start'))
       throw new AIExecutionContext.ExecutionException('Invalid current node.');
+    AIWorkflowDefinition.Node gate = c.workflow.getNode(c.revision?.gateId);
     if (
       c.revision != null &&
       (n.type != 'agent' ||
       !n.id.equals(c.revision.targetId) ||
-      !AIApprovalNodeHandler.revisionTarget(
-          c.workflow,
-          c.workflow.getNode(c.revision.gateId)
-        )
-        .id.equals(n.id) ||
+      !n.id.equals(
+        AIPrecheck.enabled(gate)
+          ? AIPrecheck.source(gate)
+          : AIApprovalNodeHandler.revisionTarget(c.workflow, gate).id
+      ) ||
       c.revision.prior?.stepId == null)
     )
       throw new AIExecutionContext.ExecutionException(

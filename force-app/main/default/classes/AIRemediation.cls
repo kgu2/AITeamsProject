@@ -193,7 +193,7 @@ public with sharing class AIRemediation {
       ) {
         if (f.producer == null)
           f.producer = a.id;
-        else
+        else if (a.type == 'agent')
           f.reviewers.add(a.id);
       }
     }
@@ -255,6 +255,9 @@ public with sharing class AIRemediation {
     c.repository.treeSha = s.tree;
     for (String key : f.reviewers)
       c.outputs.remove(key);
+    for (AIWorkflowDefinition.Node item : c.workflow.nodes)
+      if (AIPrecheck.enabled(item))
+        c.outputs.remove(item.id);
     for (
       String key : new List<String>{
         f.producer,

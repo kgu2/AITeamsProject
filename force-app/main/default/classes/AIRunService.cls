@@ -157,10 +157,15 @@ public with sharing class AIRunService {
     for (AIWorkflowDefinition.Node node : c.workflow.nodes)
       if (node.type == 'runAutomatedTests') {
         try {
-          c.ciPolicy = AICiConfig.resolve(q.Project__c, node);
+          AICiConfig.Policy policy = AICiConfig.resolve(q.Project__c, node);
+          if (AIPrecheck.enabled(node)) {
+            c.precheck = new AIPrecheck.State();
+            c.precheck.policy = policy;
+          } else
+            c.ciPolicy = policy;
           if (AIQualityGate.enabled(node))
             c.qa = AIQualityGate.configure(c.workflow, node);
-          else
+          else if (!AIPrecheck.enabled(node))
             c.debugging = AIDebugCycle.configure(c.workflow, node);
           if (node.config.get('inspect') == true)
             c.repository = AIToolLoop.bind(q.Project__c);
@@ -732,10 +737,11 @@ public with sharing class AIRunService {
           r.fatal = true;
         if (c.revision != null) {
           r.metadata.put('revisionNumber', String.valueOf(c.revision.ordinal));
-          r.metadata.put(
-            'previousApprovalId',
-            String.valueOf(c.revision.approvalId)
-          );
+          if (c.revision.approvalId != null)
+            r.metadata.put(
+              'previousApprovalId',
+              String.valueOf(c.revision.approvalId)
+            );
           r.output.revisionNumber = c.revision.ordinal;
           if (retryAt == null && r.status != 'Completed')
             r.fatal = true;
@@ -775,6 +781,7 @@ public with sharing class AIRunService {
           c.metadata.putAll(r.metadata);
           c.sequence++;
           c.addOutput(c.currentNode, r.output);
+          AIPrecheck.record(c, r);
           if (c.qa != null)
             AIQualityGate.record(c, r);
           if (c.debugging != null)
@@ -953,7 +960,7 @@ public with sharing class AIRunService {
         ? (r.metadata.get('errorCode') ?? 'NODE_FAILURE')
         : null,
       Status__c = r.status,
-      Outcome__c = r.outcome,
+      Outcome__c = r.metadata.get('precheck') ?? r.outcome,
       Input__c = AIExecutionContext.store(
         c.runId,
         r.input ??

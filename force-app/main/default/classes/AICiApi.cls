@@ -193,7 +193,7 @@ public with sharing class AICiApi {
     AIChangeSet.check(AICiGate.authorized(c), 'CI_DISPATCH_DENIED');
     Dispatch payload = new Dispatch();
     payload.ref = c.ci.branch;
-    if (c.ciPolicy.correlation == true)
+    if (c.testPolicy().correlation == true)
       payload.inputs.put('agentops_execution', c.ci.correlation);
     if (c.ci.inspection == true) {
       payload.inputs.put('agentops_run', String.valueOf(c.runId));

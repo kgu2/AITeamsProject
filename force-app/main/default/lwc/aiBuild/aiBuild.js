@@ -33,7 +33,7 @@ const DOING = {
   Understand: "Reading your request and the current code.",
   Design: "Working out how to build it.",
   Build: "Writing the code.",
-  Check: "Checking the code against your request.",
+  Check: "Testing the code and checking it against your request.",
   Review: "Reviewing the code.",
   Publish: "Sending the approved code to GitHub.",
   Test: "Waiting for the automatic checks on GitHub."

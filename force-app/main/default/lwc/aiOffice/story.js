@@ -27,6 +27,12 @@ const MACHINE = {
     failed: "The tests did not pass"
   }
 };
+// Results of the tests that run before the approval. They never stop a build.
+const EARLY = {
+  "Tests passed": ["done", "The tests passed"],
+  "Tests failed": ["stuck", "The tests found a problem"],
+  "Tests not run": ["stuck", "The tests could not run"]
+};
 const READ = ["read_file", "github_read_file"];
 const LIST = [
   "list_files",
@@ -131,6 +137,8 @@ function beatsOf(step) {
     ];
   }
   const machine = MACHINE[step.type];
+  if (EARLY[step.outcome])
+    return [beat("busy", machine.busy, 2.2), beat(...EARLY[step.outcome], 1.6)];
   if (machine)
     return [
       beat("busy", machine.busy, 2.2),

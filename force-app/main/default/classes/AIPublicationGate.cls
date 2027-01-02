@@ -77,6 +77,8 @@ public with sharing class AIPublicationGate {
     if (n.type == 'approval')
       return before.contains(n.id) ? 'design' : null;
     if (n.type == 'runAutomatedTests') {
+      if (AIPrecheck.enabled(n))
+        return AIPrecheck.source(n) == producer ? 'checks' : null;
       if (AIQualityGate.enabled(n))
         return 'qa';
       if (
@@ -152,7 +154,11 @@ public with sharing class AIPublicationGate {
       g.version = o?.versionId;
       g.digest = o?.proposalHash ?? o?.digest;
       Boolean ok = o?.stepId != null && o.outcome == 'success';
-      if (g.kind == 'advisory') {
+      if (g.kind == 'checks') {
+        // Shown to the approver. Failed tests are a warning, not a block.
+        g.status = ok ? c.precheck.status : SKIPPED;
+        g.detail = ok ? c.precheck.detail : null;
+      } else if (g.kind == 'advisory') {
         g.status = ok ? ADVISORY : SKIPPED;
       } else if (g.kind == 'design') {
         if (o?.outcome == 'approved' && o.stepId != null) {
@@ -552,6 +558,10 @@ public with sharing class AIPublicationGate {
     }
     Set<String> ran = new Set<String>();
     for (Gate g : s.gates) {
+      if (g.kind == 'checks' && g.version != null)
+        ran.addAll(
+          operations(e, report(g.version, g.digest), 'Checks before approval')
+        );
       if (g.status != PASSED)
         continue;
       if (g.kind == 'validation')
@@ -621,7 +631,8 @@ public with sharing class AIPublicationGate {
               'id' => source + op.operation,
               'source' => source,
               'name' => op.operation,
-              'status' => op.status
+              'status' => op.status,
+              'detail' => AIPrecheck.text(op)
             }
           );
       }

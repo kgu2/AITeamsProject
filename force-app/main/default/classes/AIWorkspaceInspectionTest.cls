@@ -273,6 +273,8 @@ public class AIWorkspaceInspectionTest {
       return res;
     }
   }
+  // Checks of the seeded workflow, in place of the usual ones.
+  public static String checks;
   @TestSetup
   static void setup() {
     seed(false);
@@ -327,7 +329,7 @@ public class AIWorkspaceInspectionTest {
       if (validating)
         w.Definition_JSON__c = w.Definition_JSON__c.replace(
           '"inspect":true',
-          '"inspect":true,"validation":"syntax,unit,?lint"'
+          '"inspect":true,' + (checks ?? '"validation":"syntax,unit,?lint"')
         );
       if (debugging)
         w.Definition_JSON__c = w.Definition_JSON__c.replace(
@@ -434,7 +436,8 @@ public class AIWorkspaceInspectionTest {
       AIWorkflowDispatcher.claim(run, run);
     if (
       mode == 'failure' &&
-      context.debugging != null &&
+      (context.debugging != null ||
+      context.precheck != null) &&
       AIRunService.state(run).Current_Node_Key__c == 'dev'
     )
       AIWorkflowDispatcher.claim(run, run);

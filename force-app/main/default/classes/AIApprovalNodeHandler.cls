@@ -62,8 +62,9 @@ public with sharing class AIApprovalNodeHandler implements AINodeHandler {
     String cursor = gate.id;
     while (true) {
       AIWorkflowDefinition.Node agent = parent.get(cursor);
+      Boolean checks = AIPrecheck.enabled(agent);
       if (
-        agent?.type != 'agent' ||
+        (agent?.type != 'agent' && !checks) ||
         !seen.add(agent.id) ||
         !cursor.equals(agent.transitions.get('success'))
       )
@@ -73,7 +74,7 @@ public with sharing class AIApprovalNodeHandler implements AINodeHandler {
       AIWorkflowDefinition.Node failed = byId.get(
         agent.transitions.get('failure')
       );
-      if (failed?.type != 'end' || failed.outcome != 'Failed')
+      if (!checks && (failed?.type != 'end' || failed.outcome != 'Failed'))
         throw new AIExecutionContext.ExecutionException(
           'Each agent in a revision must route failure to a Failed end.'
         );
@@ -81,7 +82,7 @@ public with sharing class AIApprovalNodeHandler implements AINodeHandler {
         path.add(agent);
       else
         path.add(0, agent);
-      if (target.equals(agent.id))
+      if (!checks && target.equals(agent.id))
         break;
       cursor = agent.id;
     }

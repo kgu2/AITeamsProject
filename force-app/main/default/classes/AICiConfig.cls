@@ -254,10 +254,16 @@ public with sharing class AICiConfig {
     if (AIQualityGate.enabled(n))
       return new List<String>{ AIQualityGate.configure(d, n).planner };
     if (cfg.get('inspect') == true) {
+      Integer extra = AIDebugCycle.options(d, n);
+      if (AIPrecheck.enabled(n)) {
+        AIPrecheck.configure(d, n);
+        AIChangeSet.check(extra == 0, 'PRECHECK_POLICY');
+        extra = 1;
+      }
       AIChangeSet.check(
         (cfg.size() == 3 ||
           ((cfg.size() == 4 ||
-          (cfg.size() == 5 + AIDebugCycle.options(d, n) &&
+          (cfg.size() == 5 + extra &&
           cfg.get('validation') instanceof String)) &&
           cfg.get('changeSetSourceNodeId') instanceof String)) &&
           cfg.get('mode') == 'DISPATCH_WORKFLOW' &&

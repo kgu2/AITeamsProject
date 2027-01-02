@@ -110,10 +110,11 @@ public with sharing class AICiGate {
       r.externalId;
   }
   public static void policy(AIExecutionContext c) {
-    if (c.ciPolicy == null)
+    AICiConfig.Policy approved = c.testPolicy();
+    if (approved == null)
       return;
     check(
-      AICiConfig.unchanged(c.requirement.Project__c, c.ciPolicy),
+      AICiConfig.unchanged(c.requirement.Project__c, approved),
       'CI_POLICY_CHANGED'
     );
   }
@@ -121,7 +122,7 @@ public with sharing class AICiGate {
     AIExecutionContext c,
     AIGitPublication.State s
   ) {
-    AICiConfig.Policy cfg = c.ciPolicy;
+    AICiConfig.Policy cfg = c.testPolicy();
     Report r = new Report();
     r.runId = c.runId;
     r.stepId = c.claim.Id;
@@ -196,7 +197,10 @@ public with sharing class AICiGate {
       ? 'workflow_dispatch'
       : pull == null ? 'push' : 'pull_request';
     r.deadline = AIWorkflowDispatcher.clockNow()
-      .addMinutes((Integer) options.get('minutes') ?? cfg.minutes);
+      .addMinutes(
+        (Integer) options.get('minutes') ??
+          AIPrecheck.minutes(c.workflow.getNode(c.currentNode), cfg)
+      );
     r.correlation =
       'agentops-' + EncodingUtil.convertToHex(Crypto.generateAesKey(128));
     if (c.qa != null && c.currentNode == c.qa.gate)
@@ -480,7 +484,7 @@ public with sharing class AICiGate {
   ) {
     AIGitAction.current(c);
     policy(c);
-    AICiConfig.Policy cfg = c.ciPolicy;
+    AICiConfig.Policy cfg = c.testPolicy();
     check(
       cfg != null &&
       (s == null
@@ -745,7 +749,10 @@ public with sharing class AICiGate {
           check(AIChangeSet.hash(raw) == h.failureHash, 'REPORT_CHANGED');
           return raw;
         }
-    if (c.feedback != null && claim.Output__c != null) {
+    if (
+      (c.feedback != null || (c.precheck != null && r?.stepId != stepId)) &&
+      claim.Output__c != null
+    ) {
       // Superseded gates keep their exact report on the immutable step row.
       Map<String, Object> saved = (Map<String, Object>) ((Map<String, Object>) JSON.deserializeUntyped(
           AIExecutionContext.restore(claim.Output__c)

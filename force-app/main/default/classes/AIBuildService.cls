@@ -452,7 +452,7 @@ public with sharing class AIBuildService {
   ) {
     String result = 'none';
     for (AIWorkflowDefinition.Node n : path)
-      if (n.type == 'runAutomatedTests') {
+      if (n.type == 'runAutomatedTests' && !AIPrecheck.enabled(n)) {
         AI_Step_Run__c s = latest.get(n.id);
         if (s == null)
           return 'pending';

@@ -6,6 +6,7 @@ import deliverable from "@salesforce/apex/AIApprovalController.deliverable";
 import decide from "@salesforce/apex/AIApprovalController.decide";
 import { openQuestions } from "./questions";
 import { findings, objection } from "./verdict";
+import { testResult } from "./tests";
 
 const TITLES = {
   Understand: "Did we understand your request?",
@@ -161,9 +162,32 @@ export default class AiBuildApproval extends LightningElement {
   }
   get warnings() {
     if (!this.isCode) return [];
-    return this.others
+    const against = this.others
       .map((o) => ({ ...o, text: objection(o.body) }))
       .filter((o) => o.text);
+    const tests = this.tests;
+    return tests?.failed
+      ? [
+          {
+            id: "tests",
+            title: "Automatic tests",
+            text: "Some tests failed. The details are below.",
+            body: tests.lines.map((l) => l.text).join("\n")
+          },
+          ...against
+        ]
+      : against;
+  }
+  get warningTitle() {
+    return this.warnings.every((w) => w.id === "tests")
+      ? "This code did not pass its tests"
+      : "The agents advise you not to approve this change";
+  }
+  // Results of the checks that ran on this code before the approval.
+  get tests() {
+    const evidence = this.publicationData?.evidence;
+    const gate = evidence?.gates?.find((g) => g.kind === "checks");
+    return gate ? testResult(gate, evidence.checks || []) : null;
   }
   get warned() {
     return this.warnings.length > 0;
@@ -326,7 +350,7 @@ export default class AiBuildApproval extends LightningElement {
       if (action === "approve" && this.isCode) {
         const confirmed = await Confirm.open({
           label: this.approveLabel + "?",
-          message: `${this.warned ? "The agents found problems and advise against this. " : ""}You are approving the code shown on this page for ${this.repository}. ${this.consequence}`
+          message: `${this.warned ? this.warningTitle + ". " : ""}You are approving the code shown on this page for ${this.repository}. ${this.consequence}`
         });
         if (!confirmed || generation !== this.generation) return;
       }

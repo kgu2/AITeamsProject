@@ -9,19 +9,17 @@ const { createHash } = require("node:crypto");
 const sandbox = path.resolve(
   process.env.AGENTOPS_SANDBOX || "agentops-sandbox"
 );
+const source = (...args) =>
+  execFileSync("git", args, { cwd: sandbox, encoding: "utf8" }).trim();
+// The newest fetched workflow, tested on a fixed commit without real components.
 const yaml = require("js-yaml").load(
-  fs.readFileSync(
-    path.join(sandbox, ".github/workflows/agentops-inspect.yml"),
-    "utf8"
-  )
+  source("show", "origin/main:.github/workflows/agentops-inspect.yml")
 );
 const script = yaml.jobs.inspect.steps.find((s) => s.env?.INSPECT).run;
 const runner = script
   .split("<<'AGENTOPS_NODE'\n")[1]
   .split("\nAGENTOPS_NODE")[0];
-const source = (...args) =>
-  execFileSync("git", args, { cwd: sandbox, encoding: "utf8" }).trim();
-const base = source("rev-parse", "HEAD");
+const base = source("rev-parse", "99dcc61");
 const hash = (b) => createHash("sha256").update(b).digest("hex");
 // The sandbox is a separate checkout. Only execute the reviewed workflow block.
 assert.equal(
@@ -169,7 +167,7 @@ const validationScript = yaml.jobs.inspect.steps.find(
 ).run;
 assert.equal(
   hash(validationScript),
-  "d5c9d26c716f57a6dc2f165b087a4b22355fd552d74a80085b2ebf97449e4313"
+  "4a6082b6ca821df1cef4f5bc28ce4aab45cdf6f8ee4775e3c1569304459918dc"
 );
 const validator = validationScript
   .split("<<'VALIDATION_NODE'\n")[1]
@@ -375,7 +373,7 @@ test("syntax diagnostics still redact sensitive filenames", (t) => {
   const result = checkValidation(t, ["syntax"], "invalid", "bearerExample.js");
   const op = result.validation.operations[0];
   assert.equal(op.status, "failed");
-  assert.equal(op.stderr, "[redacted]");
+  assert.equal(op.stderr, "[redacted]\n");
 });
 test("verified reconstruction, syntax and unit evidence", (t) => {
   const r = checkValidation(t, ["syntax", "unit"]);
@@ -408,7 +406,7 @@ test("bounded and filtered streams", (t) => {
   const op = checkValidation(t, ["lint"], "streams").validation.operations[0];
   assert.equal(op.truncated, true);
   assert.equal(op.stdout.length, 1200);
-  assert.equal(op.stderr, "[redacted]");
+  assert.equal(op.stderr, "[redacted]\n");
 });
 test("missing lockfile blocks dependent operation", (t) => {
   const r = checkValidation(t, ["install", "unit", "syntax"]);

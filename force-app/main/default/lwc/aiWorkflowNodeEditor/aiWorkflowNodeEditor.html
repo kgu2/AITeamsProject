@@ -123,6 +123,21 @@
           build, unit, lint, analyze or syntax. Prefix an optional Developer
           request with ?. Leave blank to apply only.
         </label>
+        <label lwc:if={applying}
+          >Corrections before approval (optional)
+          <input
+            class="slds-input"
+            type="number"
+            min="0"
+            max="3"
+            name="repairs"
+            value={cfg.repairs}
+            onchange={ciOption}
+          />
+          How often failed checks go back to the Developer. Afterwards the build
+          goes on and the approval shows the results. Place this step directly
+          after the Developer. Leave blank to stop the run at a failed check.
+        </label>
         <template lwc:if={canDebug}>
           <label
             ><input

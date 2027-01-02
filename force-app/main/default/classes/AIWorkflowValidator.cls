@@ -209,7 +209,11 @@ public with sharing class AIWorkflowValidator {
     for (AIWorkflowDefinition.Node node : d.nodes) {
       if (
         AIGitAction.supports(node.type) &&
-        !gitKinds.add(AIQualityGate.enabled(node) ? 'qaGate' : node.type)
+        !gitKinds.add(
+          AIQualityGate.enabled(node)
+            ? 'qaGate'
+            : AIPrecheck.enabled(node) ? 'precheck' : node.type
+        )
       )
         r.fail(
           node.id,
@@ -233,6 +237,10 @@ public with sharing class AIWorkflowValidator {
             AIDebugCycle.State debug = AIDebugCycle.configure(d, node);
             if (debug != null)
               extra += 2 * debug.cap;
+            if (AIPrecheck.enabled(node)) {
+              AIPrecheck.configure(d, node);
+              extra += AIPrecheck.cost(d, node);
+            }
             if (extra > 0)
               costs.put(node.id, extra);
           }
@@ -285,12 +293,14 @@ public with sharing class AIWorkflowValidator {
             node.type == 'runAutomatedTests'
               ? AIQualityGate.enabled(node)
                   ? 'Connect validated Developer output directly to a QA Engineer and then a required QA execution gate.'
-                  : node.config.containsKey('autoDebug') ||
-                      node.config.containsKey('revisionLimit')
-                      ? 'Automatic correction requires direct Developer success, required validation only, and one to three revisions.'
-                      : AIRemediation.enabled(node)
-                          ? 'Remediation requires a named failed step, 1-3 attempts, a reviewer as analyst, and a revisable Run Initiator approval targeting the change-set producer followed by publication, PR and tests.'
-                          : 'Choose a publication and matching optional PR, mode and timeout. Failure analysis must route both agent outcomes to Failed.'
+                  : AIPrecheck.enabled(node)
+                      ? 'Place the check directly after the Developer, with a list of checks and 0 to 3 corrections.'
+                      : node.config.containsKey('autoDebug') ||
+                          node.config.containsKey('revisionLimit')
+                          ? 'Automatic correction requires direct Developer success, required validation only, and one to three revisions.'
+                          : AIRemediation.enabled(node)
+                              ? 'Remediation requires a named failed step, 1-3 attempts, a reviewer as analyst, and a revisable Run Initiator approval targeting the change-set producer followed by publication, PR and tests.'
+                              : 'Choose a publication and matching optional PR, mode and timeout. Failure analysis must route both agent outcomes to Failed.'
               : node.type == 'publishChanges'
                   ? 'Select an upstream human approval with a GitHub Change Set source.'
                   : 'Select an upstream Publish Approved Changes step, up to six distinct agent summaries, valid templates and a Boolean draft setting.'

@@ -230,7 +230,7 @@ describe("agent warnings", () => {
     Confirm.open.mockResolvedValueOnce(false);
     button("Approve and publish anyway").click();
     await flush();
-    expect(Confirm.open.mock.calls[0][0].message).toContain("advise against");
+    expect(Confirm.open.mock.calls[0][0].message).toContain("advise you not to approve");
     button("Ask for changes").click();
     await flush();
     expect(root.querySelector("lightning-textarea").value).toBe(
@@ -277,5 +277,54 @@ describe("agent warnings", () => {
     ])
       expect(objection(text)).toBeNull();
     expect(findings("No headings here", 5)).toBe("No he");
+  });
+});
+describe("automatic tests before the approval", () => {
+  const tested = (status, detail, unit = "13 tests passed, 0 failed") => ({
+    ...code,
+    evidence: {
+      gates: [{ kind: "checks", node: "check", status, detail }],
+      checks: ["install", "lint", "unit"].map((name) => ({
+        id: name,
+        source: "Checks before approval",
+        name,
+        status:
+          name === "unit" && /[1-9] failed/.test(unit) ? "failed" : "passed",
+        detail: { lint: "6 files, 0 errors", unit }[name]
+      }))
+    }
+  });
+  const box = () => root.querySelector("[aria-label='Automatic tests']");
+  it("shows the results", async () => {
+    await mount({}, tested("Tests passed"));
+    expect(box().textContent).toContain("Automatic tests: passed");
+    expect(box().textContent).toContain("Code rules: 6 files, 0 errors");
+    expect(box().textContent).toContain("Tests: 13 tests passed, 0 failed");
+    expect(box().textContent).not.toContain("Preparation");
+    expect(button("Approve and publish")).toBeTruthy();
+  });
+  it("warns about failed tests and offers them as the change request", async () => {
+    await mount(
+      {},
+      tested("Tests failed", null, '12 tests passed, 1 failed\nx "greets": Hi')
+    );
+    expect(root.querySelector(".warning strong").textContent).toBe(
+      "This code did not pass its tests"
+    );
+    expect(button("Approve and publish anyway")).toBeTruthy();
+    button("Ask for changes").click();
+    await flush();
+    expect(root.querySelector("lightning-textarea").value).toContain(
+      'x "greets": Hi'
+    );
+  });
+  it("says why the tests did not run", async () => {
+    await mount({}, tested("Tests not run", "GitHub did not finish in time."));
+    expect(box().textContent).toContain("GitHub did not finish in time.");
+    expect(root.querySelector(".warning")).toBeNull();
+  });
+  it("shows nothing for workflows without this check", async () => {
+    await mount({}, code);
+    expect(box()).toBeNull();
   });
 });

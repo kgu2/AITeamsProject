@@ -44,6 +44,7 @@ public with sharing class AIExecutionContext {
   public Id runId;
   public AIRemediation.State fix;
   public AICiConfig.Policy ciPolicy;
+  public AIPrecheck.State precheck;
   public AICiGate.Report ci;
   public AIDebugCycle.State debugging;
   public AIQualityGate.State qa;
@@ -86,6 +87,13 @@ public with sharing class AIExecutionContext {
     public Id versionId;
     // Feedback runs only. File digest and the exact upstream results consumed.
     public String digest, basis;
+  }
+  // Checks before and after publication use different GitHub workflows.
+  public AICiConfig.Policy testPolicy() {
+    return currentNode != null &&
+      AIPrecheck.enabled(workflow.getNode(currentNode))
+      ? precheck?.policy
+      : ciPolicy;
   }
   public Map<String, Id> proposalInputs() {
     Map<String, Id> versions = new Map<String, Id>();

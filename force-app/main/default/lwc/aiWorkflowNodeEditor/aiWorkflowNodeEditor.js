@@ -49,7 +49,7 @@ export default class AiWorkflowNodeEditor extends LightningElement {
       config[name] = value;
     else if (type === "checkbox") config[name] = checked;
     else if (!value) delete config[name];
-    else if (name === "minutes" || name === "revisionLimit")
+    else if (["minutes", "revisionLimit", "repairs"].includes(name))
       config[name] = Number(value);
     else config[name] = value;
     if (

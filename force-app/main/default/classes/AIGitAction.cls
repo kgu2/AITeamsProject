@@ -92,6 +92,23 @@ public with sharing class AIGitAction implements AINodeHandler {
     AIExecutionContext c,
     AIWorkflowDefinition.Node n
   ) {
+    if (!AIPrecheck.enabled(n))
+      return run(c, n);
+    AINodeResult checked;
+    try {
+      // The check needs the base branch. A correction starts from the pull request.
+      if (c.fix == null)
+        checked = run(c, n);
+    } catch (Exception e) {
+      // No result of the check may stop the build.
+      checked = null;
+    }
+    return AIPrecheck.conclude(c, n, checked);
+  }
+  private static AINodeResult run(
+    AIExecutionContext c,
+    AIWorkflowDefinition.Node n
+  ) {
     try {
       current(c);
       List<String> refs = sources(c.workflow, n);

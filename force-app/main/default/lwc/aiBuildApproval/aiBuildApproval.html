@@ -13,7 +13,7 @@
     <template lwc:elseif={data}>
       <h2>{title}</h2>
       <div lwc:if={warned} class="warning" role="alert">
-        <strong>The agents advise you not to approve this change</strong>
+        <strong>{warningTitle}</strong>
         <p for:each={warnings} for:item="w" key={w.id}>{w.title}: {w.text}</p>
         <p lwc:if={reviseFirst}>
           Select "Ask for changes" to send these problems back to the Developer.
@@ -46,6 +46,11 @@
         Some checks are not ready.
         <p for:each={gates} for:item="g" key={g.key}>{g.text}</p>
       </div>
+
+      <section lwc:if={tests} class={tests.css} aria-label="Automatic tests">
+        <strong>{tests.title}</strong>
+        <p for:each={tests.lines} for:item="line" key={line.key}>{line.text}</p>
+      </section>
 
       <div
         class="document"

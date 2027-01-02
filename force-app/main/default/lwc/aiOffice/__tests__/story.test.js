@@ -97,6 +97,16 @@ describe("the replay", () => {
     expect(agent.pop()).toBe("Stopped: TOKEN_BUDGET");
     expect(tests).toEqual(["Running the tests", "The tests did not pass"]);
   });
+  it("shows the result of the tests before the approval", () => {
+    const played = (outcome) =>
+      story({
+        started: at(0),
+        steps: [step("a", "runAutomatedTests", { outcome })]
+      }).scenes[0].beats.map((b) => b.text);
+    expect(played("Tests passed").pop()).toBe("The tests passed");
+    expect(played("Tests failed").pop()).toBe("The tests found a problem");
+    expect(played("Tests not run").pop()).toBe("The tests could not run");
+  });
   it("moves the folder first, then plays, then ends", () => {
     const tale = story({
       started: at(0),
