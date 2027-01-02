@@ -291,18 +291,20 @@ public with sharing class AIWorkflowDispatcher {
     Integer numberOfAttempt = 1;
     if (!prior.isEmpty()) {
       AI_Step_Run__c last = prior[0];
+      // A person continued the run after this attempt.
+      Boolean continued =
+        c.metadata.get('continuedStep') == String.valueOf(last.Id);
       if (
         last.Status__c != 'Failed' ||
-        (last.Next_Retry_At__c == null &&
-        !(node.type == 'createPullRequest' &&
-        c.metadata.get('retryPullStep') == String.valueOf(last.Id))) ||
-        last.Attempt_Number__c > c.maxRetries ||
+        (!continued &&
+        (last.Next_Retry_At__c == null ||
+        last.Attempt_Number__c > c.maxRetries)) ||
         last.Attempt_Number__c >= 999
       ) {
         finish(row, 'INVALID_ATTEMPT', null);
         return;
       }
-      if (last.Next_Retry_At__c > clockNow()) {
+      if (!continued && last.Next_Retry_At__c > clockNow()) {
         save(
           new AI_Run__c(
             Id = runId,

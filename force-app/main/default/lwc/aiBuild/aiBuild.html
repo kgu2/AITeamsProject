@@ -198,8 +198,15 @@
         </section>
         <div class="actions">
           <lightning-button
+            lwc:if={canContinue}
+            label="Continue"
+            variant="brand"
+            onclick={continueBuild}
+            disabled={busy}
+          ></lightning-button>
+          <lightning-button
             lwc:if={canRepeat}
-            label="Try again"
+            label={repeatLabel}
             onclick={retryBuild}
             disabled={busy}
           ></lightning-button>

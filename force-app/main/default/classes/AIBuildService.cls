@@ -185,6 +185,19 @@ public with sharing class AIBuildService {
       .get('runId');
   }
 
+  // Runs only the step that failed again. Finished and approved steps stay.
+  public static void resume(Id runId) {
+    try {
+      AIRunService.resume(runId);
+    } catch (AIChangeSet.InvalidException e) {
+      throw new BuildException(
+        e.getMessage() == AIUsageBudget.CODE
+          ? AIUsageBudget.SPENT
+          : 'This build cannot continue any more. Start it again instead.'
+      );
+    }
+  }
+
   private static String state(String status) {
     switch on status {
       when 'Waiting for Approval' {
@@ -368,9 +381,17 @@ public with sharing class AIBuildService {
         explain(failed?.Error_Code__c, r.Error_Details__c, active);
       if (failed?.Error_Code__c == 'CI_GATE_FAILED')
         result.put('problems', problems(runId, failed.Id));
+      Boolean further = blocked == null && AIRunContinuation.available(runId);
+      result.put('canContinue', further);
       result.put('unclear', blocked != null);
       result.put('reason', why[0]);
-      result.put('advice', why[1]);
+      result.put(
+        'advice',
+        further
+          ? (why.size() > 2 ? why[2] + ' ' : '') +
+            'Select Continue to do only this step again. Finished and approved steps stay.'
+          : why[1]
+      );
     }
     return result;
   }
@@ -443,6 +464,8 @@ public with sharing class AIBuildService {
       }
     return result;
   }
+  // Returns the reason, what to do in a new build, and what to do before the
+  // build can continue, if anything.
   @TestVisible
   private static List<String> explain(
     String code,
@@ -469,11 +492,37 @@ public with sharing class AIBuildService {
     if (code == 'FORBIDDEN' || code == 'UNAUTHORIZED')
       return new List<String>{
         'A connected service refused access.',
-        'Ask your administrator to check the connection.'
+        'Ask your administrator to check the connection.',
+        'Ask your administrator to check the connection first.'
+      };
+    if (AIRetryService.transientCode(code)) {
+      String service = phase == 'Publish' ||
+        phase == 'Test'
+        ? 'GitHub'
+        : 'OpenAI';
+      return new List<String>{
+        code == 'HTTP_429'
+          ? service +
+            ' did not accept more requests, also after waiting. The limit of the account may be reached.'
+          : service + ' was not available, also after several attempts.',
+        'Wait a few minutes, then try again.',
+        'Wait a few minutes.'
+      };
+    }
+    if (code == 'MODEL_INCOMPLETE')
+      return new List<String>{
+        'The answer of an agent was cut off because it was too long.',
+        'Try again. If it stops again, ask for a smaller change.'
+      };
+    if (code == 'DEADLINE' || detail == 'DEADLINE')
+      return new List<String>{
+        'The build reached its time limit of two hours.',
+        'Try again.'
       };
     if (code == AIUsageBudget.CODE || detail == AIUsageBudget.SPENT)
       return new List<String>{
         'This project has used its token budget for this month.',
+        'Ask your administrator to raise it, or wait until next month.',
         'Ask your administrator to raise it, or wait until next month.'
       };
     if (
@@ -496,10 +545,11 @@ public with sharing class AIBuildService {
       };
     if (
       code == 'EXTERNAL_OUTCOME_UNKNOWN' ||
+      code == 'TRANSPORT_UNCERTAIN' ||
       detail == 'EXTERNAL_OUTCOME_UNKNOWN'
     )
       return new List<String>{
-        'A connected service did not confirm the last step.',
+        'The answer to the last request got lost.',
         'Check GitHub for an open pull request before you try again.'
       };
     if (AIPublicationGate.guidance.containsKey(code))

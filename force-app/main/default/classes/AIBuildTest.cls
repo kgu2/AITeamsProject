@@ -323,8 +323,14 @@ private class AIBuildTest {
         )
         .contains('usable change')
     );
+    Assert.isTrue(why('EXTERNAL_OUTCOME_UNKNOWN', null).contains('got lost'));
+    Assert.isTrue(why('HTTP_503', null).contains('OpenAI was not available'));
+    Assert.isTrue(why('HTTP_429', null).contains('limit of the account'));
+    Assert.isTrue(why('MODEL_INCOMPLETE', null).contains('too long'));
+    Assert.isTrue(why(null, 'DEADLINE').contains('two hours'));
     Assert.isTrue(
-      why('EXTERNAL_OUTCOME_UNKNOWN', null).contains('did not confirm')
+      AIBuildService.explain('HTTP_503', null, 'Publish')[0]
+        .startsWith('GitHub')
     );
     Assert.isTrue(
       why(new List<String>(AIPublicationGate.guidance.keySet())[0], null)
@@ -347,7 +353,7 @@ private class AIBuildTest {
   }
   private static String why(String code, String detail) {
     List<String> parts = AIBuildService.explain(code, detail, 'Build');
-    Assert.areEqual(2, parts.size());
+    Assert.isTrue(parts.size() >= 2);
     Assert.isTrue(String.isNotBlank(parts[1]));
     return parts[0];
   }

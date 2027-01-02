@@ -33,6 +33,14 @@ public with sharing class AIBuildController {
     }
   }
   @AuraEnabled
+  public static void resume(Id runId) {
+    try {
+      AIBuildService.resume(runId);
+    } catch (Exception e) {
+      throw handled(e);
+    }
+  }
+  @AuraEnabled
   public static Map<String, Object> progress(Id runId) {
     try {
       return AIBuildService.progress(runId);

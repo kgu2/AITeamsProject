@@ -1,6 +1,9 @@
 public with sharing class AIContextBudget {
   // Local safety ceilings. Model__c is a name, with no capability catalog.
-  public static final Integer WINDOW = 120000, OUTPUT = 16000;
+  public static final Integer WINDOW = 120000, OUTPUT = 24000;
+  // Measured requests hold 4.3 to 5.6 bytes for each token. Three leaves room for
+  // text that splits into more tokens, such as hashes.
+  private static final Integer TOKEN_BYTES = 3;
   public static final String REQUIRED = 'Required context and reserved output exceed the remaining budget. No model request sent.';
   public static final String RESOURCES = 'Insufficient resources to process required context. No model request sent.';
   public static Integer bytes(String value) {
@@ -32,7 +35,10 @@ public with sharing class AIContextBudget {
         for (LLMRequest.ToolOutput item : turn.results)
           cost += weight(item);
       }
-    return cost;
+    return tokens(cost);
+  }
+  public static Integer tokens(Integer bytes) {
+    return (bytes + TOKEN_BYTES - 1) / TOKEN_BYTES;
   }
   public static String identity(AIToolLoop.Snapshot snap, String path) {
     return EncodingUtil.convertToHex(
@@ -64,6 +70,7 @@ public with sharing class AIContextBudget {
   }
   // Only replace completed, supplemental payloads. Keep every provider turn and ID.
   // The newest file and any file referenced by the latest batch remain available.
+  // Counts bytes, both for the excess and for the result.
   public static Integer compact(AIToolLoop.State state, Integer excess) {
     if (excess <= 0 || state.history.isEmpty())
       return 0;
@@ -152,10 +159,10 @@ public with sharing class AIContextBudget {
     Integer input = estimate(req);
     Integer excess = input + req.maxOutputTokens - cap;
     if (excess > 0) {
-      Integer saved = compact(state, excess);
+      Integer saved = compact(state, excess * TOKEN_BYTES) / TOKEN_BYTES;
       input -= saved;
       state.events.add(
-        'Context pressure: saved ' + saved + ' estimated input units'
+        'Context pressure: saved ' + saved + ' estimated input tokens'
       );
     }
     state.lastEstimate = input;

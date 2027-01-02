@@ -5,6 +5,7 @@ import { CurrentPageReference, nav } from "lightning/navigation";
 import home from "@salesforce/apex/AIBuildController.home";
 import start from "@salesforce/apex/AIBuildController.start";
 import retry from "@salesforce/apex/AIBuildController.retry";
+import resume from "@salesforce/apex/AIBuildController.resume";
 import progress from "@salesforce/apex/AIBuildController.progress";
 import result from "@salesforce/apex/AIBuildController.result";
 import delivery from "@salesforce/apex/AIBuildController.delivery";
@@ -37,6 +38,11 @@ jest.mock(
 );
 jest.mock(
   "@salesforce/apex/AIBuildController.retry",
+  () => ({ default: jest.fn() }),
+  { virtual: true }
+);
+jest.mock(
+  "@salesforce/apex/AIBuildController.resume",
   () => ({ default: jest.fn() }),
   { virtual: true }
 );
@@ -243,6 +249,25 @@ it("tries again and opens the new attempt", async () => {
   button("Try again").click();
   await flush();
   expect(progress).toHaveBeenLastCalledWith({ runId: "run2" });
+});
+it("continues a stopped build in the same run", async () => {
+  progress.mockResolvedValue({
+    ...build,
+    state: "stopped",
+    reason: "OpenAI was not available.",
+    advice: "Select Continue.",
+    canContinue: true
+  });
+  await mount("run");
+  expect(button("Start over")).toBeTruthy();
+  expect(button("Try again")).toBeUndefined();
+  resume.mockResolvedValue(undefined);
+  progress.mockResolvedValue(build);
+  button("Continue").click();
+  await flush();
+  expect(resume).toHaveBeenCalledWith({ runId: "run" });
+  expect(retry).not.toHaveBeenCalled();
+  expect(button("Continue")).toBeUndefined();
 });
 it("shows a result once it is opened", async () => {
   progress.mockResolvedValue(build);

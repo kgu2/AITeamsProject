@@ -5,15 +5,6 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
     return result;
   }
 
-  // Reserve at least one token per two ASCII characters. Charge additional
-  // UTF-8 bytes at full cost, including the first byte for non-ASCII text.
-  @TestVisible
-  private static Integer estimate(String text) {
-    Integer bytes = AIContextBudget.bytes(text);
-    Integer asciiFloor = Math.max(0, text.length() - (bytes - text.length()));
-    return bytes - asciiFloor / 2;
-  }
-
   // Send business fields only. Record status, owner and submitter describe
   // Salesforce state and can be mistaken for part of the request.
   private static AI_Requirement__c businessFields(AI_Requirement__c source) {
@@ -175,17 +166,13 @@ public with sharing class AIAgentNodeHandler implements AINodeHandler {
       if (!AIToolRegistry.parse(agent.Tool_Configuration__c).isEmpty())
         return AgentExecutionService.advanceTools(c, agent, request);
       Integer available = AIUsageBudget.available(c);
-      Integer reserved =
-        estimate(request.prompt) +
-        estimate(request.instructions) +
-        256;
+      Integer reserved = AIContextBudget.estimate(request);
       if (!AIContextBudget.resources())
         return blocked('CONTEXT_RESOURCE_LIMIT', AIContextBudget.RESOURCES);
-      Integer modelRoom =
-        AIContextBudget.WINDOW - AIContextBudget.estimate(request);
-      if (modelRoom < 16)
+      if (AIContextBudget.WINDOW - reserved < 16)
         return blocked('CONTEXT_BUDGET', AIContextBudget.REQUIRED);
-      Integer remaining = Math.min(available - reserved, modelRoom);
+      Integer remaining =
+        Math.min(available, AIContextBudget.WINDOW) - reserved;
       if (remaining < 16 && AIUsageBudget.limits(c, available))
         return blocked(AIUsageBudget.CODE, AIUsageBudget.SPENT);
       if (remaining < 16)

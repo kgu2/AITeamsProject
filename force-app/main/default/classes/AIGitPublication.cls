@@ -731,6 +731,13 @@ public with sharing class AIGitPublication implements Queueable, Database.Allows
       s.stamp = System.now().formatGMT('yyyy-MM-dd\'T\'HH:mm:ss\'Z\'');
       s.publicationStep = c.claim.Id;
     }
+    // The same approved publication goes on after a person continued the run. Its
+    // saved phase prevents that anything is created twice.
+    if (
+      s.publicationStep != null &&
+      c.metadata.get('continuedStep') == String.valueOf(s.publicationStep)
+    )
+      s.publicationStep = c.claim.Id;
     check(
       s.publicationStep == c.claim.Id && s.phase != 'Verified',
       'STALE_PUBLICATION'

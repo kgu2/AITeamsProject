@@ -67,6 +67,17 @@ private class AIToolLoopTest {
               payload.contains('call_2_0') && payload.contains('sample text')
             );
         }
+        if (scenario == 'outage' && models <= 2) {
+          res.setStatusCode(models == 1 ? 503 : 500);
+          res.setBody('private');
+          return res;
+        }
+        if (scenario == 'shared')
+          Assert.isTrue(
+            payload.contains('already read in this run') &&
+              payload.contains('sample text') &&
+              payload.contains('docs/a.md')
+          );
         if (scenario == 'throttle' && models == 1) {
           res.setStatusCode(429);
           res.setHeader('Retry-After', '90');
@@ -108,6 +119,7 @@ private class AIToolLoopTest {
           );
           Integer count = new Map<String, Integer>{
               'multi' => 2,
+              'shared' => 2,
               'many' => 16,
               'six' => 6,
               'overflow' => 6,
@@ -152,7 +164,9 @@ private class AIToolLoopTest {
               continue;
             }
             String name = i > 0
-              ? 'github_get_repository_tree'
+              ? (scenario == 'shared'
+                  ? 'list_files'
+                  : 'github_get_repository_tree')
               : scenario == 'denied'
                   ? 'github_get_repository'
                   : 'github_read_file';
@@ -191,7 +205,11 @@ private class AIToolLoopTest {
             Assert.areEqual(6, replied.size());
             for (Integer i = 0; i < 6; i++)
               Assert.isTrue(replied.contains('file_' + i));
-          } else if (models > 1 && scenario != 'throttle') {
+          } else if (
+            models > 1 &&
+            scenario != 'throttle' &&
+            scenario != 'outage'
+          ) {
             Assert.isTrue(
               payload.contains('"function_call_output"') &&
                 payload.contains('call_1_0') &&
@@ -1130,7 +1148,7 @@ private class AIToolLoopTest {
     Test.startTest();
     AIExecutionContext c = context('final');
     expectPause(c);
-    c.maxTokens = 7000;
+    c.maxTokens = 4000;
     c.conversation.projectNotes = 'mandatory'.repeat(1000);
     Integer before = Limits.getCallouts();
     AINodeResult result = next(c);
@@ -1175,7 +1193,7 @@ private class AIToolLoopTest {
     );
     s.chars += body.length() - listing.output.length();
     listing.output = body;
-    c.maxTokens = 12000;
+    c.maxTokens = 7000;
     AINodeResult result = next(c);
     Assert.areEqual(
       'See README.md',
@@ -1192,7 +1210,7 @@ private class AIToolLoopTest {
     Assert.areEqual(providerItems, turn.continuation);
     Assert.isTrue(file.output.contains('sample text'));
     Assert.areEqual(2000, s.reservedOutput);
-    Assert.isTrue(s.lastEstimate + s.reservedOutput <= 12000);
+    Assert.isTrue(s.lastEstimate + s.reservedOutput <= 7000);
     Test.stopTest();
   }
   @IsTest
@@ -1252,8 +1270,245 @@ private class AIToolLoopTest {
     Assert.areEqual('MODEL_INCOMPLETE', next(c).metadata.get('errorCode'));
     c = context('api');
     expectPause(c);
-    Assert.areEqual('HTTP_500', next(c).metadata.get('errorCode'));
+    Integer waited = 0;
+    for (Integer i = 0; i < 5; i++) {
+      AINodeResult r = next(c);
+      Assert.isTrue(r.checkpoint && r.delayMinutes <= 10);
+      waited += r.delayMinutes;
+    }
+    Assert.areEqual(28, waited);
+    AINodeResult last = next(c);
+    Assert.areEqual('HTTP_500', last.metadata.get('errorCode'));
+    Assert.isFalse(c.conversation.trace().contains('private'));
     Test.stopTest();
+  }
+  @IsTest
+  static void survivesAShortOutage() {
+    Test.startTest();
+    AIExecutionContext c = context('outage');
+    expectPause(c);
+    Assert.areEqual(1, next(c).delayMinutes);
+    Assert.areEqual(2, next(c).delayMinutes);
+    Assert.areEqual(0, c.conversation.rounds, 'No answer was used up.');
+    Assert.isTrue(c.conversation.trace().contains('Round 1 HTTP_503 retry 1'));
+    Assert.areEqual('See README.md', next(c).output.text);
+    Assert.areEqual(60, c.conversation.total);
+    Test.stopTest();
+  }
+  private static LLMRequest.ToolOutput sharedOutput(
+    String category,
+    String path,
+    Map<String, Object> output
+  ) {
+    LLMRequest.ToolOutput item = new LLMRequest.ToolOutput();
+    item.category = category;
+    item.path = path;
+    item.fileKey = category == 'file' ? 'key ' + path : null;
+    item.output = JSON.serialize(
+      new Map<String, Object>{
+        'success' => true,
+        'truncated' => false,
+        'output' => output
+      }
+    );
+    return item;
+  }
+  private static LLMRequest.ToolOutput sharedFile(String path, String text) {
+    return sharedOutput(
+      'file',
+      path,
+      new Map<String, Object>{
+        'commitSha' => SHA,
+        'file' => new Map<String, Object>{
+          'path' => path,
+          'sha' => 'f'.repeat(40),
+          'content' => text
+        }
+      }
+    );
+  }
+  private static AIToolLoop.State reading(List<LLMRequest.ToolOutput> results) {
+    AIToolLoop.State s = new AIToolLoop.State();
+    s.commitSha = SHA;
+    LLMRequest.Turn turn = new LLMRequest.Turn();
+    turn.results = results;
+    s.history.add(turn);
+    return s;
+  }
+  @IsTest
+  static void nextAgentGetsTheSameFiles() {
+    AIExecutionContext c = context('shared');
+    c.conversation = reading(
+      new List<LLMRequest.ToolOutput>{
+        sharedFile('README.md', 'sample text'),
+        sharedOutput(
+          'listing',
+          null,
+          new Map<String, Object>{
+            'complete' => true,
+            'entries' => new List<Object>{
+              new Map<String, String>{ 'path' => 'README.md' },
+              new Map<String, String>{ 'path' => 'docs/a.md' }
+            }
+          }
+        )
+      }
+    );
+    AISharedFiles.collect(c);
+    Assert.isNull(AISharedFiles.load(c.sharedFiles, 'c'.repeat(40)));
+    c.conversation = null;
+    Test.startTest();
+    expectPause(c);
+    Assert.isTrue(
+      c.conversation.trace().contains('Shared files 1 · README.md')
+    );
+    Assert.isTrue(c.conversation.inspected);
+    expectPause(c);
+    Integer before = Limits.getCallouts();
+    expectPause(c);
+    expectPause(c);
+    Assert.areEqual(before, Limits.getCallouts(), 'GitHub was not asked.');
+    Assert.areEqual(2, c.conversation.avoidedReads);
+    Assert.areEqual(
+      'f'.repeat(40),
+      c.conversation.activity.get('call_1_0').blobSha
+    );
+    Assert.areEqual('See README.md', next(c).output.text);
+    Test.stopTest();
+  }
+  @IsTest
+  static void sharedFilesKeepTheNewestAndStaySmall() {
+    AIExecutionContext c = context('final');
+    c.conversation = reading(
+      new List<LLMRequest.ToolOutput>{
+        sharedFile('a.js', 'a'.repeat(60)),
+        sharedFile('b.js', 'b'.repeat(30))
+      }
+    );
+    AISharedFiles.maxChars = 100;
+    AISharedFiles.collect(c);
+    Id first = c.sharedFiles;
+    Assert.areEqual(2, AISharedFiles.load(first, SHA).files.size());
+    // Nothing new was read, so nothing is saved again.
+    c.conversation = reading(new List<LLMRequest.ToolOutput>());
+    AISharedFiles.collect(c);
+    Assert.areEqual(first, c.sharedFiles);
+    c.conversation = reading(
+      new List<LLMRequest.ToolOutput>{ sharedFile('c.js', 'c'.repeat(50)) }
+    );
+    AISharedFiles.collect(c);
+    AISharedFiles.Library shared = AISharedFiles.load(c.sharedFiles, SHA);
+    Assert.areEqual('c.js', shared.files[0].path);
+    Assert.areEqual('b.js', shared.files[1].path);
+    Assert.areEqual(2, shared.files.size(), 'a.js had no room.');
+  }
+  @IsTest
+  static void continuesAfterAFailedStep() {
+    Id run = [SELECT Id FROM AI_Run__c LIMIT 1].Id;
+    Test.startTest();
+    fail(run);
+    Test.stopTest();
+    AIWorkflowDispatcher.simulate = true;
+    AI_Run__c stopped = AIRunService.state(run);
+    Assert.areEqual('Failed', stopped.Status__c);
+    Assert.areEqual(2, stopped.Completed_Steps__c);
+    Map<String, Object> build = AIBuildController.progress(run);
+    Assert.areEqual(true, build.get('canContinue'));
+    Assert.isTrue(((String) build.get('advice')).contains('Continue'));
+
+    AIBuildController.resume(run);
+    AI_Run__c row = AIRunService.state(run);
+    Assert.areEqual('In Progress', row.Status__c);
+    Assert.areEqual('ba', row.Current_Node_Key__c);
+    Assert.areEqual(1, row.Completed_Steps__c);
+    Assert.isTrue(row.Execution_Deadline__c > System.now().addMinutes(110));
+    AIWorkflowDispatcher.claim(run, run);
+    Assert.areEqual('ba', step(run).Node_Key__c);
+    Assert.areEqual(2, step(run).Attempt_Number__c);
+    Assert.areEqual(
+      1,
+      [
+        SELECT COUNT()
+        FROM AI_Step_Run__c
+        WHERE Run__c = :run AND Node_Key__c = 'start'
+      ],
+      'Finished steps are not repeated.'
+    );
+    refuseToContinue(run);
+  }
+  private static void refuseToContinue(Id run) {
+    try {
+      AIBuildController.resume(run);
+      Assert.fail('Expected a refusal');
+    } catch (AuraHandledException e) {
+      Assert.isTrue(String.isNotBlank(e.getMessage()));
+    }
+  }
+  @future(callout=true)
+  private static void fail(Id run) {
+    AIWorkflowDispatcher.simulate = true;
+    Test.setMock(HttpCalloutMock.class, new Mock('incomplete'));
+    execute(step(run));
+  }
+  @IsTest
+  static void continuesAfterALostRequest() {
+    AIWorkflowDispatcher.simulate = true;
+    Id run = [SELECT Id FROM AI_Run__c LIMIT 1].Id;
+    AI_Step_Run__c lost = step(run);
+    AIWorkflowDispatcher.reconcile(
+      run,
+      lost.Execution_Key__c,
+      lost.Execution_Token__c,
+      (Id) lost.Async_Job_Id__c,
+      false
+    );
+    Assert.areEqual(
+      'EXTERNAL_OUTCOME_UNKNOWN',
+      AIRunService.state(run).Error_Details__c
+    );
+    Assert.areEqual(new List<Id>{ run }, AIRunNotification.scheduled);
+    new AIRunNotification(run).execute(null);
+    Assert.areEqual('Your build stopped', AIRunNotification.title);
+    Assert.isTrue(AIRunNotification.target.contains('Run_Monitoring'));
+    update as system new AI_Project__c(
+      Id = [SELECT Id FROM AI_Project__c LIMIT 1]
+      .Id,
+      Build_Workflow_Key__c = [
+        SELECT Workflow_Key__c
+        FROM AI_Workflow__c
+        LIMIT 1
+      ]
+      .Workflow_Key__c
+    );
+    new AIRunNotification(run).execute(null);
+    Assert.isTrue(AIRunNotification.target.contains('AgentOps_Build'));
+    Assert.isTrue(AIRunNotification.target.contains(String.valueOf(run)));
+
+    AIRunService.resume(run);
+    AIWorkflowDispatcher.claim(run, run);
+    Assert.areEqual(2, step(run).Attempt_Number__c);
+    // A continued run sends nothing until it ends again.
+    AIRunNotification.title = null;
+    new AIRunNotification(run).execute(null);
+    Assert.isNull(AIRunNotification.title);
+  }
+  @IsTest
+  static void continuesOnlyWhatCanSucceed() {
+    Assert.isTrue(AIRunContinuation.allows('agent', 'HTTP_503'));
+    Assert.isTrue(AIRunContinuation.allows('agent', 'PROPOSAL_UNAVAILABLE'));
+    Assert.isFalse(AIRunContinuation.allows('agent', 'HUMAN_REQUIRED'));
+    Assert.isFalse(AIRunContinuation.allows('agent', 'PROJECT_CHANGED'));
+    Assert.isTrue(AIRunContinuation.allows('publishChanges', 'SERVER_ERROR'));
+    Assert.isFalse(
+      AIRunContinuation.allows(
+        'publishChanges',
+        'BASE_ADVANCED_REFRESH_PROPOSAL'
+      )
+    );
+    Assert.isFalse(
+      AIRunContinuation.allows('runAutomatedTests', 'CI_GATE_FAILED')
+    );
+    Assert.isFalse(AIRunContinuation.allows('end', 'HTTP_503'));
   }
   @IsTest
   static void configuration() {

@@ -593,6 +593,13 @@ public with sharing class AICiGate {
       return wait(r, cfg);
     }
     AICiApi.RunData data = api.getRun(r.externalId);
+    // GitHub shows a new run shortly before it applies the run name.
+    if (
+      r.attempt == null &&
+      r.polls < 5 &&
+      !matches(r, data, cfg.correlation == true)
+    )
+      return wait(r, cfg);
     observe(r, data, cfg.correlation == true);
     r.problem = null;
     if (data.status != 'completed') {

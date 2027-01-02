@@ -282,6 +282,43 @@ public class AIGitPullTest {
       ]
     );
   }
+  @future(callout=true)
+  static void interruptAndContinue(Id run) {
+    AIWorkflowDispatcher.simulate = true;
+    AIWorkflowDispatcher.testTime = System.now().addHours(3);
+    AIWorkflowDispatcher.reconcile(run, null, null, null, false);
+    AIWorkflowDispatcher.testTime = null;
+    Assert.areEqual('DEADLINE', AIRunService.state(run).Error_Details__c);
+    AIRunService.resume(run);
+    AIWorkflowDispatcher.claim(run, run);
+  }
+  @IsTest
+  static void continuesAnInterruptedPublication() {
+    AIGitPublication.State s = AIGitPublicationTest.saved();
+    AIApprovalService.approve(s.approval, 'Approved');
+    AIWorkflowDispatcher.claim(s.run, s.run);
+    Test.startTest();
+    advance(s.run, false);
+    advance(s.run, false);
+    interruptAndContinue(s.run);
+    advance(s.run, false);
+    advance(s.run, false);
+    advance(s.run, true);
+    Test.stopTest();
+    AIGitPublication.State done = AIGitPublicationTest.saved();
+    Assert.areEqual('Verified', done.phase);
+    List<AI_Step_Run__c> attempts = [
+      SELECT Id, Status__c
+      FROM AI_Step_Run__c
+      WHERE Run__c = :s.run AND Node_Type__c = 'publishChanges'
+      ORDER BY Attempt_Number__c
+    ];
+    Assert.areEqual(2, attempts.size());
+    Assert.areEqual('Failed', attempts[0].Status__c);
+    Assert.areEqual('Completed', attempts[1].Status__c);
+    Assert.areEqual(attempts[1].Id, done.publicationStep);
+    Assert.areEqual(1, [SELECT COUNT() FROM AI_Approval__c]);
+  }
   @IsTest
   static void cancellationAfterPost() {
     Id run = prepare();

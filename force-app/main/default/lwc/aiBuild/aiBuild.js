@@ -5,6 +5,7 @@ import { ShowToastEvent } from "lightning/platformShowToastEvent";
 import home from "@salesforce/apex/AIBuildController.home";
 import start from "@salesforce/apex/AIBuildController.start";
 import retry from "@salesforce/apex/AIBuildController.retry";
+import resume from "@salesforce/apex/AIBuildController.resume";
 import progress from "@salesforce/apex/AIBuildController.progress";
 import result from "@salesforce/apex/AIBuildController.result";
 import delivery from "@salesforce/apex/AIBuildController.delivery";
@@ -376,6 +377,12 @@ export default class AiBuild extends NavigationMixin(LightningElement) {
   get canRepeat() {
     return this.canRetry && !this.build.unclear;
   }
+  get canContinue() {
+    return this.stopped && this.build.canContinue === true;
+  }
+  get repeatLabel() {
+    return this.canContinue ? "Start over" : "Try again";
+  }
   get editVariant() {
     return this.build.unclear ? "brand" : "neutral";
   }
@@ -431,6 +438,12 @@ export default class AiBuild extends NavigationMixin(LightningElement) {
   }
   retryBuild() {
     return this.act(async () => this.go(await retry({ runId: this.runId })));
+  }
+  continueBuild() {
+    return this.act(async () => {
+      await resume({ runId: this.runId });
+      await this.refresh();
+    });
   }
   editRequest() {
     const { request, details } = this.build;

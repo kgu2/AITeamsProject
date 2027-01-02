@@ -43,7 +43,17 @@ describe("one line of the log", () => {
     ],
     ["Round 1 · read_file · path=[hidden] · OK", "read", "Reading a file"],
     ["Round 1 · search_code · query=x · OK", "search", "Searching the code"],
-    ["Round 3 HTTP_429", "stuck", "Waiting, the model is busy"]
+    ["Round 3 HTTP_429", "stuck", "Waiting, the model is busy"],
+    [
+      "Round 3 HTTP_503 retry 1",
+      "stuck",
+      "Waiting, the model is not available"
+    ],
+    [
+      "Shared files 6 · a.js, b.js",
+      "read",
+      "Going through 6 files from the folder"
+    ]
   ])("%s", (line, pose, text) => {
     expect(parse(line, "developer")).toMatchObject({ pose, text });
   });

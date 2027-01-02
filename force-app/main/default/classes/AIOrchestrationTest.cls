@@ -344,7 +344,8 @@ private class AIOrchestrationTest {
   static void largeContext() {
     Id id = runId();
     AIExecutionContext c = AIExecutionContext.load(AIRunService.state(id));
-    String text = 'abcd'.repeat(34000);
+    // Three bytes each, so this is more than one request may hold.
+    String text = '界'.repeat(125000);
     c.metadata.put('large', text);
     String stored = AIExecutionContext.store(id, c.encode());
     Assert.isTrue(stored.contains('contentVersionId'));
@@ -438,8 +439,9 @@ private class AIOrchestrationTest {
     Assert.areEqual('Completed', revised.status);
     Assert.areEqual(1, revised.input.countMatches('marker-code_reviewer!'));
     Assert.areEqual(1, revised.input.countMatches('Clarify tradeoffs'));
-    Assert.areEqual(3, AIAgentNodeHandler.estimate('abcde'));
-    Assert.areEqual(3, AIAgentNodeHandler.estimate('界'));
+    // Three bytes count as one token.
+    Assert.areEqual(2, AIContextBudget.tokens(AIContextBudget.bytes('abcde')));
+    Assert.areEqual(1, AIContextBudget.tokens(AIContextBudget.bytes('界')));
     c.maxTokens = c.totalTokens + 10;
     AINodeResult denied = new AIAgentNodeHandler()
       .execute(c, c.workflow.getNode('ba'));

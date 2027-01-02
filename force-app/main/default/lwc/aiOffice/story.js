@@ -80,6 +80,16 @@ export function parse(line, key) {
       : beat("write", writing(key), within(2, model[1] / 3000, 6));
   if (/^Round \d+ HTTP_429/.test(line))
     return beat("stuck", "Waiting, the model is busy", 1.5);
+  if (/^Round \d+ (HTTP_5\d\d|CONNECT_FAILED)/.test(line))
+    return beat("stuck", "Waiting, the model is not available", 1.5);
+  const shared = /^Shared files ([1-9]\d*)/.exec(line);
+  if (shared)
+    return beat(
+      "read",
+      `Going through ${shared[1]} files from the folder`,
+      within(1, shared[1] * 0.3, 3),
+      { file: true }
+    );
   if (/^Round \d+ · /.test(line)) return toolBeat(line.split(" · "));
   if (line.startsWith("Repository pinned"))
     return beat("search", "Opening the repository", 0.8);

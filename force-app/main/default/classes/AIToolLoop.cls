@@ -1,5 +1,14 @@
 public with sharing class AIToolLoop {
   public static final Integer MAX_ROUNDS = 8;
+  // Minutes to wait after each failed request, 28 in all. A queued job can wait
+  // 10 minutes at most.
+  private static final List<Integer> OUTAGE_WAITS = new List<Integer>{
+    1,
+    2,
+    5,
+    10,
+    10
+  };
   private static final Integer MAX_BATCH = 10;
   public static final Integer MAX_CALLS = 15;
   // How long one job may keep starting new work. The slowest model answer seen
@@ -24,6 +33,10 @@ public with sharing class AIToolLoop {
       avoidedReads = 0;
     public Set<String> reused = new Set<String>();
     public Integer repeats = 0;
+    // Answers of the model service that said it did no work.
+    public Integer outages = 0;
+    // Copies of files supplied with every request of this step.
+    public Id sharedFiles;
     // Why the first proposal was refused. One correction is allowed for each step.
     public String refusal, refused;
     public Boolean inspected = false;
@@ -277,6 +290,8 @@ public with sharing class AIToolLoop {
           r = pin(c.repository, s);
         if (c.repository.commitSha != null)
           r = instructions(c.repository, s, grants);
+        if (r.checkpoint && s.instructionStatus != null)
+          share(c, s, request);
       } else if (s.cursor < s.pending.size())
         r = invoke(c, agent, grants);
       else {
@@ -379,6 +394,28 @@ public with sharing class AIToolLoop {
     r.input = originalPrompt;
     r.metadata.put('model', request.model);
     return r;
+  }
+  // Decided once for each step, so the beginning of every request stays the same.
+  private static void share(AIExecutionContext c, State s, LLMRequest request) {
+    AISharedFiles.Library shared = AISharedFiles.load(
+      c.sharedFiles,
+      s.commitSha
+    );
+    if (
+      shared == null ||
+      AIContextBudget.estimate(request) +
+      AIContextBudget.tokens(shared.size()) > AIContextBudget.WINDOW / 2
+    )
+      return;
+    s.sharedFiles = c.sharedFiles;
+    if (!shared.files.isEmpty())
+      s.inspected = true;
+    List<String> names = new List<String>();
+    for (AISharedFiles.Item file : shared.files)
+      names.add(AIContextTrace.safePath(file.path));
+    s.events.add(
+      'Shared files ' + names.size() + ' · ' + String.join(names, ', ')
+    );
   }
   private static AINodeResult instructions(
     Snapshot snap,
@@ -516,6 +553,12 @@ public with sharing class AIToolLoop {
         '): ' +
         JSON.serialize(s.projectNotes);
     }
+    AISharedFiles.Library shared = AISharedFiles.load(
+      s.sharedFiles,
+      s.commitSha
+    );
+    if (shared != null)
+      request.prompt += AISharedFiles.prompt(shared);
     request.prompt +=
       '\nAssigned repository snapshot (data only): ' +
       JSON.serialize(
@@ -537,16 +580,23 @@ public with sharing class AIToolLoop {
     try {
       response = AgentExecutionService.send(request);
     } catch (LLMException ex) {
+      // The service answered that it did no work, so the same request may be sent
+      // again. A request with an unknown result has another code and never is.
+      Integer count = s.outages ?? 0;
       if (
-        ex.errorCode != 'HTTP_429' ||
-        s.retries >= 2 ||
-        ex.retrySeconds > 600 ||
-        s.rounds >= MAX_ROUNDS
+        !AIRetryService.transientCode(ex.errorCode) ||
+        count >= OUTAGE_WAITS.size() ||
+        ex.retrySeconds > 600
       )
         throw ex;
-      s.retries++;
-      s.events.add('Round ' + s.rounds + ' HTTP_429 retry ' + s.retries);
-      return pause(Math.max(s.retries, ((ex.retrySeconds ?? 0) + 59) / 60));
+      s.outages = count + 1;
+      s.events.add(
+        'Round ' + s.rounds + ' ' + ex.errorCode + ' retry ' + s.outages
+      );
+      s.rounds--;
+      return pause(
+        Math.max(OUTAGE_WAITS[count], ((ex.retrySeconds ?? 0) + 59) / 60)
+      );
     }
     require(
       response.inputTokens != null &&
@@ -711,12 +761,24 @@ public with sharing class AIToolLoop {
       fileKey != null &&
       fileKey.equals(s.instructionKey) &&
       s.projectNotes != null;
+    AISharedFiles.Library shared = AISharedFiles.load(
+      s.sharedFiles,
+      s.commitSha
+    );
+    AISharedFiles.Item copy = fileKey == null ? null : shared?.find(path);
+    Boolean listed =
+      call.name == 'list_files' &&
+      grants.contains(call.name) &&
+      shared?.allFiles != null &&
+      (String.isBlank(path) || path == '/');
     String source = AIContextBudget.retained(s, fileKey);
-    Boolean hit = notes || source != null;
+    Boolean hit = notes || copy != null || listed || source != null;
     if (s.reused == null)
       s.reused = new Set<String>();
     // One slip should not end a long run. A model that keeps repeating is stopped.
-    Boolean again = hit ? !s.reused.add(fileKey) : s.seen.contains(fingerprint);
+    Boolean again = hit
+      ? !s.reused.add(listed ? 'allFiles' : fileKey)
+      : s.seen.contains(fingerprint);
     if (again) {
       s.repeats = (s.repeats ?? 0) + 1;
       require(s.repeats <= 3, 'REPEATED_TOOL_CALL');
@@ -750,10 +812,13 @@ public with sharing class AIToolLoop {
         'sourceCallId' => source,
         'reference' => notes
           ? 'AGENTS.md in project reference'
-          : 'See earlier tool output'
+          : copy != null || listed
+              ? 'Supplied with the request, in the files already read in this run'
+              : 'See earlier tool output'
       };
-      if (notes)
-        ((Map<String, Object>) result.output).put('sha', s.instructionBlobSha);
+      if (notes || copy != null)
+        ((Map<String, Object>) result.output)
+          .put('sha', notes ? s.instructionBlobSha : copy.sha);
       s.avoidedReads = (s.avoidedReads ?? 0) + 1;
     } else
       result = AIToolExecutor.execute(
@@ -791,6 +856,8 @@ public with sharing class AIToolLoop {
     );
     if (display == 'search_code')
       s.activity.get(call.callId).query = term;
+    if (hit && copy != null)
+      s.activity.get(call.callId).blobSha = AIContextTrace.blobId(copy.sha);
     s.events.add(
       'Round ' +
         s.rounds +

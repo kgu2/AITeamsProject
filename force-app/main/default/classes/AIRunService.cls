@@ -48,6 +48,7 @@ public with sharing class AIRunService {
       (String) invocation.args.get('operation')
     );
   }
+  private static final Integer RUN_HOURS = 2;
   private static Boolean changing = false;
   public static Boolean changingRequirement() {
     return changing || AIApprovalService.isRouting();
@@ -239,7 +240,7 @@ public with sharing class AIRunService {
         Status__c = 'In Progress',
         Started_At__c = System.now(),
         Last_Activity__c = System.now(),
-        Execution_Deadline__c = System.now().addHours(2),
+        Execution_Deadline__c = System.now().addHours(RUN_HOURS),
         Current_Node_Key__c = c.currentNode,
         Max_Tokens__c = c.maxTokens,
         Input_Tokens__c = 0,
@@ -302,7 +303,10 @@ public with sharing class AIRunService {
         Completed_Steps__c,
         Cancellation_Requested__c,
         Max_Tokens__c,
+        Input_Tokens__c,
+        Output_Tokens__c,
         Total_Tokens__c,
+        Completed_At__c,
         Error_Details__c
       FROM AI_Run__c
       WHERE Id = :runId
@@ -347,19 +351,7 @@ public with sharing class AIRunService {
         row.Active_Execution_Key__c == null,
       'RETRY_CLOSED'
     );
-    AI_Requirement__c q = requirement(row.Requirement__c);
-    AI_Run__c latest = [
-      SELECT Id
-      FROM AI_Run__c
-      WHERE Requirement__c = :q.Id
-      WITH USER_MODE
-      ORDER BY CreatedDate DESC, Id DESC
-      LIMIT 1
-    ];
-    AIChangeSet.check(
-      q.Status__c == 'Failed' && latest.Id == runId,
-      'RUN_SUPERSEDED'
-    );
+    requireLatest(row);
     AI_Step_Run__c step = [
       SELECT Id, Node_Key__c, Attempt_Number__c, Error_Code__c
       FROM AI_Step_Run__c
@@ -387,30 +379,74 @@ public with sharing class AIRunService {
     AIGitPublication.authorizeRetry(c, action);
     c.outputs.remove(action.id);
     c.metadata.remove('errorCode');
-    c.metadata.put('retryPullStep', String.valueOf(stepId));
+    c.metadata.put('continuedStep', String.valueOf(stepId));
     c.sequence--;
     c.currentNode = action.id;
+    reopen(row, c, row.Execution_Deadline__c);
+  }
+  private static void requireLatest(AI_Run__c row) {
+    AI_Requirement__c q = requirement(row.Requirement__c);
+    AI_Run__c latest = [
+      SELECT Id
+      FROM AI_Run__c
+      WHERE Requirement__c = :q.Id
+      WITH USER_MODE
+      ORDER BY CreatedDate DESC, Id DESC
+      LIMIT 1
+    ];
+    AIChangeSet.check(
+      q.Status__c == 'Failed' && latest.Id == row.Id,
+      'RUN_SUPERSEDED'
+    );
+  }
+  // The same run goes on, so its approvals and results stay valid.
+  private static void reopen(
+    AI_Run__c row,
+    AIExecutionContext c,
+    Datetime deadline
+  ) {
     Savepoint sp = Database.setSavepoint();
     try {
       writeRun(
         new AI_Run__c(
-          Id = runId,
+          Id = row.Id,
           Status__c = 'In Progress',
-          Current_Node_Key__c = action.id,
+          Current_Node_Key__c = c.currentNode,
           Completed_Steps__c = c.sequence,
           Completed_At__c = null,
           Error_Details__c = null,
-          Context_JSON__c = AIExecutionContext.store(runId, c.encode())
+          Next_Execution_At__c = null,
+          Last_Activity__c = System.now(),
+          Execution_Deadline__c = deadline,
+          Context_JSON__c = AIExecutionContext.store(row.Id, c.encode())
         )
       );
-      sync(q.Id, 'In Progress');
-      AIWorkflowDispatcher.start(runId);
+      sync(row.Requirement__c, 'In Progress');
+      AIWorkflowDispatcher.start(row.Id);
     } catch (Exception e) {
       Database.rollback(sp);
       throw e;
     } finally {
       Database.releaseSavepoint(sp);
     }
+  }
+  // Continues a failed run at the step that failed. See AIRunContinuation.
+  public static void resume(Id runId) {
+    requireWrite(lockRun(runId));
+    AI_Run__c row = state(runId);
+    AI_Step_Run__c last = AIRunContinuation.lastStep(runId);
+    AIChangeSet.check(AIRunContinuation.possible(row, last), 'RETRY_CLOSED');
+    requireLatest(row);
+    AIExecutionContext c = AIRunContinuation.point(row, last);
+    AIChangeSet.check(
+      c != null && (c.repository == null || AIToolLoop.current(c.repository)),
+      'RETRY_CLOSED'
+    );
+    AIChangeSet.check(
+      !AIUsageBudget.spent(AIUsageBudget.read(c.requirement.Project__c)),
+      AIUsageBudget.CODE
+    );
+    reopen(row, c, System.now().addHours(RUN_HOURS));
   }
   public static void requestCancellation(Id runId) {
     AI_Run__c row = lockRun(runId);
@@ -724,6 +760,8 @@ public with sharing class AIRunService {
         if (c.feedback != null && retryAt == null)
           AIFeedback.prepare(c, r);
         persistStep(c, n, r, started, claim, retryAt);
+        if (r.status == 'Completed')
+          AISharedFiles.collect(c);
         c.conversation = null;
         c.inputTokens += r.inputTokens;
         c.outputTokens += r.outputTokens;
@@ -789,6 +827,13 @@ public with sharing class AIRunService {
         }
       }
       if (patch.Status__c != 'In Progress') {
+        if (
+          patch.Status__c == 'Failed' &&
+          asyncClaim &&
+          r.status == 'Failed' &&
+          AIRunContinuation.allows(n?.type, r.metadata.get('errorCode'))
+        )
+          c.resumePoint = AIRunContinuation.save(runId, row.Context_JSON__c);
         c.currentNode = null;
         patch.Completed_At__c = System.now();
         sync(row.Requirement__c, patch.Status__c);

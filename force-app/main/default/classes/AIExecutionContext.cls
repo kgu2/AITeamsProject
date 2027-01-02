@@ -52,6 +52,10 @@ public with sharing class AIExecutionContext {
   public Integer gitRecoveries;
   public String pullNonce;
   public Boolean reconcileOnly;
+  // Files that agents of this run already read. See AISharedFiles.
+  public Id sharedFiles;
+  // The saved state before the step that failed. See AIRunContinuation.
+  public Id resumePoint;
   public AIToolLoop.Snapshot repository;
   public AIToolLoop.State conversation;
   public transient AI_Step_Run__c claim;
@@ -160,24 +164,21 @@ public with sharing class AIExecutionContext {
   public static String store(Id parent, String source) {
     if (source == null || source.length() <= 120000)
       return source;
-    return JSON.serialize(
-      new Map<String, Id>{
-        'contentVersionId' => saveVersion(
-          parent,
-          source,
-          STATE_TITLE,
-          'run-state.txt'
-        )
-      }
-    );
+    return pointer(saveVersion(parent, source, STATE_TITLE, 'run-state.txt'));
+  }
+  public static String pointer(Id version) {
+    return JSON.serialize(new Map<String, Id>{ 'contentVersionId' => version });
+  }
+  // The File that holds this value, or null if the value itself is here.
+  public static String fileOf(String source) {
+    return source != null && source.startsWith('{"contentVersionId":')
+      ? (String) ((Map<String, Object>) JSON.deserializeUntyped(source))
+          .get('contentVersionId')
+      : null;
   }
   public static String restore(String source) {
-    if (source != null && source.startsWith('{"contentVersionId":'))
-      return readVersion(
-        (Id) ((Map<String, Object>) JSON.deserializeUntyped(source))
-          .get('contentVersionId')
-      );
-    return source;
+    String file = fileOf(source);
+    return file == null ? source : readVersion((Id) file);
   }
   public static AIExecutionContext load(AI_Run__c row) {
     AIExecutionContext c = decode(restore(row.Context_JSON__c));
